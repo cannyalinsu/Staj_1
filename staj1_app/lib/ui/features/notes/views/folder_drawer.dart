@@ -13,6 +13,7 @@ class FolderDrawer extends StatelessWidget {
     required this.onSelectFolder,
     required this.onSelectTag,
     required this.onCreateFolder,
+    required this.onOpenTrash,
   });
 
   final List<Folder> folders;
@@ -22,6 +23,7 @@ class FolderDrawer extends StatelessWidget {
   final ValueChanged<int?> onSelectFolder;
   final ValueChanged<String> onSelectTag;
   final VoidCallback onCreateFolder;
+  final VoidCallback onOpenTrash;
 
   @override
   Widget build(BuildContext context) {
@@ -103,6 +105,18 @@ class FolderDrawer extends StatelessWidget {
             onTap: () {
               Navigator.of(context).pop();
               onCreateFolder();
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: ListTile(
+            leading: const Icon(Icons.delete_outline),
+            title: const Text('Çöp kutusu'),
+            shape: const StadiumBorder(),
+            onTap: () {
+              Navigator.of(context).pop();
+              onOpenTrash();
             },
           ),
         ),

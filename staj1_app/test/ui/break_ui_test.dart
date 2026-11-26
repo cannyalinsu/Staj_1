@@ -200,13 +200,16 @@ void main() {
       // En az bir satır (x2 yazıda ~28px) görünmeli; eskiden 12px'e eziliyordu.
       expect(tester.getSize(snippet).height, greaterThanOrEqualTo(24));
       await tester.scrollUntilVisible(
-      find.text('+3'),
-      300,
-      scrollable: find
-          .descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable))
-          .first,
-    );
-    expect(find.text('+3'), findsOneWidget);
+        find.text('+3'),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(find.text('+3'), findsOneWidget);
     },
   );
 

@@ -62,16 +62,52 @@ class FakeNoteRepository extends NoteRepository {
     return saved;
   }
 
+  /// Çöp kutusundaki notlar (gerçek depodaki deleted_at karşılığı).
+  final Map<int, Note> trashed = {};
+
   @override
   Future<void> deleteNote(int id) async {
-    notes.remove(id);
+    final removed = notes.remove(id);
+    if (removed != null) {
+      trashed[id] = removed.copyWith(deletedAt: () => DateTime.now());
+    }
     notifyListeners();
   }
 
   @override
   Future<void> restoreNote(Note note) async {
-    notes[note.id!] = note;
+    trashed.remove(note.id);
+    notes[note.id!] = note.copyWith(deletedAt: () => null);
     notifyListeners();
+  }
+
+  @override
+  Future<List<Note>> getTrashedNotes() async =>
+      trashed.values.toList()
+        ..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
+
+  @override
+  Future<void> deleteNotePermanently(int id) async {
+    trashed.remove(id);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> emptyTrash() async {
+    trashed.clear();
+    notifyListeners();
+  }
+
+  @override
+  Future<int> purgeExpiredTrash({
+    Duration maxAge = const Duration(days: 30),
+  }) async {
+    final cutoff = DateTime.now().subtract(maxAge);
+    final old = trashed.keys
+        .where((id) => trashed[id]!.deletedAt!.isBefore(cutoff))
+        .toList();
+    old.forEach(trashed.remove);
+    return old.length;
   }
 
   @override

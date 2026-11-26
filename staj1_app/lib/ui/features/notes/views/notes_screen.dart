@@ -189,6 +189,7 @@ class _NotesScreenState extends State<NotesScreen> {
               onSelectFolder: _vm.selectFolder,
               onSelectTag: _vm.selectTag,
               onCreateFolder: _createFolder,
+              onOpenTrash: () => context.push(Routes.trash),
             ),
             body: _buildBody(),
             floatingActionButton: FloatingActionButton.extended(

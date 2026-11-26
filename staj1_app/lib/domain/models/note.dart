@@ -18,6 +18,7 @@ class Note {
     this.tags = const [],
     this.pdf,
     this.isPinned = false,
+    this.deletedAt,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -47,6 +48,9 @@ class Note {
 
   /// Listenin en üstüne sabitlenmiş mi?
   final bool isPinned;
+
+  /// Çöp kutusuna atıldığı an. `null` ise not çöpte değildir.
+  final DateTime? deletedAt;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -72,6 +76,7 @@ class Note {
     List<String>? tags,
     NotePdf? Function()? pdf,
     bool? isPinned,
+    DateTime? Function()? deletedAt,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -88,6 +93,7 @@ class Note {
       tags: tags ?? this.tags,
       pdf: pdf != null ? pdf() : this.pdf,
       isPinned: isPinned ?? this.isPinned,
+      deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -106,6 +112,7 @@ class Note {
       listEquals(other.tags, tags) &&
       other.pdf == pdf &&
       other.isPinned == isPinned &&
+      other.deletedAt == deletedAt &&
       other.createdAt == createdAt &&
       other.updatedAt == updatedAt;
 
@@ -121,6 +128,7 @@ class Note {
     Object.hashAll(tags),
     pdf,
     isPinned,
+    deletedAt,
     createdAt,
     updatedAt,
   );

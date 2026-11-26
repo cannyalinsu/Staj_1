@@ -10,6 +10,8 @@ import '../ui/features/drawing/views/drawing_screen.dart';
 import '../ui/features/image_viewer/views/image_viewer_screen.dart';
 import '../ui/features/pdf_viewer/view_models/pdf_viewer_view_model.dart';
 import '../ui/features/pdf_viewer/views/pdf_viewer_screen.dart';
+import '../ui/features/trash/view_models/trash_view_model.dart';
+import '../ui/features/trash/views/trash_screen.dart';
 import '../ui/features/note_editor/view_models/note_editor_view_model.dart';
 import '../ui/features/note_editor/views/note_editor_screen.dart';
 import '../ui/features/notes/view_models/notes_view_model.dart';
@@ -68,6 +70,12 @@ GoRouter createRouter() => GoRouter(
       path: Routes.imageViewer,
       builder: (context, state) =>
           ImageViewerScreen(args: state.extra! as ImageViewerArgs),
+    ),
+    GoRoute(
+      path: Routes.trash,
+      builder: (context, state) => TrashScreen(
+        createViewModel: () => TrashViewModel(repository: context.read()),
+      ),
     ),
     GoRoute(
       path: Routes.pdfViewer,

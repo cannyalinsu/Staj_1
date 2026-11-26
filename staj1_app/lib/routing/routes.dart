@@ -7,6 +7,7 @@ abstract final class Routes {
   static const drawing = '/drawing';
   static const imageViewer = '/images';
   static const pdfViewer = '/pdf';
+  static const trash = '/trash';
 
   static String note(int id) => '/note/$id';
 

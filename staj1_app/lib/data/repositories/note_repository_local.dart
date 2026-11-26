@@ -24,7 +24,8 @@ class NoteRepositoryLocal extends NoteRepository {
     String? tag,
     String query = '',
   }) async {
-    final where = <String>[];
+    // Çöpteki notlar listede görünmez.
+    final where = <String>['deleted_at IS NULL'];
     final args = <Object?>[];
     if (folderId != null) {
       where.add('folder_id = ?');
@@ -98,8 +99,48 @@ class NoteRepositoryLocal extends NoteRepository {
 
   @override
   Future<void> deleteNote(int id) async {
+    // Not silinmez, çöp kutusuna atılır (30 gün sonra kalıcı silinir).
+    await _db.update(
+      'notes',
+      {'deleted_at': DateTime.now().millisecondsSinceEpoch},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    notifyListeners();
+  }
+
+  @override
+  Future<void> restoreNote(Note note) async {
     await _db.transaction((txn) async {
-      // note_tags satırları ON DELETE CASCADE ile kendiliğinden silinir.
+      final restored = await txn.update(
+        'notes',
+        {'deleted_at': null},
+        where: 'id = ?',
+        whereArgs: [note.id],
+      );
+      if (restored == 0) {
+        // Kalıcı silinmişse baştan ekle.
+        await txn.insert('notes', {'id': note.id, ..._toRow(note)});
+        await _syncTags(txn, note.id!, note.tags);
+      }
+    });
+    notifyListeners();
+  }
+
+  @override
+  Future<List<Note>> getTrashedNotes() async {
+    final rows = await _db.query(
+      'notes',
+      where: 'deleted_at IS NOT NULL',
+      orderBy: 'deleted_at DESC',
+    );
+    final tagsByNote = await _loadTags();
+    return [for (final r in rows) _fromRow(r, tagsByNote[r['id']] ?? const [])];
+  }
+
+  @override
+  Future<void> deleteNotePermanently(int id) async {
+    await _db.transaction((txn) async {
       await txn.delete('notes', where: 'id = ?', whereArgs: [id]);
       await _deleteUnusedTags(txn);
     });
@@ -107,12 +148,30 @@ class NoteRepositoryLocal extends NoteRepository {
   }
 
   @override
-  Future<void> restoreNote(Note note) async {
+  Future<void> emptyTrash() async {
     await _db.transaction((txn) async {
-      await txn.insert('notes', {'id': note.id, ..._toRow(note)});
-      await _syncTags(txn, note.id!, note.tags);
+      await txn.delete('notes', where: 'deleted_at IS NOT NULL');
+      await _deleteUnusedTags(txn);
     });
     notifyListeners();
+  }
+
+  @override
+  Future<int> purgeExpiredTrash({
+    Duration maxAge = const Duration(days: 30),
+  }) async {
+    final cutoff = DateTime.now().subtract(maxAge).millisecondsSinceEpoch;
+    final count = await _db.transaction((txn) async {
+      final n = await txn.delete(
+        'notes',
+        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
+        whereArgs: [cutoff],
+      );
+      await _deleteUnusedTags(txn);
+      return n;
+    });
+    if (count > 0) notifyListeners();
+    return count;
   }
 
   // ---- Etiketler ----
@@ -120,7 +179,8 @@ class NoteRepositoryLocal extends NoteRepository {
   @override
   Future<List<String>> getTags() async {
     final rows = await _db.rawQuery(
-      'SELECT name FROM tags WHERE id IN (SELECT tag_id FROM note_tags) '
+      'SELECT name FROM tags WHERE id IN (SELECT nt.tag_id FROM note_tags nt '
+      'JOIN notes n ON n.id = nt.note_id WHERE n.deleted_at IS NULL) '
       'ORDER BY name COLLATE NOCASE',
     );
     return [for (final r in rows) r['name'] as String];

@@ -24,6 +24,17 @@ abstract class NoteRepository extends ChangeNotifier {
   /// Silinen bir notu aynı id ile geri koyar ("Geri al" için).
   Future<void> restoreNote(Note note);
 
+  /// Çöp kutusundaki notlar, en son atılan en üstte.
+  Future<List<Note>> getTrashedNotes();
+
+  /// Notu çöpten de siler (geri alınamaz).
+  Future<void> deleteNotePermanently(int id);
+
+  Future<void> emptyTrash();
+
+  /// [maxAge]'den eski çöp notlarını kalıcı siler; silinen not sayısını döndürür.
+  Future<int> purgeExpiredTrash({Duration maxAge = const Duration(days: 30)});
+
   /// En az bir notta kullanılan etiketler, alfabetik.
   Future<List<String>> getTags();
 

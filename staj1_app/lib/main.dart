@@ -34,8 +34,14 @@ Future<void> main() async {
 
   // Hiçbir nota ait olmayan fotoğraf ve PDF dosyalarını arka planda temizle
   // (silinen notlardan / kaldırılan eklerden kalanlar).
-  unawaited(noteRepository.getAllImageNames().then(imageStorage.deleteUnused));
-  unawaited(noteRepository.getAllPdfNames().then(pdfStorage.deleteUnused));
+  // 30 günü dolan çöp notlarını kalıcı sil; ardından artık dosyaları temizle
+  // (silme sonrası dosya listesi değiştiği için sırayla yapılır).
+  unawaited(
+    noteRepository.purgeExpiredTrash().then((_) async {
+      await imageStorage.deleteUnused(await noteRepository.getAllImageNames());
+      await pdfStorage.deleteUnused(await noteRepository.getAllPdfNames());
+    }),
+  );
 
   // Tema tercihi uygulama açılmadan okunuyor ki ekran yanıp sönmesin.
   final themeViewModel = ThemeViewModel(settings: settings);
