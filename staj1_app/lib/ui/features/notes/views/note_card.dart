@@ -43,7 +43,7 @@ class NoteRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    title ?? 'Başlıksız not',
+                    title ?? NoteRow.fallbackTitle(note),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -94,6 +94,18 @@ class NoteRow extends StatelessWidget {
   /// Gösterilecek başlık ve özet. Başlık yoksa metnin ilk satırı başlık
   /// olur (her satırda "Başlıksız not" yazması listeyi tekdüze yapıyordu).
   /// Hiç metin yoksa başlık `null` döner.
+  /// Hiç yazısı olmayan not için içeriğini anlatan başlık (soluk ve italik
+  /// gösterilir); her satırda "Başlıksız not" yazmasın diye.
+  static String fallbackTitle(Note n) {
+    if (n.pdf case final pdf?) return pdf.title;
+    if (n.drawing case final d? when !d.isEmpty) return 'El yazısı';
+    if (n.images.isNotEmpty) {
+      return n.images.length == 1 ? 'Fotoğraf' : '${n.images.length} fotoğraf';
+    }
+    if (n.checklist.isNotEmpty) return 'Yapılacaklar';
+    return 'Başlıksız not';
+  }
+
   static (String? title, String snippet) titleAndSnippet(Note n) {
     final title = n.title.trim();
     final body = _body(n);
@@ -265,7 +277,7 @@ class PinnedNote extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        title ?? 'Başlıksız not',
+                        title ?? NoteRow.fallbackTitle(note),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall?.copyWith(

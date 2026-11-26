@@ -38,6 +38,11 @@ class Reveal extends StatelessWidget {
         duration: duration,
         switchInCurve: Motion.easeOut,
         switchOutCurve: Curves.easeIn,
+        // Varsayılan ortalar; bölümler sola dayalı olmalı.
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topLeft,
+          children: [...previous, ?current],
+        ),
         child: child ?? const SizedBox(width: double.infinity),
       ),
     );

@@ -129,7 +129,8 @@ class _DrawingScreenState extends State<DrawingScreen> {
 
         return Center(
           child: Material(
-            elevation: 2,
+            elevation: 1,
+            shadowColor: Colors.black26,
             borderRadius: BorderRadius.circular(8),
             clipBehavior: Clip.antiAlias,
             child: Listener(

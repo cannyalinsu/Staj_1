@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/note_pdf.dart';
+import '../../../core/themes/app_theme.dart';
 import '../../../core/themes/motion.dart';
 import '../../../core/widgets/drawing_painter.dart';
 import '../../../core/widgets/drawing_toolbar.dart';
@@ -85,18 +86,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                 Reveal(
                   child: !_vm.isAnnotating
                       ? null
-                      : MaterialBanner(
-                          content: const Text(
-                            'Not alma açık: tek parmakla yaz. Kaydırmak için '
-                            'kalem simgesine tekrar dokun.',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: _vm.toggleAnnotating,
-                              child: const Text('Kaydır'),
-                            ),
-                          ],
-                        ),
+                      : _AnnotateHint(onScroll: _vm.toggleAnnotating),
                 ),
                 Expanded(child: _buildBody()),
                 Reveal(
@@ -269,6 +259,40 @@ class _PdfPageViewState extends State<_PdfPageView> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Not alma açıkken üstte duran tek satırlık ipucu (iri bir banner yerine).
+class _AnnotateHint extends StatelessWidget {
+  const _AnnotateHint({required this.onScroll});
+
+  final VoidCallback onScroll;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = NotesPalette.of(context);
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
+      decoration: BoxDecoration(
+        color: p.sheet,
+        border: Border(bottom: BorderSide(color: p.hairline)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.edit, size: 16, color: p.inkMuted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Not alma açık — tek parmakla yaz',
+              style: theme.textTheme.bodySmall?.copyWith(color: p.inkMuted),
+            ),
+          ),
+          TextButton(onPressed: onScroll, child: const Text('Kaydır')),
+        ],
       ),
     );
   }

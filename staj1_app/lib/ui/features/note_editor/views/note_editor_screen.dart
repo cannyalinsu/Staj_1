@@ -10,6 +10,7 @@ import '../../../../domain/models/note.dart';
 import '../../../../domain/models/note_pdf.dart';
 import '../../../../routing/routes.dart';
 import '../../../../utils/date_format.dart';
+import '../../../core/themes/app_theme.dart';
 import '../../../core/themes/motion.dart';
 import '../../../core/widgets/dialogs.dart';
 import '../../../core/widgets/drawing_preview.dart';
@@ -243,10 +244,18 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 selectedIcon: const Icon(Icons.push_pin),
                 onPressed: _vm.togglePinned,
               ),
-              IconButton(
-                tooltip: 'Notu sil',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: _delete,
+              // Silme seyrek ve geri alınamaz: üst çubukta değil menüde dursun.
+              PopupMenuButton<void>(
+                tooltip: 'Diğer',
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    onTap: _delete,
+                    child: const ListTile(
+                      leading: Icon(Icons.delete_outline),
+                      title: Text('Notu sil'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -316,17 +325,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         TextField(
           controller: _titleController,
           onChanged: _vm.updateTitle,
-          style: theme.textTheme.headlineSmall,
+          style: theme.textTheme.headlineMedium,
           textCapitalization: TextCapitalization.sentences,
           textInputAction: TextInputAction.next,
           onSubmitted: (_) => _contentFocus.requestFocus(),
           decoration: const InputDecoration(hintText: 'Başlık'),
         ),
         Text(
-          'Düzenlendi: ${formatNoteDate(note.updatedAt)}',
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          'DÜZENLENDİ ${formatNoteDate(note.updatedAt).toUpperCase()}',
+          style: theme.textTheme.labelMedium,
         ),
         // Bölümler eklenip kalkarken içerik aşağı zıplamasın: Reveal ile
         // yükseklik ve opaklık yumuşakça değişir.
@@ -398,7 +405,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           controller: _contentController,
           focusNode: _contentFocus,
           onChanged: _vm.updateContent,
-          style: theme.textTheme.bodyLarge,
+          style: theme.textTheme.bodyLarge?.copyWith(height: 1.55),
           maxLines: null,
           minLines: hasAttachments ? 3 : 12,
           keyboardType: TextInputType.multiline,
@@ -456,43 +463,52 @@ class _EditorToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BottomAppBar(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          IconButton(
-            tooltip: 'Yapılacak ekle',
-            icon: const Icon(Icons.checklist),
-            onPressed: onChecklist,
-          ),
-          IconButton(
-            tooltip: 'Fotoğraf çek',
-            icon: const Icon(Icons.photo_camera_outlined),
-            onPressed: isAddingImage ? null : onCamera,
-          ),
-          IconButton(
-            tooltip: 'Galeriden ekle',
-            icon: const Icon(Icons.photo_library_outlined),
-            onPressed: isAddingImage ? null : onGallery,
-          ),
-          IconButton(
-            tooltip: hasDrawing ? 'El yazısını düzenle' : 'El yazısı ekle',
-            icon: const Icon(Icons.draw_outlined),
-            onPressed: onDrawing,
-          ),
-          IconButton(
-            tooltip: hasPdf ? 'PDF\'i aç' : 'PDF ekle',
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            onPressed: isAddingPdf ? null : onPdf,
-          ),
-          IconButton(
-            tooltip: 'Etiket ekle',
-            icon: const Icon(Icons.sell_outlined),
-            onPressed: onTag,
-          ),
-        ],
+    final p = NotesPalette.of(context);
+    return DecoratedBox(
+      // İçerikten ince bir çizgiyle ayrılan, düz araç çubuğu.
+      decoration: BoxDecoration(
+        color: p.sheet,
+        border: Border(top: BorderSide(color: p.hairline)),
+      ),
+      child: BottomAppBar(
+        color: Colors.transparent,
+        height: 64,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            IconButton(
+              tooltip: 'Yapılacak ekle',
+              icon: const Icon(Icons.checklist),
+              onPressed: onChecklist,
+            ),
+            IconButton(
+              tooltip: 'Fotoğraf çek',
+              icon: const Icon(Icons.photo_camera_outlined),
+              onPressed: isAddingImage ? null : onCamera,
+            ),
+            IconButton(
+              tooltip: 'Galeriden ekle',
+              icon: const Icon(Icons.photo_library_outlined),
+              onPressed: isAddingImage ? null : onGallery,
+            ),
+            IconButton(
+              tooltip: hasDrawing ? 'El yazısını düzenle' : 'El yazısı ekle',
+              icon: const Icon(Icons.draw_outlined),
+              onPressed: onDrawing,
+            ),
+            IconButton(
+              tooltip: hasPdf ? 'PDF\'i aç' : 'PDF ekle',
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              onPressed: isAddingPdf ? null : onPdf,
+            ),
+            IconButton(
+              tooltip: 'Etiket ekle',
+              icon: const Icon(Icons.sell_outlined),
+              onPressed: onTag,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -549,8 +565,11 @@ class _DrawingSection extends StatelessWidget {
     return Stack(
       children: [
         Material(
-          elevation: 1,
-          borderRadius: BorderRadius.circular(12),
+          // Gölge yerine ince kenar: kağıt üstüne yapıştırılmış sayfa hissi.
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: NotesPalette.of(context).hairline),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onEdit,

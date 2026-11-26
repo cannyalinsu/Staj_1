@@ -125,9 +125,7 @@ class _ChecklistSectionState extends State<ChecklistSection> {
           padding: const EdgeInsets.only(bottom: 4),
           child: Text(
             'Yapılacaklar  $done/${widget.items.length}',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.primary,
-            ),
+            style: theme.textTheme.labelMedium,
           ),
         ),
         ReorderableListView.builder(

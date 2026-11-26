@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/drawing.dart';
+import '../themes/app_theme.dart';
 import '../view_models/drawing_tools.dart';
 
 /// Çizim araç çubuğu: kalem / fosforlu / silgi, renkler ve kalınlık.
@@ -13,11 +14,12 @@ class DrawingToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vm = tools;
-    final colors = Theme.of(context).colorScheme;
+    final p = NotesPalette.of(context);
     final showColors = vm.tool != StrokeTool.eraser;
 
     return Material(
-      color: colors.surfaceContainer,
+      color: p.sheet,
+      shape: Border(top: BorderSide(color: p.hairline)),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
         child: Column(
