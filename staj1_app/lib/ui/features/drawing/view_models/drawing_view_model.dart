@@ -26,12 +26,19 @@ const _minPointDistance = 0.0015;
 
 /// Çizim ekranının durumunu yönetir: araçlar, darbeler, geri al / yinele.
 class DrawingViewModel extends ChangeNotifier {
-  DrawingViewModel({Drawing? initial})
-      : _initial = initial,
+  DrawingViewModel({
+    Drawing? initial,
+    PaperStyle defaultPaper = PaperStyle.lined,
+    this._onPaperChanged,
+  })  : _initial = initial,
         _strokes = initial?.strokes ?? const [],
-        _aspectRatio = initial?.aspectRatio;
+        _aspectRatio = initial?.aspectRatio,
+        _paper = initial?.paper ?? defaultPaper;
 
   final Drawing? _initial;
+
+  /// Kullanıcı kağıt türünü değiştirince çağrılır (son seçimi hatırlamak için).
+  final ValueChanged<PaperStyle>? _onPaperChanged;
 
   // ---- Darbeler ve geçmiş ----
 
@@ -62,6 +69,16 @@ class DrawingViewModel extends ChangeNotifier {
 
   void ensureAspectRatio(double value) {
     _aspectRatio ??= value;
+  }
+
+  PaperStyle _paper;
+  PaperStyle get paper => _paper;
+
+  void setPaper(PaperStyle paper) {
+    if (paper == _paper) return;
+    _paper = paper;
+    _onPaperChanged?.call(paper);
+    notifyListeners();
   }
 
   // ---- Araçlar ----
@@ -173,7 +190,16 @@ class DrawingViewModel extends ChangeNotifier {
   /// (nottan çizim kaldırılır). Hiç değişiklik yapılmadıysa ilk çizim döner.
   Drawing? get result {
     if (!hasVisibleStrokes) return null;
-    if (_initial != null && identical(_strokes, _initial.strokes)) return _initial;
-    return Drawing(strokes: _strokes, aspectRatio: _aspectRatio ?? 1.4);
+    final initial = _initial;
+    if (initial != null &&
+        identical(_strokes, initial.strokes) &&
+        _paper == initial.paper) {
+      return initial;
+    }
+    return Drawing(
+      strokes: _strokes,
+      aspectRatio: _aspectRatio ?? 1.4,
+      paper: _paper,
+    );
   }
 }

@@ -81,4 +81,13 @@ void main() {
     expect(bounds.bottom, closeTo(0.71, 1e-9));
     expect(const Drawing(strokes: [], aspectRatio: 1).contentBounds, isNull);
   });
+
+  test('kağıt türü JSON\'da saklanır; eski kayıtlarda çizgili sayılır', () {
+    const grid = Drawing(strokes: [pen], aspectRatio: 1, paper: PaperStyle.grid);
+    expect(Drawing.fromJson(grid.toJson()).paper, PaperStyle.grid);
+
+    // Kağıt türü eklenmeden önceki biçim.
+    final old = Drawing.fromJson('{"v":1,"aspect":1.2,"strokes":[]}');
+    expect(old.paper, PaperStyle.lined);
+  });
 }

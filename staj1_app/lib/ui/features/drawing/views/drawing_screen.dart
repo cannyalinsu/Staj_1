@@ -73,6 +73,20 @@ class _DrawingScreenState extends State<DrawingScreen> {
                 icon: const Icon(Icons.redo),
                 onPressed: _vm.canRedo ? _vm.redo : null,
               ),
+              PopupMenuButton<PaperStyle>(
+                tooltip: 'Kağıt türü',
+                icon: Icon(_paperIcon(_vm.paper)),
+                initialValue: _vm.paper,
+                onSelected: _vm.setPaper,
+                itemBuilder: (context) => [
+                  for (final style in PaperStyle.values)
+                    CheckedPopupMenuItem(
+                      value: style,
+                      checked: style == _vm.paper,
+                      child: Text(_paperLabel(style)),
+                    ),
+                ],
+              ),
               IconButton(
                 tooltip: 'Sayfayı temizle',
                 icon: const Icon(Icons.layers_clear_outlined),
@@ -145,7 +159,7 @@ class _DrawingScreenState extends State<DrawingScreen> {
               child: CustomPaint(
                 key: const Key('drawing-canvas'),
                 size: pageSize,
-                painter: const PaperPainter(),
+                painter: PaperPainter(_vm.paper),
                 foregroundPainter: StrokesPainter(
                   strokes: _vm.strokes,
                   activeStroke: _vm.activeStroke,
@@ -159,6 +173,18 @@ class _DrawingScreenState extends State<DrawingScreen> {
     );
   }
 }
+
+String _paperLabel(PaperStyle style) => switch (style) {
+      PaperStyle.lined => 'Çizgili',
+      PaperStyle.grid => 'Kareli',
+      PaperStyle.blank => 'Boş',
+    };
+
+IconData _paperIcon(PaperStyle style) => switch (style) {
+      PaperStyle.lined => Icons.notes,
+      PaperStyle.grid => Icons.grid_4x4,
+      PaperStyle.blank => Icons.crop_portrait,
+    };
 
 /// Alttaki araç çubuğu: kalem / fosforlu / silgi, renkler ve kalınlık.
 class _Toolbar extends StatelessWidget {

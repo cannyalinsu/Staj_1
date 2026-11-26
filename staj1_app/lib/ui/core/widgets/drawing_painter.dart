@@ -12,24 +12,43 @@ const _ruleColor = Color(0xFFDCE6F0);
 /// Satır çizgileri arası mesafe, sayfa genişliğine oranla.
 const _ruleSpacing = 0.06;
 
-/// Çizgili kağıt arka planını çizer.
+/// Kareli kağıttaki kare boyu, sayfa genişliğine oranla.
+const _gridSpacing = 0.04;
+
+/// Kağıt arka planını seçilen türe göre (çizgili, kareli, boş) çizer.
 class PaperPainter extends CustomPainter {
-  const PaperPainter();
+  const PaperPainter([this.style = PaperStyle.lined]);
+
+  final PaperStyle style;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = paperColor);
-    final spacing = size.width * _ruleSpacing;
     final paint = Paint()
       ..color = _ruleColor
       ..strokeWidth = 1;
-    for (var y = spacing * 2; y < size.height; y += spacing) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+
+    switch (style) {
+      case PaperStyle.lined:
+        final spacing = size.width * _ruleSpacing;
+        for (var y = spacing * 2; y < size.height; y += spacing) {
+          canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+        }
+      case PaperStyle.grid:
+        final spacing = size.width * _gridSpacing;
+        for (var x = spacing; x < size.width; x += spacing) {
+          canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+        }
+        for (var y = spacing; y < size.height; y += spacing) {
+          canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+        }
+      case PaperStyle.blank:
+        break;
     }
   }
 
   @override
-  bool shouldRepaint(PaperPainter oldDelegate) => false;
+  bool shouldRepaint(PaperPainter oldDelegate) => oldDelegate.style != style;
 }
 
 /// Kalem darbelerini çizer.

@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../domain/models/drawing.dart';
+import '../ui/core/view_models/paper_preference.dart';
 import '../ui/features/drawing/view_models/drawing_view_model.dart';
 import '../ui/features/drawing/views/drawing_screen.dart';
 import '../ui/features/note_editor/view_models/note_editor_view_model.dart';
@@ -53,8 +54,14 @@ GoRouter createRouter() => GoRouter(
         GoRoute(
           path: Routes.drawing,
           builder: (context, state) => DrawingScreen(
-            createViewModel: () =>
-                DrawingViewModel(initial: state.extra as Drawing?),
+            createViewModel: () {
+              final paper = context.read<PaperPreference>();
+              return DrawingViewModel(
+                initial: state.extra as Drawing?,
+                defaultPaper: paper.value,
+                onPaperChanged: paper.set,
+              );
+            },
           ),
         ),
       ],

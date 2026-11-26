@@ -117,4 +117,48 @@ void main() {
 
     expect(vm.strokes, isEmpty);
   });
+
+  group('kağıt türü', () {
+    test('yeni çizim varsayılan kağıtla başlar', () {
+      final vm = DrawingViewModel(defaultPaper: PaperStyle.grid);
+      expect(vm.paper, PaperStyle.grid);
+    });
+
+    test('mevcut çizim kendi kağıdını korur', () {
+      final vm = DrawingViewModel(
+        initial: const Drawing(strokes: [], aspectRatio: 1, paper: PaperStyle.blank),
+        defaultPaper: PaperStyle.grid,
+      );
+      expect(vm.paper, PaperStyle.blank);
+    });
+
+    test('kağıt değişince sonuca yansır ve tercih bildirilir', () {
+      PaperStyle? remembered;
+      final vm = DrawingViewModel(onPaperChanged: (p) => remembered = p);
+      drawLine(vm);
+      vm.setPaper(PaperStyle.grid);
+
+      expect(vm.result!.paper, PaperStyle.grid);
+      expect(remembered, PaperStyle.grid);
+    });
+
+    test('sadece kağıt değişse de çizim değişmiş sayılır', () {
+      const initial = Drawing(
+        strokes: [
+          Stroke(
+            tool: StrokeTool.pen,
+            color: 0xFF000000,
+            width: 0.008,
+            points: [Offset(0.1, 0.1)],
+          ),
+        ],
+        aspectRatio: 1.2,
+      );
+      final vm = DrawingViewModel(initial: initial)..setPaper(PaperStyle.blank);
+
+      expect(vm.result, isNot(same(initial)));
+      expect(vm.result!.strokes, initial.strokes);
+      expect(vm.result!.paper, PaperStyle.blank);
+    });
+  });
 }

@@ -5,6 +5,8 @@ import 'package:staj1_app/app.dart';
 import 'package:staj1_app/data/repositories/folder_repository.dart';
 import 'package:staj1_app/data/repositories/note_repository.dart';
 import 'package:staj1_app/data/services/settings_service.dart';
+import 'package:staj1_app/domain/models/drawing.dart';
+import 'package:staj1_app/ui/core/view_models/paper_preference.dart';
 import 'package:staj1_app/ui/core/view_models/theme_view_model.dart';
 import 'package:staj1_app/ui/core/widgets/drawing_preview.dart';
 
@@ -18,6 +20,14 @@ class FakeSettingsService implements SettingsService {
 
   @override
   Future<void> setThemeMode(String value) async => themeMode = value;
+
+  String? paperStyle;
+
+  @override
+  Future<String?> getPaperStyle() async => paperStyle;
+
+  @override
+  Future<void> setPaperStyle(String value) async => paperStyle = value;
 }
 
 void main() {
@@ -38,6 +48,7 @@ void main() {
           ChangeNotifierProvider<NoteRepository>.value(value: notes),
           ChangeNotifierProvider<FolderRepository>.value(value: folders),
           ChangeNotifierProvider(create: (_) => ThemeViewModel(settings: settings)),
+          Provider(create: (_) => PaperPreference(settings: settings)),
         ],
         child: const NotesApp(),
       ),
@@ -163,5 +174,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(DrawingPreview), findsOneWidget);
+  });
+
+  testWidgets('kareli kağıt seçilir, notta saklanır ve sonraki çizimde hatırlanır', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Yeni not'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('El yazısı ekle'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Kağıt türü'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kareli'));
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('drawing-canvas'))));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Bitti'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(notes.notes.values.single.drawing!.paper, PaperStyle.grid);
+    expect(settings.paperStyle, 'grid', reason: 'son seçim ayarlara yazılır');
   });
 }

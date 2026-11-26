@@ -9,6 +9,7 @@ import 'data/repositories/note_repository.dart';
 import 'data/repositories/note_repository_local.dart';
 import 'data/services/database_service.dart';
 import 'data/services/settings_service.dart';
+import 'ui/core/view_models/paper_preference.dart';
 import 'ui/core/view_models/theme_view_model.dart';
 
 Future<void> main() async {
@@ -22,6 +23,8 @@ Future<void> main() async {
   // Tema tercihi uygulama açılmadan okunuyor ki ekran yanıp sönmesin.
   final themeViewModel = ThemeViewModel(settings: settings);
   await themeViewModel.load();
+  final paperPreference = PaperPreference(settings: settings);
+  await paperPreference.load();
 
   runApp(
     // Repository'ler tüm uygulamaya buradan dağıtılıyor (dependency injection).
@@ -34,6 +37,7 @@ Future<void> main() async {
           create: (_) => FolderRepositoryLocal(database: database),
         ),
         ChangeNotifierProvider.value(value: themeViewModel),
+        Provider.value(value: paperPreference),
       ],
       child: const NotesApp(),
     ),

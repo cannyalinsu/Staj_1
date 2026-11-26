@@ -53,7 +53,7 @@ class DrawingPreview extends StatelessWidget {
                   offset: Offset(0, -scrollY),
                   child: CustomPaint(
                     size: Size(width, pageHeight),
-                    painter: const PaperPainter(),
+                    painter: PaperPainter(drawing.paper),
                     foregroundPainter: StrokesPainter(strokes: drawing.strokes),
                   ),
                 ),

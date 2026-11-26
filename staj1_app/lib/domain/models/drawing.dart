@@ -15,6 +15,18 @@ enum StrokeTool {
   eraser,
 }
 
+/// Çizim sayfasının arka planı.
+enum PaperStyle {
+  /// Yatay çizgili defter kağıdı.
+  lined,
+
+  /// Kareli (matematik) kağıdı.
+  grid,
+
+  /// Boş kağıt.
+  blank,
+}
+
 /// Parmak/kalem ekrana değdiği andan kalkana kadar çizilen tek bir çizgi.
 ///
 /// Koordinatlar sayfa genişliğine göre oranlanmış olarak saklanır
@@ -58,12 +70,18 @@ class Stroke {
 
 /// Bir nota ait el yazısı / çizim sayfası.
 class Drawing {
-  const Drawing({required this.strokes, required this.aspectRatio});
+  const Drawing({
+    required this.strokes,
+    required this.aspectRatio,
+    this.paper = PaperStyle.lined,
+  });
 
   final List<Stroke> strokes;
 
   /// Sayfanın yüksekliği / genişliği.
   final double aspectRatio;
+
+  final PaperStyle paper;
 
   /// Hiç görünür çizgi yoksa (sadece silgi izleri olsa bile) boş sayılır.
   bool get isEmpty => strokes.every((s) => s.tool == StrokeTool.eraser);
@@ -94,6 +112,7 @@ class Drawing {
   String toJson() => jsonEncode({
         'v': _version,
         'aspect': _round(aspectRatio),
+        'paper': paper.name,
         'strokes': [
           for (final s in strokes)
             {
@@ -128,6 +147,11 @@ class Drawing {
     return Drawing(
       strokes: strokes,
       aspectRatio: (json['aspect'] as num).toDouble(),
+      // Kağıt türü sonradan eklendi; eski kayıtlarda yoksa çizgili sayılır.
+      paper: PaperStyle.values.firstWhere(
+        (p) => p.name == json['paper'],
+        orElse: () => PaperStyle.lined,
+      ),
     );
   }
 
@@ -138,8 +162,9 @@ class Drawing {
   bool operator ==(Object other) =>
       other is Drawing &&
       other.aspectRatio == aspectRatio &&
+      other.paper == paper &&
       listEquals(other.strokes, strokes);
 
   @override
-  int get hashCode => Object.hash(aspectRatio, Object.hashAll(strokes));
+  int get hashCode => Object.hash(aspectRatio, paper, Object.hashAll(strokes));
 }
