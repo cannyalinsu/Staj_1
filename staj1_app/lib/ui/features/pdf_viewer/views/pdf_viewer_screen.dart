@@ -25,6 +25,43 @@ class PdfViewerScreen extends StatefulWidget {
 class _PdfViewerScreenState extends State<PdfViewerScreen> {
   late final PdfViewerViewModel _vm = widget.createViewModel();
 
+  static const _minZoom = 1.0;
+  static const _maxZoom = 4.0;
+
+  /// Sayfa genişliği çarpanı (1 = ekrana sığar).
+  double _zoom = 1;
+
+  // İki parmakla yakınlaştırma: Listener arena'ya girmediği için dikey
+  // kaydırmayla ve çizimle çakışmaz.
+  final _pointers = <int, Offset>{};
+  double _pinchStartDistance = 0;
+  double _pinchStartZoom = 1;
+
+  void _setZoom(double zoom) =>
+      setState(() => _zoom = zoom.clamp(_minZoom, _maxZoom));
+
+  void _onPointerDown(PointerDownEvent e) {
+    _pointers[e.pointer] = e.position;
+    if (_pointers.length == 2) {
+      final pts = _pointers.values.toList();
+      _pinchStartDistance = (pts[0] - pts[1]).distance;
+      _pinchStartZoom = _zoom;
+    }
+  }
+
+  void _onPointerMove(PointerMoveEvent e) {
+    if (!_pointers.containsKey(e.pointer)) return;
+    _pointers[e.pointer] = e.position;
+    if (_pointers.length == 2 && _pinchStartDistance > 0) {
+      final pts = _pointers.values.toList();
+      _setZoom(
+        _pinchStartZoom * (pts[0] - pts[1]).distance / _pinchStartDistance,
+      );
+    }
+  }
+
+  void _onPointerEnd(PointerEvent e) => _pointers.remove(e.pointer);
+
   @override
   void initState() {
     super.initState();
@@ -69,6 +106,20 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                   onPressed: _vm.canRedo ? _vm.redo : null,
                 ),
               ],
+              IconButton(
+                tooltip: 'Uzaklaştır',
+                icon: const Icon(Icons.zoom_out),
+                onPressed: _zoom > _minZoom
+                    ? () => _setZoom(_zoom / 1.5)
+                    : null,
+              ),
+              IconButton(
+                tooltip: 'Yakınlaştır',
+                icon: const Icon(Icons.zoom_in),
+                onPressed: _zoom < _maxZoom
+                    ? () => _setZoom(_zoom * 1.5)
+                    : null,
+              ),
               IconButton(
                 tooltip: _vm.isAnnotating
                     ? 'Not almayı bitir'
@@ -117,31 +168,54 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         const margin = 12.0;
-        final pageWidth = constraints.maxWidth - margin * 2;
+        // Yakınlaştırınca sayfa genişler; taşan kısım yatay kaydırılır.
+        final contentWidth = constraints.maxWidth * _zoom;
+        final pageWidth = contentWidth - margin * 2;
         final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-        // Çok büyük resimler belleği şişirir; 2000 piksel genişlik yeterli.
-        final renderWidth = math.min(2000, (pageWidth * pixelRatio).round());
+        // Sayfa resmi yakınlaştırma basamağına göre (0,5'lik adımlarla) yeniden
+        // çizilir; her pinch hareketinde değil. 2400 pikselden büyüğü belleği şişirir.
+        final step = (_zoom * 2).ceil() / 2;
+        final renderWidth = math.min(
+          2400,
+          ((constraints.maxWidth - margin * 2) * step * pixelRatio).round(),
+        );
+        final locked = _vm.isAnnotating; // not alırken tek parmak çizer
 
-        return ListView.separated(
-          // Not alırken tek parmak çizer; liste kaymasın.
-          physics: _vm.isAnnotating
-              ? const NeverScrollableScrollPhysics()
-              : const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(margin),
-          itemCount: _vm.pageCount,
-          separatorBuilder: (_, _) => const SizedBox(height: margin),
-          itemBuilder: (context, index) {
-            final page = index + 1;
-            final size = _vm.pageSize(page);
-            return _PdfPageView(
-              key: ValueKey(page),
-              viewModel: _vm,
-              page: page,
-              width: pageWidth,
-              height: pageWidth * size.height / size.width,
-              renderWidth: renderWidth,
-            );
-          },
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: _onPointerDown,
+          onPointerMove: _onPointerMove,
+          onPointerUp: _onPointerEnd,
+          onPointerCancel: _onPointerEnd,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: locked
+                ? const NeverScrollableScrollPhysics()
+                : const ClampingScrollPhysics(),
+            child: SizedBox(
+              width: contentWidth,
+              child: ListView.separated(
+                physics: locked
+                    ? const NeverScrollableScrollPhysics()
+                    : const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(margin),
+                itemCount: _vm.pageCount,
+                separatorBuilder: (_, _) => const SizedBox(height: margin),
+                itemBuilder: (context, index) {
+                  final page = index + 1;
+                  final size = _vm.pageSize(page);
+                  return _PdfPageView(
+                    key: ValueKey(page),
+                    viewModel: _vm,
+                    page: page,
+                    width: pageWidth,
+                    height: pageWidth * size.height / size.width,
+                    renderWidth: renderWidth,
+                  );
+                },
+              ),
+            ),
+          ),
         );
       },
     );
