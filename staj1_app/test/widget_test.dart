@@ -1,0 +1,114 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:staj1_app/app.dart';
+import 'package:staj1_app/data/repositories/folder_repository.dart';
+import 'package:staj1_app/data/repositories/note_repository.dart';
+import 'package:staj1_app/data/services/settings_service.dart';
+import 'package:staj1_app/ui/core/view_models/theme_view_model.dart';
+
+import 'testing/fakes.dart';
+
+class FakeSettingsService implements SettingsService {
+  String? themeMode;
+
+  @override
+  Future<String?> getThemeMode() async => themeMode;
+
+  @override
+  Future<void> setThemeMode(String value) async => themeMode = value;
+}
+
+void main() {
+  late FakeNoteRepository notes;
+  late FakeFolderRepository folders;
+  late FakeSettingsService settings;
+
+  setUp(() {
+    notes = FakeNoteRepository();
+    folders = FakeFolderRepository(notes: notes);
+    settings = FakeSettingsService();
+  });
+
+  Future<void> pumpApp(WidgetTester tester) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<NoteRepository>.value(value: notes),
+          ChangeNotifierProvider<FolderRepository>.value(value: folders),
+          ChangeNotifierProvider(create: (_) => ThemeViewModel(settings: settings)),
+        ],
+        child: const NotesApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('boş listede yönlendirme mesajı görünür', (tester) async {
+    await pumpApp(tester);
+
+    expect(find.text('Tüm notlar'), findsOneWidget);
+    expect(find.textContaining('Henüz not yok'), findsOneWidget);
+  });
+
+  testWidgets('yeni not yazılıp geri dönülünce listede görünür', (tester) async {
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Yeni not'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'Başlık'), 'Market');
+    await tester.enterText(find.widgetWithText(TextField, 'Notunu yaz...'), 'Süt, ekmek');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Market'), findsOneWidget);
+    expect(find.text('Süt, ekmek'), findsOneWidget);
+    expect(notes.notes, hasLength(1));
+  });
+
+  testWidgets('arama notları filtreler', (tester) async {
+    await notes.saveNote(testNote(title: 'Fizik ödevi', content: ''));
+    await notes.saveNote(testNote(title: 'Market', content: ''));
+    await pumpApp(tester);
+
+    await tester.tap(find.byTooltip('Ara'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'fizik');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fizik ödevi'), findsOneWidget);
+    expect(find.text('Market'), findsNothing);
+  });
+
+  testWidgets('kaydırarak silinen not geri alınabilir', (tester) async {
+    await notes.saveNote(testNote(title: 'Silinecek'));
+    await pumpApp(tester);
+
+    await tester.drag(find.text('Silinecek'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Silinecek'), findsNothing);
+    expect(notes.notes, isEmpty);
+
+    await tester.tap(find.text('Geri al'));
+    await tester.pumpAndSettle();
+    expect(find.text('Silinecek'), findsOneWidget);
+  });
+
+  testWidgets('menüden klasör oluşturulur ve seçilir', (tester) async {
+    await pumpApp(tester);
+
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yeni klasör'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Okul');
+    await tester.pump(); // buton etkinleşsin
+    await tester.tap(find.text('Oluştur'));
+    await tester.pumpAndSettle();
+
+    // Yeni klasör seçili olur ve başlıkta görünür.
+    expect(find.widgetWithText(AppBar, 'Okul'), findsOneWidget);
+    expect(folders.folders.values.single.name, 'Okul');
+  });
+}

@@ -1,0 +1,49 @@
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import '../ui/features/note_editor/view_models/note_editor_view_model.dart';
+import '../ui/features/note_editor/views/note_editor_screen.dart';
+import '../ui/features/notes/view_models/notes_view_model.dart';
+import '../ui/features/notes/views/notes_screen.dart';
+import 'routes.dart';
+
+/// Hangi adreste hangi ekranın açılacağını tanımlar.
+/// ViewModel'ler burada oluşturulup repository'ler içine verilir.
+GoRouter createRouter() => GoRouter(
+      initialLocation: Routes.home,
+      routes: [
+        GoRoute(
+          path: Routes.home,
+          builder: (context, state) => NotesScreen(
+            createViewModel: () => NotesViewModel(
+              noteRepository: context.read(),
+              folderRepository: context.read(),
+            ),
+          ),
+          routes: [
+            // '/note/new', '/note/:id'den önce olmalı; yoksa "new" bir id sanılır.
+            GoRoute(
+              path: Routes.newNotePath.substring(1),
+              builder: (context, state) => NoteEditorScreen(
+                createViewModel: () => NoteEditorViewModel(
+                  noteRepository: context.read(),
+                  folderRepository: context.read(),
+                  initialFolderId:
+                      int.tryParse(state.uri.queryParameters['folder'] ?? ''),
+                ),
+              ),
+            ),
+            GoRoute(
+              path: Routes.notePath.substring(1),
+              builder: (context, state) => NoteEditorScreen(
+                createViewModel: () => NoteEditorViewModel(
+                  noteRepository: context.read(),
+                  folderRepository: context.read(),
+                  noteId: int.tryParse(state.pathParameters['id']!),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
