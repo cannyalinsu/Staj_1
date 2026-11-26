@@ -10,6 +10,7 @@ import '../../../../domain/models/note.dart';
 import '../../../../domain/models/note_pdf.dart';
 import '../../../../routing/routes.dart';
 import '../../../../utils/date_format.dart';
+import '../../../core/themes/motion.dart';
 import '../../../core/widgets/dialogs.dart';
 import '../../../core/widgets/drawing_preview.dart';
 import '../../image_viewer/views/image_viewer_screen.dart';
@@ -327,37 +328,72 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        if (note.tags.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          TagChips(tags: note.tags, onAdd: _addTag, onRemove: _vm.removeTag),
-        ],
+        // Bölümler eklenip kalkarken içerik aşağı zıplamasın: Reveal ile
+        // yükseklik ve opaklık yumuşakça değişir.
+        Reveal(
+          child: note.tags.isEmpty
+              ? null
+              : Padding(
+                  key: const ValueKey('tags'),
+                  padding: const EdgeInsets.only(top: 8),
+                  child: TagChips(
+                    tags: note.tags,
+                    onAdd: _addTag,
+                    onRemove: _vm.removeTag,
+                  ),
+                ),
+        ),
         const SizedBox(height: 8),
-        if (note.drawing != null) ...[
-          const SizedBox(height: 8),
-          _DrawingSection(
-            drawing: note.drawing!,
-            onEdit: _openDrawing,
-            onRemove: _removeDrawing,
-          ),
-          const SizedBox(height: 8),
-        ],
-        if (note.pdf != null || _vm.isAddingPdf) ...[
-          const SizedBox(height: 8),
-          if (_vm.isAddingPdf) const LinearProgressIndicator(),
-          if (note.pdf case final pdf?)
-            _PdfSection(pdf: pdf, onOpen: _openPdf, onRemove: _removePdf),
-          const SizedBox(height: 8),
-        ],
-        if (note.images.isNotEmpty || _vm.isAddingImage) ...[
-          const SizedBox(height: 8),
-          if (_vm.isAddingImage) const LinearProgressIndicator(),
-          ImageStrip(
-            images: note.images,
-            onOpen: _openImage,
-            onRemove: _removeImage,
-          ),
-          const SizedBox(height: 8),
-        ],
+        Reveal(
+          child: note.drawing == null
+              ? null
+              : Padding(
+                  key: const ValueKey('drawing'),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: _DrawingSection(
+                    drawing: note.drawing!,
+                    onEdit: _openDrawing,
+                    onRemove: _removeDrawing,
+                  ),
+                ),
+        ),
+        Reveal(
+          child: (note.pdf == null && !_vm.isAddingPdf)
+              ? null
+              : Padding(
+                  key: const ValueKey('pdf'),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    children: [
+                      if (_vm.isAddingPdf) const LinearProgressIndicator(),
+                      if (note.pdf case final pdf?)
+                        _PdfSection(
+                          pdf: pdf,
+                          onOpen: _openPdf,
+                          onRemove: _removePdf,
+                        ),
+                    ],
+                  ),
+                ),
+        ),
+        Reveal(
+          child: (note.images.isEmpty && !_vm.isAddingImage)
+              ? null
+              : Padding(
+                  key: const ValueKey('images'),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    children: [
+                      if (_vm.isAddingImage) const LinearProgressIndicator(),
+                      ImageStrip(
+                        images: note.images,
+                        onOpen: _openImage,
+                        onRemove: _removeImage,
+                      ),
+                    ],
+                  ),
+                ),
+        ),
         TextField(
           controller: _contentController,
           focusNode: _contentFocus,
@@ -369,18 +405,24 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(hintText: 'Notunu yaz...'),
         ),
-        if (note.checklist.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          ChecklistSection(
-            items: note.checklist,
-            focusItemId: _focusChecklistItem,
-            onChanged: _vm.updateChecklistItem,
-            onToggle: _vm.toggleChecklistItem,
-            onRemove: _vm.removeChecklistItem,
-            onReorder: _vm.reorderChecklist,
-            onAddAfter: (afterId) => _vm.addChecklistItem(afterId: afterId),
-          ),
-        ],
+        Reveal(
+          child: note.checklist.isEmpty
+              ? null
+              : Padding(
+                  key: const ValueKey('checklist'),
+                  padding: const EdgeInsets.only(top: 8),
+                  child: ChecklistSection(
+                    items: note.checklist,
+                    focusItemId: _focusChecklistItem,
+                    onChanged: _vm.updateChecklistItem,
+                    onToggle: _vm.toggleChecklistItem,
+                    onRemove: _vm.removeChecklistItem,
+                    onReorder: _vm.reorderChecklist,
+                    onAddAfter: (afterId) =>
+                        _vm.addChecklistItem(afterId: afterId),
+                  ),
+                ),
+        ),
       ],
     );
   }

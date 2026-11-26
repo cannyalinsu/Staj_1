@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/checklist_item.dart';
+import '../../../core/themes/motion.dart';
 
 /// Not içindeki yapılacaklar listesi: işaretleme, yazma, silme ve
 /// sürükleyerek sıralama.
@@ -38,6 +39,20 @@ class _ChecklistSectionState extends State<ChecklistSection> {
   final _controllers = <String, TextEditingController>{};
   final _focusNodes = <String, FocusNode>{};
   String? _pendingFocus;
+
+  /// İşaretlenip henüz yerine taşınmamış maddeler. Tik anında görünür,
+  /// madde kısa bir süre sonra listenin sonuna iner (ışınlanmasın diye).
+  final _pendingToggle = <String>{};
+
+  void _toggle(String id) {
+    if (!_pendingToggle.add(id)) return;
+    setState(() {});
+    Future.delayed(Motion.of(context, Motion.checkHold), () {
+      if (!mounted) return;
+      _pendingToggle.remove(id);
+      widget.onToggle(id);
+    });
+  }
 
   @override
   void initState() {
@@ -124,7 +139,8 @@ class _ChecklistSectionState extends State<ChecklistSection> {
               controller: _controllerFor(item),
               focusNode: _focusFor(item),
               onChanged: (text) => widget.onChanged(item.id, text),
-              onToggle: () => widget.onToggle(item.id),
+              done: item.done != _pendingToggle.contains(item.id),
+              onToggle: () => _toggle(item.id),
               onRemove: () => widget.onRemove(item.id),
               onSubmitted: () => _addAfter(item.id),
             );
@@ -146,6 +162,7 @@ class _ChecklistRow extends StatelessWidget {
     super.key,
     required this.index,
     required this.item,
+    required this.done,
     required this.controller,
     required this.focusNode,
     required this.onChanged,
@@ -156,6 +173,9 @@ class _ChecklistRow extends StatelessWidget {
 
   final int index;
   final ChecklistItem item;
+
+  /// Ekranda gösterilen işaret (taşınmayı bekleyen madde için önceden değişir).
+  final bool done;
   final TextEditingController controller;
   final FocusNode focusNode;
   final ValueChanged<String> onChanged;
@@ -182,22 +202,27 @@ class _ChecklistRow extends StatelessWidget {
               ),
             ),
           ),
-          Checkbox(value: item.done, onChanged: (_) => onToggle()),
+          Checkbox(value: done, onChanged: (_) => onToggle()),
           Expanded(
-            child: TextField(
-              controller: controller,
-              focusNode: focusNode,
-              onChanged: onChanged,
-              onSubmitted: (_) => onSubmitted(),
-              textInputAction: TextInputAction.next,
-              textCapitalization: TextCapitalization.sentences,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                decoration: item.done ? TextDecoration.lineThrough : null,
-                color: item.done ? theme.colorScheme.onSurfaceVariant : null,
-              ),
-              decoration: const InputDecoration(
-                hintText: 'Madde',
-                isDense: true,
+            // Tamamlanan madde soluklaşarak geri plana çekilir.
+            child: AnimatedOpacity(
+              opacity: done ? 0.55 : 1,
+              duration: Motion.of(context, const Duration(milliseconds: 200)),
+              curve: Motion.easeOut,
+              child: TextField(
+                controller: controller,
+                focusNode: focusNode,
+                onChanged: onChanged,
+                onSubmitted: (_) => onSubmitted(),
+                textInputAction: TextInputAction.next,
+                textCapitalization: TextCapitalization.sentences,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  decoration: done ? TextDecoration.lineThrough : null,
+                ),
+                decoration: const InputDecoration(
+                  hintText: 'Madde',
+                  isDense: true,
+                ),
               ),
             ),
           ),

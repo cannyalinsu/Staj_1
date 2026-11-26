@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/note_pdf.dart';
+import '../../../core/themes/motion.dart';
 import '../../../core/widgets/drawing_painter.dart';
 import '../../../core/widgets/drawing_toolbar.dart';
 import '../view_models/pdf_viewer_view_model.dart';
@@ -81,21 +82,26 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
           body: SafeArea(
             child: Column(
               children: [
-                if (_vm.isAnnotating)
-                  MaterialBanner(
-                    content: const Text(
-                      'Not alma açık: tek parmakla yaz. Kaydırmak için '
-                      'kalem simgesine tekrar dokun.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: _vm.toggleAnnotating,
-                        child: const Text('Kaydır'),
-                      ),
-                    ],
-                  ),
+                Reveal(
+                  child: !_vm.isAnnotating
+                      ? null
+                      : MaterialBanner(
+                          content: const Text(
+                            'Not alma açık: tek parmakla yaz. Kaydırmak için '
+                            'kalem simgesine tekrar dokun.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: _vm.toggleAnnotating,
+                              child: const Text('Kaydır'),
+                            ),
+                          ],
+                        ),
+                ),
                 Expanded(child: _buildBody()),
-                if (_vm.isAnnotating) DrawingToolbar(tools: _vm),
+                Reveal(
+                  child: _vm.isAnnotating ? DrawingToolbar(tools: _vm) : null,
+                ),
               ],
             ),
           ),

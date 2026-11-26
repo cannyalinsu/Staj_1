@@ -120,8 +120,9 @@ class _DrawingScreenState extends State<DrawingScreen> {
         _vm.ensureAspectRatio(available.height / available.width);
         final aspect = _vm.aspectRatio!;
         var width = available.width;
-        if (width * aspect > available.height)
+        if (width * aspect > available.height) {
           width = available.height / aspect;
+        }
         final pageSize = Size(width, width * aspect);
 
         Offset normalize(Offset local) => local / pageSize.width;

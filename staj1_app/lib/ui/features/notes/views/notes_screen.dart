@@ -6,6 +6,7 @@ import '../../../../domain/models/note.dart';
 import '../../../../utils/date_format.dart';
 import '../../../../routing/routes.dart';
 import '../../../core/themes/app_theme.dart';
+import '../../../core/themes/motion.dart';
 import '../../../core/view_models/theme_view_model.dart';
 import '../../../core/widgets/dialogs.dart';
 import '../view_models/notes_view_model.dart';
@@ -379,30 +380,39 @@ class _NotesScreenState extends State<NotesScreen> {
                   ),
           )
         else ...[
-          if (pinned.isNotEmpty) ...[
-            const SliverToBoxAdapter(child: _SectionHeader('Sabitlenmiş')),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                // Yazı büyütülünce kart da büyüsün; yoksa özet metin kesilir.
-                height: MediaQuery.textScalerOf(context)
-                    .scale(170)
-                    .clamp(170, 360),
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                  itemCount: pinned.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
-                  itemBuilder: (context, i) => PinnedNote(
-                    note: pinned[i],
-                    onTap: () => _openNote(pinned[i]),
-                    onLongPress: () => _showNoteActions(pinned[i]),
-                  ),
-                ),
-              ),
+          // İlk not sabitlenince bölüm aniden belirmesin, açılarak gelsin.
+          SliverToBoxAdapter(
+            child: Reveal(
+              child: pinned.isEmpty
+                  ? null
+                  : Column(
+                      key: const ValueKey('pinned'),
+                      children: [
+                        const _SectionHeader('Sabitlenmiş'),
+                        SizedBox(
+                          // Yazı büyütülünce kart da büyüsün; yoksa özet metin kesilir.
+                          height: MediaQuery.textScalerOf(context)
+                              .scale(170)
+                              .clamp(170, 360),
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                            itemCount: pinned.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 12),
+                            itemBuilder: (context, i) => PinnedNote(
+                              note: pinned[i],
+                              onTap: () => _openNote(pinned[i]),
+                              onLongPress: () => _showNoteActions(pinned[i]),
+                            ),
+                          ),
+                        ),
+                        if (others.isNotEmpty)
+                          const _SectionHeader('Diğer notlar'),
+                      ],
+                    ),
             ),
-            if (others.isNotEmpty)
-              const SliverToBoxAdapter(child: _SectionHeader('Diğer notlar')),
-          ],
+          ),
           SliverList.separated(
             itemCount: others.length,
             separatorBuilder: (_, _) =>
@@ -544,23 +554,33 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final p = NotesPalette.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 24, 32, 96),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 56, color: p.inkMuted),
-          const SizedBox(height: 16),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: p.inkMuted,
-              height: 1.4,
+    // Nadir bir an (ilk kullanım): hafif büyüyerek ve solarak gelir.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Motion.of(context, Motion.entrance),
+      curve: Motion.easeOut,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.scale(scale: 0.97 + 0.03 * t, child: child),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(32, 24, 32, 96),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 56, color: p.inkMuted),
+            const SizedBox(height: 16),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: p.inkMuted,
+                height: 1.4,
+              ),
             ),
-          ),
-          if (action != null) ...[const SizedBox(height: 20), action!],
-        ],
+            if (action != null) ...[const SizedBox(height: 20), action!],
+          ],
+        ),
       ),
     );
   }

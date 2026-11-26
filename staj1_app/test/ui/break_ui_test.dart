@@ -180,8 +180,9 @@ void main() {
           width: width,
           textScale: scale,
         );
-        if (errors.isNotEmpty)
+        if (errors.isNotEmpty) {
           debugPrint('KIRILDI (${width}dp, x$scale):\n${errors.join('\n')}');
+        }
         expect(errors, isEmpty);
       },
     );
