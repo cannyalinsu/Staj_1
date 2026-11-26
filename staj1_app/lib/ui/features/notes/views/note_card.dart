@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/note.dart';
 import '../../../../utils/date_format.dart';
+import '../../../core/widgets/drawing_preview.dart';
 
 /// Not listesindeki tek bir notun kartı.
 class NoteCard extends StatelessWidget {
@@ -51,6 +52,10 @@ class NoteCard extends StatelessWidget {
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
+              ],
+              if (note.drawing case final drawing? when !drawing.isEmpty) ...[
+                const SizedBox(height: 8),
+                DrawingPreview(drawing: drawing, maxHeight: 120),
               ],
               const SizedBox(height: 12),
               Row(

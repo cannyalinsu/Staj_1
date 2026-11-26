@@ -10,7 +10,13 @@ class DatabaseService {
       : _factory = factory ?? databaseFactory;
 
   static const _fileName = 'notes.db';
-  static const _version = 1;
+
+  /// Tablo yapısı her değiştiğinde 1 artırılır ve [_onUpgrade]'a
+  /// eski sürümden geçiş adımı eklenir.
+  ///
+  /// Sürüm 1: notes, folders
+  /// Sürüm 2: notes.drawing (el yazısı)
+  static const version = 2;
 
   final DatabaseFactory _factory;
   final String? _path;
@@ -29,13 +35,12 @@ class DatabaseService {
     _db = await _factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: _version,
+        version: version,
         // Klasör silinince notların folder_id'si NULL olsun diye
         // foreign key desteğini açıyoruz (SQLite'ta varsayılan kapalı).
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: _onCreate,
-        // İleride tablo yapısı değişince version artırılıp
-        // onUpgrade ile göç (migration) yazılacak.
+        onUpgrade: _onUpgrade,
       ),
     );
   }
@@ -59,10 +64,19 @@ class DatabaseService {
         title TEXT NOT NULL,
         content TEXT NOT NULL,
         folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL,
+        drawing TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       )
     ''');
     await db.execute('CREATE INDEX idx_notes_folder ON notes(folder_id)');
+  }
+
+  /// Uygulamayı eski bir sürümden güncelleyen kullanıcıların veritabanını
+  /// notlarını kaybetmeden yeni yapıya taşır. Adımlar sırayla çalışır.
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute('ALTER TABLE notes ADD COLUMN drawing TEXT');
+    }
   }
 }

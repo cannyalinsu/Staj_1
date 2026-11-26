@@ -1,3 +1,5 @@
+import 'drawing.dart';
+
 /// Bir not. Değiştirilemez (immutable) bir sınıftır: güncellemek için
 /// [copyWith] ile yeni bir kopya oluşturulur.
 class Note {
@@ -6,6 +8,7 @@ class Note {
     required this.title,
     required this.content,
     this.folderId,
+    this.drawing,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -17,17 +20,24 @@ class Note {
 
   /// Notun bulunduğu klasör. Klasörsüz notlarda `null`.
   final int? folderId;
+
+  /// Nota eklenmiş el yazısı / çizim. Yoksa `null`.
+  final Drawing? drawing;
   final DateTime createdAt;
   final DateTime updatedAt;
 
-  /// Başlık ve içerik boşsa not kaydedilmeye değmez.
-  bool get isEmpty => title.trim().isEmpty && content.trim().isEmpty;
+  /// Başlık, içerik ve çizim boşsa not kaydedilmeye değmez.
+  bool get isEmpty =>
+      title.trim().isEmpty &&
+      content.trim().isEmpty &&
+      (drawing == null || drawing!.isEmpty);
 
   Note copyWith({
     int? id,
     String? title,
     String? content,
     int? Function()? folderId,
+    Drawing? Function()? drawing,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -35,9 +45,10 @@ class Note {
       id: id ?? this.id,
       title: title ?? this.title,
       content: content ?? this.content,
-      // folderId `null` olabildiği için fonksiyon olarak alınıyor:
+      // folderId ve drawing `null` olabildiği için fonksiyon olarak alınıyor:
       // copyWith(folderId: () => null) klasörü kaldırır.
       folderId: folderId != null ? folderId() : this.folderId,
+      drawing: drawing != null ? drawing() : this.drawing,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -50,10 +61,11 @@ class Note {
       other.title == title &&
       other.content == content &&
       other.folderId == folderId &&
+      other.drawing == drawing &&
       other.createdAt == createdAt &&
       other.updatedAt == updatedAt;
 
   @override
   int get hashCode =>
-      Object.hash(id, title, content, folderId, createdAt, updatedAt);
+      Object.hash(id, title, content, folderId, drawing, createdAt, updatedAt);
 }

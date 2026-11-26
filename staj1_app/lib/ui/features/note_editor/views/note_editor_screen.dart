@@ -1,9 +1,13 @@
 import 'dart:async';
 
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../domain/models/drawing.dart';
+import '../../../../routing/routes.dart';
 import '../../../../utils/date_format.dart';
 import '../../../core/widgets/dialogs.dart';
+import '../../../core/widgets/drawing_preview.dart';
 import '../view_models/note_editor_view_model.dart';
 
 /// Not yazma / düzenleme ekranı. Değişiklikler otomatik kaydedilir.
@@ -63,6 +67,26 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     if (!confirmed) return;
     await _vm.delete();
     if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _openDrawing() async {
+    FocusScope.of(context).unfocus(); // klavyeyi kapat
+    final result = await context.push<Drawing?>(
+      Routes.drawing,
+      extra: _vm.note?.drawing,
+    );
+    if (!mounted) return;
+    _vm.setDrawing(result);
+  }
+
+  Future<void> _removeDrawing() async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'El yazısı kaldırılsın mı?',
+      message: 'Bu nottaki çizim silinir.',
+      confirmLabel: 'Kaldır',
+    );
+    if (confirmed) _vm.setDrawing(null);
   }
 
   Future<void> _pickFolder() async {
@@ -134,6 +158,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                   ),
                 ),
               IconButton(
+                tooltip: note.drawing == null ? 'El yazısı ekle' : 'El yazısını düzenle',
+                icon: const Icon(Icons.draw_outlined),
+                onPressed: _openDrawing,
+              ),
+              IconButton(
                 tooltip: 'Notu sil',
                 icon: const Icon(Icons.delete_outline),
                 onPressed: _delete,
@@ -159,13 +188,22 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 ),
               ),
               const SizedBox(height: 8),
+              if (note.drawing != null) ...[
+                const SizedBox(height: 8),
+                _DrawingSection(
+                  drawing: note.drawing!,
+                  onEdit: _openDrawing,
+                  onRemove: _removeDrawing,
+                ),
+                const SizedBox(height: 8),
+              ],
               TextField(
                 controller: _contentController,
                 focusNode: _contentFocus,
                 onChanged: _vm.updateContent,
                 style: theme.textTheme.bodyLarge,
                 maxLines: null,
-                minLines: 12,
+                minLines: note.drawing == null ? 12 : 4,
                 keyboardType: TextInputType.multiline,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(hintText: 'Notunu yaz...'),
@@ -174,6 +212,48 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Nottaki el yazısının önizlemesi: dokununca düzenlenir.
+class _DrawingSection extends StatelessWidget {
+  const _DrawingSection({
+    required this.drawing,
+    required this.onEdit,
+    required this.onRemove,
+  });
+
+  final Drawing drawing;
+  final VoidCallback onEdit;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Material(
+          elevation: 1,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onEdit,
+            child: Semantics(
+              label: 'El yazısı. Düzenlemek için dokun.',
+              child: DrawingPreview(drawing: drawing, maxHeight: 360),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 4,
+          right: 4,
+          child: IconButton.filledTonal(
+            tooltip: 'El yazısını kaldır',
+            icon: const Icon(Icons.close),
+            onPressed: onRemove,
+          ),
+        ),
+      ],
     );
   }
 }

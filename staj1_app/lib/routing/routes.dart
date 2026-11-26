@@ -4,6 +4,7 @@ abstract final class Routes {
   static const home = '/';
   static const newNotePath = '/note/new';
   static const notePath = '/note/:id';
+  static const drawing = '/drawing';
 
   static String note(int id) => '/note/$id';
 

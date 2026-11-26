@@ -6,6 +6,7 @@ import 'package:staj1_app/data/repositories/folder_repository.dart';
 import 'package:staj1_app/data/repositories/note_repository.dart';
 import 'package:staj1_app/data/services/settings_service.dart';
 import 'package:staj1_app/ui/core/view_models/theme_view_model.dart';
+import 'package:staj1_app/ui/core/widgets/drawing_preview.dart';
 
 import 'testing/fakes.dart';
 
@@ -110,5 +111,57 @@ void main() {
     // Yeni klasör seçili olur ve başlıkta görünür.
     expect(find.widgetWithText(AppBar, 'Okul'), findsOneWidget);
     expect(folders.folders.values.single.name, 'Okul');
+  });
+
+  testWidgets('nota el yazısı eklenir ve listede önizlemesi görünür', (tester) async {
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Yeni not'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('El yazısı ekle'));
+    await tester.pumpAndSettle();
+    expect(find.text('El yazısı'), findsOneWidget);
+
+    // Sayfaya parmakla bir çizgi çiz.
+    final canvas = find.byKey(const Key('drawing-canvas'));
+    final gesture = await tester.startGesture(tester.getCenter(canvas));
+    for (var i = 1; i <= 10; i++) {
+      await gesture.moveBy(const Offset(10, 6));
+    }
+    await gesture.up();
+    await tester.pump();
+    expect(find.byTooltip('Geri al'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Bitti'));
+    await tester.pumpAndSettle();
+
+    // Not ekranında önizleme ve kaldırma butonu var.
+    expect(find.byType(DrawingPreview), findsOneWidget);
+    expect(find.byTooltip('El yazısını kaldır'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    final saved = notes.notes.values.single;
+    expect(saved.drawing!.strokes.single.points.length, greaterThan(5));
+    // Listedeki kartta da önizleme görünür.
+    expect(find.byType(DrawingPreview), findsOneWidget);
+  });
+
+  testWidgets('el yazısı ekranında geri tuşu da çizimi kaydeder', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Yeni not'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('El yazısı ekle'));
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('drawing-canvas'))));
+    await tester.pump();
+
+    // Android geri tuşu.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DrawingPreview), findsOneWidget);
   });
 }

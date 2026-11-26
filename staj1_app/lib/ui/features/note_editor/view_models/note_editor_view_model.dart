@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../data/repositories/folder_repository.dart';
 import '../../../../data/repositories/note_repository.dart';
+import '../../../../domain/models/drawing.dart';
 import '../../../../domain/models/folder.dart';
 import '../../../../domain/models/note.dart';
 
@@ -84,6 +85,12 @@ class NoteEditorViewModel extends ChangeNotifier {
 
   void setFolder(int? folderId) =>
       _edit((n) => n.copyWith(folderId: () => folderId), notify: true);
+
+  /// Çizim ekranından dönen sonucu nota yazar. `null` çizimi kaldırır.
+  void setDrawing(Drawing? drawing) {
+    if (drawing == _note?.drawing) return; // değişiklik yok
+    _edit((n) => n.copyWith(drawing: () => drawing), notify: true);
+  }
 
   void _edit(Note Function(Note) change, {bool notify = false}) {
     final current = _note;

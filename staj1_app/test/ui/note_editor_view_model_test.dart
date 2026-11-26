@@ -1,5 +1,6 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:staj1_app/domain/models/drawing.dart';
 import 'package:staj1_app/ui/features/note_editor/view_models/note_editor_view_model.dart';
 
 import '../testing/fakes.dart';
@@ -99,5 +100,53 @@ void main() {
     await vm.close();
 
     expect(notes.notes, isEmpty);
+  });
+
+  group('el yazısı', () {
+    const drawing = Drawing(
+      strokes: [
+        Stroke(
+          tool: StrokeTool.pen,
+          color: 0xFF000000,
+          width: 0.008,
+          points: [Offset(0.1, 0.1), Offset(0.2, 0.2)],
+        ),
+      ],
+      aspectRatio: 1.4,
+    );
+
+    test('sadece çizim içeren yeni not kaydedilir', () async {
+      final vm = create();
+      await vm.load();
+      vm.setDrawing(drawing);
+      await vm.close();
+
+      expect(notes.notes.values.single.drawing, drawing);
+    });
+
+    test('çizim kaldırılınca nottan silinir', () async {
+      final existing = await notes.saveNote(
+        testNote().copyWith(drawing: () => drawing),
+      );
+      final vm = create(noteId: existing.id);
+      await vm.load();
+      vm.setDrawing(null);
+      await vm.close();
+
+      expect(notes.notes[existing.id]!.drawing, isNull);
+    });
+
+    test('aynı çizim geri gelirse not değişmiş sayılmaz', () async {
+      final existing = await notes.saveNote(
+        testNote().copyWith(drawing: () => drawing),
+      );
+      final savesBefore = notes.saveCount;
+      final vm = create(noteId: existing.id);
+      await vm.load();
+      vm.setDrawing(Drawing.fromJson(drawing.toJson()));
+      await vm.close();
+
+      expect(notes.saveCount, savesBefore);
+    });
   });
 }

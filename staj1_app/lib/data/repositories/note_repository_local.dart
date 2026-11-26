@@ -1,3 +1,4 @@
+import '../../domain/models/drawing.dart';
 import '../../domain/models/note.dart';
 import '../../utils/search_text.dart';
 import '../services/database_service.dart';
@@ -76,6 +77,7 @@ class NoteRepositoryLocal extends NoteRepository {
         'title': note.title,
         'content': note.content,
         'folder_id': note.folderId,
+        'drawing': note.drawing?.toJson(),
         'created_at': note.createdAt.millisecondsSinceEpoch,
         'updated_at': note.updatedAt.millisecondsSinceEpoch,
       };
@@ -85,6 +87,10 @@ class NoteRepositoryLocal extends NoteRepository {
         title: row['title'] as String,
         content: row['content'] as String,
         folderId: row['folder_id'] as int?,
+        drawing: switch (row['drawing']) {
+          final String json => Drawing.fromJson(json),
+          _ => null,
+        },
         createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
         updatedAt: DateTime.fromMillisecondsSinceEpoch(row['updated_at'] as int),
       );

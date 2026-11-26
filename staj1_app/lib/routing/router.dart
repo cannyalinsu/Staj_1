@@ -1,6 +1,9 @@
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../domain/models/drawing.dart';
+import '../ui/features/drawing/view_models/drawing_view_model.dart';
+import '../ui/features/drawing/views/drawing_screen.dart';
 import '../ui/features/note_editor/view_models/note_editor_view_model.dart';
 import '../ui/features/note_editor/views/note_editor_screen.dart';
 import '../ui/features/notes/view_models/notes_view_model.dart';
@@ -44,6 +47,15 @@ GoRouter createRouter() => GoRouter(
               ),
             ),
           ],
+        ),
+        // Çizim ekranı: açılırken mevcut çizimi alır (extra), kapanırken
+        // yeni çizimi geri döndürür.
+        GoRoute(
+          path: Routes.drawing,
+          builder: (context, state) => DrawingScreen(
+            createViewModel: () =>
+                DrawingViewModel(initial: state.extra as Drawing?),
+          ),
         ),
       ],
     );
