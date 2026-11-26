@@ -48,8 +48,8 @@ class _ChecklistSectionState extends State<ChecklistSection> {
     if (!_pendingToggle.add(id)) return;
     setState(() {});
     Future.delayed(Motion.of(context, Motion.checkHold), () {
-      if (!mounted) return;
-      _pendingToggle.remove(id);
+      // Ekran bu arada kapandıysa işaret dispose içinde zaten uygulandı.
+      if (!mounted || !_pendingToggle.remove(id)) return;
       widget.onToggle(id);
     });
   }
@@ -78,6 +78,12 @@ class _ChecklistSectionState extends State<ChecklistSection> {
 
   @override
   void dispose() {
+    // Ekran, bekleme süresi dolmadan kapanırsa işaret kaybolmasın:
+    // bekleyenleri hemen uygula (not, ViewModel kapanmadan önce kaydedilir).
+    for (final id in _pendingToggle) {
+      widget.onToggle(id);
+    }
+    _pendingToggle.clear();
     for (final c in _controllers.values) {
       c.dispose();
     }
