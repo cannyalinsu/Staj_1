@@ -16,7 +16,10 @@ void main() {
   setUpAll(sqfliteFfiInit);
 
   setUp(() async {
-    database = DatabaseService(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
+    database = DatabaseService(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
     await database.open();
     notes = NoteRepositoryLocal(database: database);
   });
@@ -25,9 +28,14 @@ void main() {
 
   test('sabitlenmiş notlar, daha yeni notlardan bile önce gelir', () async {
     await notes.saveNote(
-      testNote(title: 'Eski ama sabit', updatedAt: DateTime(2026, 1, 1)).copyWith(isPinned: true),
+      testNote(
+        title: 'Eski ama sabit',
+        updatedAt: DateTime(2026, 1, 1),
+      ).copyWith(isPinned: true),
     );
-    await notes.saveNote(testNote(title: 'Yeni', updatedAt: DateTime(2026, 6, 1)));
+    await notes.saveNote(
+      testNote(title: 'Yeni', updatedAt: DateTime(2026, 6, 1)),
+    );
 
     final titles = (await notes.getNotes()).map((n) => n.title);
     expect(titles, ['Eski ama sabit', 'Yeni']);
@@ -49,10 +57,14 @@ void main() {
   });
 
   test('arama yapılacak maddelerinde ve etiketlerde de çalışır', () async {
-    await notes.saveNote(testNote(title: 'A', content: '').copyWith(
-      checklist: const [ChecklistItem(id: 'x', text: 'Fatura öde')],
-    ));
-    await notes.saveNote(testNote(title: 'B', content: '').copyWith(tags: ['İşler']));
+    await notes.saveNote(
+      testNote(title: 'A', content: '').copyWith(
+        checklist: const [ChecklistItem(id: 'x', text: 'Fatura öde')],
+      ),
+    );
+    await notes.saveNote(
+      testNote(title: 'B', content: '').copyWith(tags: ['İşler']),
+    );
 
     expect((await notes.getNotes(query: 'fatura')).single.title, 'A');
     expect((await notes.getNotes(query: 'işler')).single.title, 'B');
@@ -65,14 +77,21 @@ void main() {
       annotations: {
         2: Drawing(
           strokes: [
-            Stroke(tool: StrokeTool.pen, color: 0, width: 0.01, points: [Offset(0.1, 0.2)]),
+            Stroke(
+              tool: StrokeTool.pen,
+              color: 0,
+              width: 0.01,
+              points: [Offset(0.1, 0.2)],
+            ),
           ],
           aspectRatio: 1.4142,
           paper: PaperStyle.blank,
         ),
       },
     );
-    final saved = await notes.saveNote(testNote(title: 'Fizik').copyWith(pdf: () => pdf));
+    final saved = await notes.saveNote(
+      testNote(title: 'Fizik').copyWith(pdf: () => pdf),
+    );
 
     expect((await notes.getNote(saved.id!))!.pdf, pdf);
     expect(await notes.getAllPdfNames(), {'f.pdf'});
@@ -81,20 +100,29 @@ void main() {
 
   group('etiketler', () {
     test('kaydedilir, listelenir ve filtrelenir', () async {
-      await notes.saveNote(testNote(title: 'Ödev 1').copyWith(tags: ['ödev', 'matematik']));
+      await notes.saveNote(
+        testNote(title: 'Ödev 1').copyWith(tags: ['ödev', 'matematik']),
+      );
       await notes.saveNote(testNote(title: 'Ödev 2').copyWith(tags: ['ödev']));
       await notes.saveNote(testNote(title: 'Market'));
 
       expect(await notes.getTags(), ['matematik', 'ödev']);
-      final filtered = (await notes.getNotes(tag: 'ödev')).map((n) => n.title).toSet();
+      final filtered = (await notes.getNotes(tag: 'ödev'))
+          .map((n) => n.title)
+          .toSet();
       expect(filtered, {'Ödev 1', 'Ödev 2'});
     });
 
-    test('baştaki # ve fazla boşluklar temizlenir, aynı etiket iki kez eklenmez', () async {
-      final saved = await notes.saveNote(testNote().copyWith(tags: ['#sınav ', 'sınav']));
+    test(
+      'baştaki # ve fazla boşluklar temizlenir, aynı etiket iki kez eklenmez',
+      () async {
+        final saved = await notes.saveNote(
+          testNote().copyWith(tags: ['#sınav ', 'sınav']),
+        );
 
-      expect((await notes.getNote(saved.id!))!.tags, ['sınav']);
-    });
+        expect((await notes.getNote(saved.id!))!.tags, ['sınav']);
+      },
+    );
 
     test('hiçbir notta kalmayan etiket listeden düşer', () async {
       final note = await notes.saveNote(testNote().copyWith(tags: ['geçici']));
@@ -120,8 +148,12 @@ void main() {
     });
 
     test('var olan bir ada yeniden adlandırınca iki etiket birleşir', () async {
-      final a = await notes.saveNote(testNote(title: 'A').copyWith(tags: ['okul']));
-      final b = await notes.saveNote(testNote(title: 'B').copyWith(tags: ['ders', 'okul']));
+      final a = await notes.saveNote(
+        testNote(title: 'A').copyWith(tags: ['okul']),
+      );
+      final b = await notes.saveNote(
+        testNote(title: 'B').copyWith(tags: ['ders', 'okul']),
+      );
       await notes.renameTag('ders', 'okul');
 
       expect(await notes.getTags(), ['okul']);
@@ -130,7 +162,9 @@ void main() {
     });
 
     test('etiket silinince notlar kalır, etiket kalkar', () async {
-      final note = await notes.saveNote(testNote().copyWith(tags: ['ödev', 'okul']));
+      final note = await notes.saveNote(
+        testNote().copyWith(tags: ['ödev', 'okul']),
+      );
       await notes.deleteTag('ödev');
 
       expect((await notes.getNote(note.id!))!.tags, ['okul']);

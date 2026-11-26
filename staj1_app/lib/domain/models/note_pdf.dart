@@ -24,21 +24,25 @@ class NotePdf {
   final Map<int, Drawing> annotations;
 
   /// Üzerine not alınmış sayfa sayısı.
-  int get annotatedPageCount => annotations.values.where((d) => !d.isEmpty).length;
+  int get annotatedPageCount =>
+      annotations.values.where((d) => !d.isEmpty).length;
 
-  NotePdf copyWith({Map<int, Drawing>? annotations}) =>
-      NotePdf(file: file, title: title, annotations: annotations ?? this.annotations);
+  NotePdf copyWith({Map<int, Drawing>? annotations}) => NotePdf(
+    file: file,
+    title: title,
+    annotations: annotations ?? this.annotations,
+  );
 
   // ---- Veritabanında saklamak için JSON ----
 
   String toJson() => jsonEncode({
-        'file': file,
-        'title': title,
-        'pages': {
-          for (final e in annotations.entries)
-            if (!e.value.isEmpty) '${e.key}': e.value.toJson(),
-        },
-      });
+    'file': file,
+    'title': title,
+    'pages': {
+      for (final e in annotations.entries)
+        if (!e.value.isEmpty) '${e.key}': e.value.toJson(),
+    },
+  });
 
   factory NotePdf.fromJson(String source) {
     final json = jsonDecode(source) as Map<String, dynamic>;
@@ -47,7 +51,8 @@ class NotePdf {
       file: json['file'] as String,
       title: json['title'] as String,
       annotations: {
-        for (final e in pages.entries) int.parse(e.key): Drawing.fromJson(e.value as String),
+        for (final e in pages.entries)
+          int.parse(e.key): Drawing.fromJson(e.value as String),
       },
     );
   }
@@ -61,8 +66,10 @@ class NotePdf {
 
   @override
   int get hashCode => Object.hash(
-        file,
-        title,
-        Object.hashAllUnordered(annotations.entries.map((e) => Object.hash(e.key, e.value))),
-      );
+    file,
+    title,
+    Object.hashAllUnordered(
+      annotations.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
+  );
 }

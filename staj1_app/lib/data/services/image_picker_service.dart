@@ -10,7 +10,9 @@ class ImagePickerService {
 
   Future<String?> pick(PhotoSource source) async {
     final file = await _picker.pickImage(
-      source: source == PhotoSource.camera ? ImageSource.camera : ImageSource.gallery,
+      source: source == PhotoSource.camera
+          ? ImageSource.camera
+          : ImageSource.gallery,
       // Çok büyük fotoğraflar hem yer kaplar hem de listeyi yavaşlatır.
       maxWidth: 2048,
       maxHeight: 2048,

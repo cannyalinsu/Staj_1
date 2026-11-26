@@ -8,6 +8,7 @@ Future<String?> showTextInputDialog(
   required String confirmLabel,
   String initialValue = '',
   String hintText = '',
+  int maxLength = 40,
 }) {
   return showDialog<String>(
     context: context,
@@ -16,6 +17,7 @@ Future<String?> showTextInputDialog(
       confirmLabel: confirmLabel,
       initialValue: initialValue,
       hintText: hintText,
+      maxLength: maxLength,
     ),
   );
 }
@@ -26,12 +28,14 @@ class _TextInputDialog extends StatefulWidget {
     required this.confirmLabel,
     required this.initialValue,
     required this.hintText,
+    required this.maxLength,
   });
 
   final String title;
   final String confirmLabel;
   final String initialValue;
   final String hintText;
+  final int maxLength;
 
   @override
   State<_TextInputDialog> createState() => _TextInputDialogState();
@@ -59,7 +63,7 @@ class _TextInputDialogState extends State<_TextInputDialog> {
       content: TextField(
         controller: _controller,
         autofocus: true,
-        maxLength: 40,
+        maxLength: widget.maxLength,
         textCapitalization: TextCapitalization.sentences,
         decoration: InputDecoration(
           hintText: widget.hintText,

@@ -22,60 +22,66 @@ void main() {
 
   tearDown(() => tempDir.delete(recursive: true));
 
-  test('sürüm 1 veritabanı notları kaybetmeden sürüm 2\'ye yükseltilir', () async {
-    // 1) Uygulamanın ilk sürümündeki tablo yapısıyla bir veritabanı oluştur.
-    final v1 = await databaseFactoryFfi.openDatabase(
-      dbPath,
-      options: OpenDatabaseOptions(
-        version: 1,
-        onCreate: (db, _) async {
-          await db.execute(
-            'CREATE TABLE folders (id INTEGER PRIMARY KEY AUTOINCREMENT, '
-            'name TEXT NOT NULL, created_at INTEGER NOT NULL)',
-          );
-          await db.execute(
-            'CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, '
-            'title TEXT NOT NULL, content TEXT NOT NULL, '
-            'folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL, '
-            'created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
-          );
-        },
-      ),
-    );
-    await v1.insert('notes', {
-      'title': 'Eski not',
-      'content': 'güncellemeden önce yazıldı',
-      'created_at': 0,
-      'updated_at': 0,
-    });
-    await v1.close();
-
-    // 2) Yeni sürümle aç: onUpgrade çalışmalı.
-    final database = DatabaseService(factory: databaseFactoryFfi, path: dbPath);
-    await database.open();
-    addTearDown(database.close);
-    final notes = NoteRepositoryLocal(database: database);
-
-    expect(await database.db.getVersion(), DatabaseService.version);
-    final old = (await notes.getNotes()).single;
-    expect(old.title, 'Eski not');
-    expect(old.drawing, isNull);
-
-    // 3) Yeni sütun kullanılabilir olmalı.
-    const drawing = Drawing(
-      strokes: [
-        Stroke(
-          tool: StrokeTool.pen,
-          color: 0xFF000000,
-          width: 0.008,
-          points: [Offset(0.1, 0.1), Offset(0.2, 0.2)],
+  test(
+    'sürüm 1 veritabanı notları kaybetmeden sürüm 2\'ye yükseltilir',
+    () async {
+      // 1) Uygulamanın ilk sürümündeki tablo yapısıyla bir veritabanı oluştur.
+      final v1 = await databaseFactoryFfi.openDatabase(
+        dbPath,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (db, _) async {
+            await db.execute(
+              'CREATE TABLE folders (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+              'name TEXT NOT NULL, created_at INTEGER NOT NULL)',
+            );
+            await db.execute(
+              'CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+              'title TEXT NOT NULL, content TEXT NOT NULL, '
+              'folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL, '
+              'created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
+            );
+          },
         ),
-      ],
-      aspectRatio: 1.4,
-    );
-    await notes.saveNote(old.copyWith(drawing: () => drawing));
-    expect((await notes.getNote(old.id!))!.drawing, drawing);
-  });
+      );
+      await v1.insert('notes', {
+        'title': 'Eski not',
+        'content': 'güncellemeden önce yazıldı',
+        'created_at': 0,
+        'updated_at': 0,
+      });
+      await v1.close();
+
+      // 2) Yeni sürümle aç: onUpgrade çalışmalı.
+      final database = DatabaseService(
+        factory: databaseFactoryFfi,
+        path: dbPath,
+      );
+      await database.open();
+      addTearDown(database.close);
+      final notes = NoteRepositoryLocal(database: database);
+
+      expect(await database.db.getVersion(), DatabaseService.version);
+      final old = (await notes.getNotes()).single;
+      expect(old.title, 'Eski not');
+      expect(old.drawing, isNull);
+
+      // 3) Yeni sütun kullanılabilir olmalı.
+      const drawing = Drawing(
+        strokes: [
+          Stroke(
+            tool: StrokeTool.pen,
+            color: 0xFF000000,
+            width: 0.008,
+            points: [Offset(0.1, 0.1), Offset(0.2, 0.2)],
+          ),
+        ],
+        aspectRatio: 1.4,
+      );
+      await notes.saveNote(old.copyWith(drawing: () => drawing));
+      expect((await notes.getNote(old.id!))!.drawing, drawing);
+    },
+  );
 
   test('yeni kurulumda çizimli not kaydedilip okunur', () async {
     final database = DatabaseService(factory: databaseFactoryFfi, path: dbPath);
@@ -94,7 +100,9 @@ void main() {
       ],
       aspectRatio: 1.2,
     );
-    final saved = await notes.saveNote(testNote().copyWith(drawing: () => drawing));
+    final saved = await notes.saveNote(
+      testNote().copyWith(drawing: () => drawing),
+    );
 
     expect((await notes.getNote(saved.id!))!.drawing, drawing);
   });

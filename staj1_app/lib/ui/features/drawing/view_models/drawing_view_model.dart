@@ -17,10 +17,10 @@ class DrawingViewModel extends ChangeNotifier with DrawingTools {
     Drawing? initial,
     PaperStyle defaultPaper = PaperStyle.lined,
     this._onPaperChanged,
-  })  : _initial = initial,
-        _strokes = initial?.strokes ?? const [],
-        _aspectRatio = initial?.aspectRatio,
-        _paper = initial?.paper ?? defaultPaper;
+  }) : _initial = initial,
+       _strokes = initial?.strokes ?? const [],
+       _aspectRatio = initial?.aspectRatio,
+       _paper = initial?.paper ?? defaultPaper;
 
   final Drawing? _initial;
 
@@ -40,7 +40,8 @@ class DrawingViewModel extends ChangeNotifier with DrawingTools {
 
   bool get canUndo => _undoStack.isNotEmpty;
   bool get canRedo => _redoStack.isNotEmpty;
-  bool get hasVisibleStrokes => _strokes.any((s) => s.tool != StrokeTool.eraser);
+  bool get hasVisibleStrokes =>
+      _strokes.any((s) => s.tool != StrokeTool.eraser);
 
   /// O an parmağın altında çizilmekte olan darbe.
   Stroke? _activeStroke;

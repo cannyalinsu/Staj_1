@@ -19,82 +19,83 @@ import 'routes.dart';
 /// Hangi adreste hangi ekranın açılacağını tanımlar.
 /// ViewModel'ler burada oluşturulup repository'ler içine verilir.
 GoRouter createRouter() => GoRouter(
-      initialLocation: Routes.home,
+  initialLocation: Routes.home,
+  routes: [
+    GoRoute(
+      path: Routes.home,
+      builder: (context, state) => NotesScreen(
+        createViewModel: () => NotesViewModel(
+          noteRepository: context.read(),
+          folderRepository: context.read(),
+        ),
+      ),
       routes: [
+        // '/note/new', '/note/:id'den önce olmalı; yoksa "new" bir id sanılır.
         GoRoute(
-          path: Routes.home,
-          builder: (context, state) => NotesScreen(
-            createViewModel: () => NotesViewModel(
+          path: Routes.newNotePath.substring(1),
+          builder: (context, state) => NoteEditorScreen(
+            createViewModel: () => NoteEditorViewModel(
               noteRepository: context.read(),
               folderRepository: context.read(),
+              imageStorage: context.read(),
+              imagePicker: context.read(),
+              pdfStorage: context.read(),
+              pdfPicker: context.read(),
+              initialFolderId: int.tryParse(
+                state.uri.queryParameters['folder'] ?? '',
+              ),
+              initialTag: state.uri.queryParameters['tag'],
             ),
           ),
-          routes: [
-            // '/note/new', '/note/:id'den önce olmalı; yoksa "new" bir id sanılır.
-            GoRoute(
-              path: Routes.newNotePath.substring(1),
-              builder: (context, state) => NoteEditorScreen(
-                createViewModel: () => NoteEditorViewModel(
-                  noteRepository: context.read(),
-                  folderRepository: context.read(),
-                  imageStorage: context.read(),
-                  imagePicker: context.read(),
-                  pdfStorage: context.read(),
-                  pdfPicker: context.read(),
-                  initialFolderId:
-                      int.tryParse(state.uri.queryParameters['folder'] ?? ''),
-                  initialTag: state.uri.queryParameters['tag'],
-                ),
-              ),
+        ),
+        GoRoute(
+          path: Routes.notePath.substring(1),
+          builder: (context, state) => NoteEditorScreen(
+            createViewModel: () => NoteEditorViewModel(
+              noteRepository: context.read(),
+              folderRepository: context.read(),
+              imageStorage: context.read(),
+              imagePicker: context.read(),
+              pdfStorage: context.read(),
+              pdfPicker: context.read(),
+              noteId: int.tryParse(state.pathParameters['id']!),
             ),
-            GoRoute(
-              path: Routes.notePath.substring(1),
-              builder: (context, state) => NoteEditorScreen(
-                createViewModel: () => NoteEditorViewModel(
-                  noteRepository: context.read(),
-                  folderRepository: context.read(),
-                  imageStorage: context.read(),
-                  imagePicker: context.read(),
-                  pdfStorage: context.read(),
-                  pdfPicker: context.read(),
-                  noteId: int.tryParse(state.pathParameters['id']!),
-                ),
-              ),
-            ),
-          ],
-        ),
-        GoRoute(
-          path: Routes.imageViewer,
-          builder: (context, state) =>
-              ImageViewerScreen(args: state.extra! as ImageViewerArgs),
-        ),
-        GoRoute(
-          path: Routes.pdfViewer,
-          builder: (context, state) {
-            final pdf = state.extra! as NotePdf;
-            return PdfViewerScreen(
-              createViewModel: () => PdfViewerViewModel(
-                renderer: context.read(),
-                initial: pdf,
-                path: context.read<PdfStorageService>().file(pdf.file).path,
-              ),
-            );
-          },
-        ),
-        // Çizim ekranı: açılırken mevcut çizimi alır (extra), kapanırken
-        // yeni çizimi geri döndürür.
-        GoRoute(
-          path: Routes.drawing,
-          builder: (context, state) => DrawingScreen(
-            createViewModel: () {
-              final paper = context.read<PaperPreference>();
-              return DrawingViewModel(
-                initial: state.extra as Drawing?,
-                defaultPaper: paper.value,
-                onPaperChanged: paper.set,
-              );
-            },
           ),
         ),
       ],
-    );
+    ),
+    GoRoute(
+      path: Routes.imageViewer,
+      builder: (context, state) =>
+          ImageViewerScreen(args: state.extra! as ImageViewerArgs),
+    ),
+    GoRoute(
+      path: Routes.pdfViewer,
+      builder: (context, state) {
+        final pdf = state.extra! as NotePdf;
+        return PdfViewerScreen(
+          createViewModel: () => PdfViewerViewModel(
+            renderer: context.read(),
+            initial: pdf,
+            path: context.read<PdfStorageService>().file(pdf.file).path,
+          ),
+        );
+      },
+    ),
+    // Çizim ekranı: açılırken mevcut çizimi alır (extra), kapanırken
+    // yeni çizimi geri döndürür.
+    GoRoute(
+      path: Routes.drawing,
+      builder: (context, state) => DrawingScreen(
+        createViewModel: () {
+          final paper = context.read<PaperPreference>();
+          return DrawingViewModel(
+            initial: state.extra as Drawing?,
+            defaultPaper: paper.value,
+            onPaperChanged: paper.set,
+          );
+        },
+      ),
+    ),
+  ],
+);

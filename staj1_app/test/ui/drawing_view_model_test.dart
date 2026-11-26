@@ -81,7 +81,11 @@ void main() {
     final vm = DrawingViewModel()..selectColor(drawingColors[2]);
     vm.selectTool(StrokeTool.highlighter);
 
-    expect(vm.color, drawingColors[4], reason: 'varsayılan fosforlu rengi sarı');
+    expect(
+      vm.color,
+      drawingColors[4],
+      reason: 'varsayılan fosforlu rengi sarı',
+    );
   });
 
   test('görünür çizgi yoksa sonuç null olur (çizim kaldırılır)', () {
@@ -126,7 +130,11 @@ void main() {
 
     test('mevcut çizim kendi kağıdını korur', () {
       final vm = DrawingViewModel(
-        initial: const Drawing(strokes: [], aspectRatio: 1, paper: PaperStyle.blank),
+        initial: const Drawing(
+          strokes: [],
+          aspectRatio: 1,
+          paper: PaperStyle.blank,
+        ),
         defaultPaper: PaperStyle.grid,
       );
       expect(vm.paper, PaperStyle.blank);

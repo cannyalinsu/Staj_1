@@ -72,10 +72,11 @@ class _ChecklistSectionState extends State<ChecklistSection> {
     super.dispose();
   }
 
-  TextEditingController _controllerFor(ChecklistItem item) =>
-      _controllers.putIfAbsent(item.id, () => TextEditingController(text: item.text));
+  TextEditingController _controllerFor(ChecklistItem item) => _controllers
+      .putIfAbsent(item.id, () => TextEditingController(text: item.text));
 
-  FocusNode _focusFor(ChecklistItem item) => _focusNodes.putIfAbsent(item.id, FocusNode.new);
+  FocusNode _focusFor(ChecklistItem item) =>
+      _focusNodes.putIfAbsent(item.id, FocusNode.new);
 
   void _addAfter(String id) {
     final newId = widget.onAddAfter(id);
@@ -103,7 +104,9 @@ class _ChecklistSectionState extends State<ChecklistSection> {
           padding: const EdgeInsets.only(bottom: 4),
           child: Text(
             'Yapılacaklar  $done/${widget.items.length}',
-            style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.primary,
+            ),
           ),
         ),
         ReorderableListView.builder(
@@ -128,7 +131,8 @@ class _ChecklistSectionState extends State<ChecklistSection> {
           },
         ),
         TextButton.icon(
-          onPressed: () => setState(() => _pendingFocus = widget.onAddAfter(null)),
+          onPressed: () =>
+              setState(() => _pendingFocus = widget.onAddAfter(null)),
           icon: const Icon(Icons.add),
           label: const Text('Madde ekle'),
         ),
@@ -191,7 +195,10 @@ class _ChecklistRow extends StatelessWidget {
                 decoration: item.done ? TextDecoration.lineThrough : null,
                 color: item.done ? theme.colorScheme.onSurfaceVariant : null,
               ),
-              decoration: const InputDecoration(hintText: 'Madde', isDense: true),
+              decoration: const InputDecoration(
+                hintText: 'Madde',
+                isDense: true,
+              ),
             ),
           ),
           IconButton(

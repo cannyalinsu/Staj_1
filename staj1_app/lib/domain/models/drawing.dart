@@ -50,11 +50,11 @@ class Stroke {
   final List<Offset> points;
 
   Stroke addPoint(Offset point) => Stroke(
-        tool: tool,
-        color: color,
-        width: width,
-        points: [...points, point],
-      );
+    tool: tool,
+    color: color,
+    width: width,
+    points: [...points, point],
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -102,7 +102,10 @@ class Drawing {
       }
     }
     if (top == null || bottom == null) return null;
-    return (top: top.clamp(0.0, aspectRatio), bottom: bottom.clamp(0.0, aspectRatio));
+    return (
+      top: top.clamp(0.0, aspectRatio),
+      bottom: bottom.clamp(0.0, aspectRatio),
+    );
   }
 
   // ---- Veritabanında saklamak için JSON dönüşümü ----
@@ -110,20 +113,22 @@ class Drawing {
   static const _version = 1;
 
   String toJson() => jsonEncode({
-        'v': _version,
-        'aspect': _round(aspectRatio),
-        'paper': paper.name,
-        'strokes': [
-          for (final s in strokes)
-            {
-              't': s.tool.name,
-              'c': s.color,
-              'w': _round(s.width),
-              // [x1, y1, x2, y2, ...] düz liste: daha az yer kaplar.
-              'p': [for (final p in s.points) ...[_round(p.dx), _round(p.dy)]],
-            },
-        ],
-      });
+    'v': _version,
+    'aspect': _round(aspectRatio),
+    'paper': paper.name,
+    'strokes': [
+      for (final s in strokes)
+        {
+          't': s.tool.name,
+          'c': s.color,
+          'w': _round(s.width),
+          // [x1, y1, x2, y2, ...] düz liste: daha az yer kaplar.
+          'p': [
+            for (final p in s.points) ...[_round(p.dx), _round(p.dy)],
+          ],
+        },
+    ],
+  });
 
   factory Drawing.fromJson(String source) {
     final json = jsonDecode(source) as Map<String, dynamic>;
@@ -131,18 +136,20 @@ class Drawing {
     for (final raw in json['strokes'] as List) {
       final s = raw as Map<String, dynamic>;
       final flat = (s['p'] as List).cast<num>();
-      strokes.add(Stroke(
-        tool: StrokeTool.values.firstWhere(
-          (t) => t.name == s['t'],
-          orElse: () => StrokeTool.pen,
+      strokes.add(
+        Stroke(
+          tool: StrokeTool.values.firstWhere(
+            (t) => t.name == s['t'],
+            orElse: () => StrokeTool.pen,
+          ),
+          color: s['c'] as int,
+          width: (s['w'] as num).toDouble(),
+          points: [
+            for (var i = 0; i + 1 < flat.length; i += 2)
+              Offset(flat[i].toDouble(), flat[i + 1].toDouble()),
+          ],
         ),
-        color: s['c'] as int,
-        width: (s['w'] as num).toDouble(),
-        points: [
-          for (var i = 0; i + 1 < flat.length; i += 2)
-            Offset(flat[i].toDouble(), flat[i + 1].toDouble()),
-        ],
-      ));
+      );
     }
     return Drawing(
       strokes: strokes,

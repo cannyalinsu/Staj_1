@@ -109,6 +109,8 @@ class NoteRow extends StatelessWidget {
 class _MetaLine extends StatelessWidget {
   const _MetaLine({required this.note, this.folderName});
 
+  static const _maxTags = 2;
+
   final Note note;
   final String? folderName;
 
@@ -149,7 +151,8 @@ class _MetaLine extends StatelessWidget {
           ),
         if (note.pdf case final pdf?)
           item(Icons.picture_as_pdf_outlined, pdf.title),
-        for (final tag in note.tags)
+        // Çok etiketli not satırı uzamasın: ilk ikisi + "+N".
+        for (final tag in note.tags.take(_maxTags))
           Text(
             '#$tag',
             style: style?.copyWith(
@@ -157,6 +160,8 @@ class _MetaLine extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
+        if (note.tags.length > _maxTags)
+          Text('+${note.tags.length - _maxTags}', style: style),
       ],
     );
   }

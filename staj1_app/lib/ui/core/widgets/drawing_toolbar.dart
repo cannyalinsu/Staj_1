@@ -83,7 +83,11 @@ class DrawingToolbar extends StatelessWidget {
 }
 
 class _ColorDot extends StatelessWidget {
-  const _ColorDot({required this.color, required this.selected, required this.onTap});
+  const _ColorDot({
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
 
   final Color color;
   final bool selected;
@@ -121,7 +125,11 @@ class _ColorDot extends StatelessWidget {
 }
 
 class _WidthDot extends StatelessWidget {
-  const _WidthDot({required this.size, required this.selected, required this.onTap});
+  const _WidthDot({
+    required this.size,
+    required this.selected,
+    required this.onTap,
+  });
 
   final double size;
   final bool selected;

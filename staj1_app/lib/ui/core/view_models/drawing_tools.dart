@@ -32,7 +32,8 @@ mixin DrawingTools on ChangeNotifier {
   int _highlighterColor = drawingColors[4];
 
   /// Seçili aracın rengi (silgide anlamsız).
-  int get color => _tool == StrokeTool.highlighter ? _highlighterColor : _penColor;
+  int get color =>
+      _tool == StrokeTool.highlighter ? _highlighterColor : _penColor;
 
   int _penWidthIndex = 1;
   int get penWidthIndex => _penWidthIndex;
@@ -62,10 +63,10 @@ mixin DrawingTools on ChangeNotifier {
 
   /// Seçili araçla çizilecek darbenin kalınlığı.
   double get strokeWidth => switch (_tool) {
-        StrokeTool.pen => penWidths[_penWidthIndex],
-        StrokeTool.highlighter => _highlighterWidth,
-        StrokeTool.eraser => _eraserWidth,
-      };
+    StrokeTool.pen => penWidths[_penWidthIndex],
+    StrokeTool.highlighter => _highlighterWidth,
+    StrokeTool.eraser => _eraserWidth,
+  };
 
   /// Seçili araçla yeni bir darbe başlatır.
   Stroke newStroke(Offset start) =>

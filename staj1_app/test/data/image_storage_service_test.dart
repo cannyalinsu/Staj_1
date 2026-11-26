@@ -10,7 +10,9 @@ void main() {
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('image_storage_test');
-    storage = ImageStorageService(directory: Directory(p.join(root.path, 'images')));
+    storage = ImageStorageService(
+      directory: Directory(p.join(root.path, 'images')),
+    );
     await storage.init();
   });
 
@@ -22,15 +24,21 @@ void main() {
     return file.path;
   }
 
-  test('fotoğraf uygulama klasörüne kopyalanır, kaynağı silinse de kalır', () async {
-    final source = await makeSource('kamera.jpg');
+  test(
+    'fotoğraf uygulama klasörüne kopyalanır, kaynağı silinse de kalır',
+    () async {
+      final source = await makeSource('kamera.jpg');
 
-    final name = await storage.save(source);
-    await File(source).delete();
+      final name = await storage.save(source);
+      await File(source).delete();
 
-    expect(p.extension(name), '.jpg');
-    expect(await storage.file(name).readAsString(), 'fotoğraf verisi kamera.jpg');
-  });
+      expect(p.extension(name), '.jpg');
+      expect(
+        await storage.file(name).readAsString(),
+        'fotoğraf verisi kamera.jpg',
+      );
+    },
+  );
 
   test('aynı fotoğraf iki kez eklenince iki ayrı dosya olur', () async {
     final source = await makeSource('a.png');
@@ -52,17 +60,24 @@ void main() {
   });
 
   test('yolu olmayan kaynaktan (akıştan) PDF kaydedilir', () async {
-    final pdfs = PdfStorageService(directory: Directory(p.join(root.path, 'pdfs')));
+    final pdfs = PdfStorageService(
+      directory: Directory(p.join(root.path, 'pdfs')),
+    );
     await pdfs.init();
 
-    final name = await pdfs.saveWith('.PDF', (dest) => dest.writeAsString('%PDF-1.7'));
+    final name = await pdfs.saveWith(
+      '.PDF',
+      (dest) => dest.writeAsString('%PDF-1.7'),
+    );
 
     expect(name, endsWith('.pdf'));
     expect(await pdfs.file(name).readAsString(), '%PDF-1.7');
   });
 
   test('yazma yarıda kalırsa yarım dosya bırakılmaz', () async {
-    final pdfs = PdfStorageService(directory: Directory(p.join(root.path, 'pdfs')));
+    final pdfs = PdfStorageService(
+      directory: Directory(p.join(root.path, 'pdfs')),
+    );
     await pdfs.init();
 
     await expectLater(

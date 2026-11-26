@@ -46,7 +46,10 @@ void main() {
   test('sadece silgi izi olan çizim boş sayılır', () {
     expect(const Drawing(strokes: [], aspectRatio: 1).isEmpty, isTrue);
     expect(const Drawing(strokes: [eraser], aspectRatio: 1).isEmpty, isTrue);
-    expect(const Drawing(strokes: [pen, eraser], aspectRatio: 1).isEmpty, isFalse);
+    expect(
+      const Drawing(strokes: [pen, eraser], aspectRatio: 1).isEmpty,
+      isFalse,
+    );
   });
 
   test('bilinmeyen araç adı kaleme düşer (ileriye dönük uyumluluk)', () {
@@ -83,7 +86,11 @@ void main() {
   });
 
   test('kağıt türü JSON\'da saklanır; eski kayıtlarda çizgili sayılır', () {
-    const grid = Drawing(strokes: [pen], aspectRatio: 1, paper: PaperStyle.grid);
+    const grid = Drawing(
+      strokes: [pen],
+      aspectRatio: 1,
+      paper: PaperStyle.grid,
+    );
     expect(Drawing.fromJson(grid.toJson()).paper, PaperStyle.grid);
 
     // Kağıt türü eklenmeden önceki biçim.

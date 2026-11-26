@@ -458,7 +458,11 @@ class _EditorToolbar extends StatelessWidget {
 
 /// Nota eklenmiş PDF: dokununca açılır.
 class _PdfSection extends StatelessWidget {
-  const _PdfSection({required this.pdf, required this.onOpen, required this.onRemove});
+  const _PdfSection({
+    required this.pdf,
+    required this.onOpen,
+    required this.onRemove,
+  });
 
   final NotePdf pdf;
   final VoidCallback onOpen;

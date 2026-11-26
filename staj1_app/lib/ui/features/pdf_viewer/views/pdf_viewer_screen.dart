@@ -68,7 +68,9 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                 ),
               ],
               IconButton(
-                tooltip: _vm.isAnnotating ? 'Not almayı bitir' : 'Sayfaya not al',
+                tooltip: _vm.isAnnotating
+                    ? 'Not almayı bitir'
+                    : 'Sayfaya not al',
                 isSelected: _vm.isAnnotating,
                 icon: const Icon(Icons.edit_outlined),
                 selectedIcon: const Icon(Icons.edit),
@@ -108,8 +110,10 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(32),
-          child: Text('PDF açılamadı. Dosya bozuk veya şifreli olabilir.',
-              textAlign: TextAlign.center),
+          child: Text(
+            'PDF açılamadı. Dosya bozuk veya şifreli olabilir.',
+            textAlign: TextAlign.center,
+          ),
         ),
       );
     }
@@ -204,10 +208,16 @@ class _PdfPageViewState extends State<_PdfPageView> {
                 builder: (context, snapshot) {
                   final bytes = snapshot.data;
                   if (bytes != null) {
-                    return Image.memory(bytes, fit: BoxFit.fill, gaplessPlayback: true);
+                    return Image.memory(
+                      bytes,
+                      fit: BoxFit.fill,
+                      gaplessPlayback: true,
+                    );
                   }
                   if (snapshot.hasError) {
-                    return const Center(child: Icon(Icons.broken_image_outlined));
+                    return const Center(
+                      child: Icon(Icons.broken_image_outlined),
+                    );
                   }
                   return const Center(child: CircularProgressIndicator());
                 },

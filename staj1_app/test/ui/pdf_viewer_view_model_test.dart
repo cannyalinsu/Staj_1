@@ -10,7 +10,10 @@ import '../testing/fakes.dart';
 void main() {
   const pdf = NotePdf(file: 'a.pdf', title: 'Ders.pdf');
 
-  Future<PdfViewerViewModel> open({NotePdf initial = pdf, FakePdfRenderer? renderer}) async {
+  Future<PdfViewerViewModel> open({
+    NotePdf initial = pdf,
+    FakePdfRenderer? renderer,
+  }) async {
     final vm = PdfViewerViewModel(
       renderer: renderer ?? FakePdfRenderer(),
       initial: initial,
@@ -48,36 +51,42 @@ void main() {
     expect(vm.strokesOf(1), isEmpty);
   });
 
-  test('sayfalara ayrı ayrı not alınır ve sonuçta sayfa oranıyla saklanır', () async {
-    final vm = await open();
-    vm.toggleAnnotating();
-    line(vm, 1);
-    line(vm, 3);
-    line(vm, 3);
+  test(
+    'sayfalara ayrı ayrı not alınır ve sonuçta sayfa oranıyla saklanır',
+    () async {
+      final vm = await open();
+      vm.toggleAnnotating();
+      line(vm, 1);
+      line(vm, 3);
+      line(vm, 3);
 
-    final result = vm.result;
-    expect(result.annotations.keys, unorderedEquals([1, 3]));
-    expect(result.annotations[3]!.strokes, hasLength(2));
-    expect(result.annotations[1]!.aspectRatio, 800 / 600);
-    expect(result.annotatedPageCount, 2);
-  });
+      final result = vm.result;
+      expect(result.annotations.keys, unorderedEquals([1, 3]));
+      expect(result.annotations[3]!.strokes, hasLength(2));
+      expect(result.annotations[1]!.aspectRatio, 800 / 600);
+      expect(result.annotatedPageCount, 2);
+    },
+  );
 
-  test('geri al / yinele farklı sayfalardaki değişiklikleri sırayla geri alır', () async {
-    final vm = await open();
-    vm.toggleAnnotating();
-    line(vm, 1);
-    line(vm, 2);
+  test(
+    'geri al / yinele farklı sayfalardaki değişiklikleri sırayla geri alır',
+    () async {
+      final vm = await open();
+      vm.toggleAnnotating();
+      line(vm, 1);
+      line(vm, 2);
 
-    vm.undo();
-    expect(vm.strokesOf(2), isEmpty);
-    expect(vm.strokesOf(1), hasLength(1));
+      vm.undo();
+      expect(vm.strokesOf(2), isEmpty);
+      expect(vm.strokesOf(1), hasLength(1));
 
-    vm.undo();
-    expect(vm.strokesOf(1), isEmpty);
+      vm.undo();
+      expect(vm.strokesOf(1), isEmpty);
 
-    vm.redo();
-    expect(vm.strokesOf(1), hasLength(1));
-  });
+      vm.redo();
+      expect(vm.strokesOf(1), hasLength(1));
+    },
+  );
 
   test('sayfayı temizle geri alınabilir', () async {
     final vm = await open();
@@ -90,25 +99,33 @@ void main() {
     expect(vm.strokesOf(2), hasLength(1));
   });
 
-  test('önceki notlar yüklenir; değişiklik yoksa sonuç aynı nesnedir', () async {
-    final initial = NotePdf(
-      file: 'a.pdf',
-      title: 'Ders.pdf',
-      annotations: {
-        2: const Drawing(
-          strokes: [
-            Stroke(tool: StrokeTool.pen, color: 0, width: 0.01, points: [Offset(0.5, 0.5)]),
-          ],
-          aspectRatio: 800 / 600,
-          paper: PaperStyle.blank,
-        ),
-      },
-    );
-    final vm = await open(initial: initial);
+  test(
+    'önceki notlar yüklenir; değişiklik yoksa sonuç aynı nesnedir',
+    () async {
+      final initial = NotePdf(
+        file: 'a.pdf',
+        title: 'Ders.pdf',
+        annotations: {
+          2: const Drawing(
+            strokes: [
+              Stroke(
+                tool: StrokeTool.pen,
+                color: 0,
+                width: 0.01,
+                points: [Offset(0.5, 0.5)],
+              ),
+            ],
+            aspectRatio: 800 / 600,
+            paper: PaperStyle.blank,
+          ),
+        },
+      );
+      final vm = await open(initial: initial);
 
-    expect(vm.strokesOf(2), hasLength(1));
-    expect(vm.result, same(initial));
-  });
+      expect(vm.strokesOf(2), hasLength(1));
+      expect(vm.result, same(initial));
+    },
+  );
 
   test('sadece silgi izi kalan sayfa sonuçtan düşer', () async {
     final vm = await open();

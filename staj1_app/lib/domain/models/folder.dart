@@ -7,7 +7,11 @@ class Folder {
   final DateTime createdAt;
 
   Folder copyWith({int? id, String? name}) {
-    return Folder(id: id ?? this.id, name: name ?? this.name, createdAt: createdAt);
+    return Folder(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      createdAt: createdAt,
+    );
   }
 
   @override

@@ -120,7 +120,8 @@ class _DrawingScreenState extends State<DrawingScreen> {
         _vm.ensureAspectRatio(available.height / available.width);
         final aspect = _vm.aspectRatio!;
         var width = available.width;
-        if (width * aspect > available.height) width = available.height / aspect;
+        if (width * aspect > available.height)
+          width = available.height / aspect;
         final pageSize = Size(width, width * aspect);
 
         Offset normalize(Offset local) => local / pageSize.width;
@@ -176,14 +177,13 @@ class _DrawingScreenState extends State<DrawingScreen> {
 }
 
 String _paperLabel(PaperStyle style) => switch (style) {
-      PaperStyle.lined => 'Çizgili',
-      PaperStyle.grid => 'Kareli',
-      PaperStyle.blank => 'Boş',
-    };
+  PaperStyle.lined => 'Çizgili',
+  PaperStyle.grid => 'Kareli',
+  PaperStyle.blank => 'Boş',
+};
 
 IconData _paperIcon(PaperStyle style) => switch (style) {
-      PaperStyle.lined => Icons.notes,
-      PaperStyle.grid => Icons.grid_4x4,
-      PaperStyle.blank => Icons.crop_portrait,
-    };
-
+  PaperStyle.lined => Icons.notes,
+  PaperStyle.grid => Icons.grid_4x4,
+  PaperStyle.blank => Icons.crop_portrait,
+};

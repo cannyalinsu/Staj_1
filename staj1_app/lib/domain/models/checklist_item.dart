@@ -2,7 +2,11 @@ import 'dart:convert';
 
 /// Yapılacaklar listesindeki tek bir madde.
 class ChecklistItem {
-  const ChecklistItem({required this.id, required this.text, this.done = false});
+  const ChecklistItem({
+    required this.id,
+    required this.text,
+    this.done = false,
+  });
 
   /// Yeni bir madde için benzersiz kimlik üretir.
   factory ChecklistItem.create([String text = '']) =>
@@ -23,21 +27,24 @@ class ChecklistItem {
   // ---- Veritabanında saklamak için JSON ----
 
   static String listToJson(List<ChecklistItem> items) => jsonEncode([
-        for (final i in items) {'id': i.id, 't': i.text, 'd': i.done},
-      ]);
+    for (final i in items) {'id': i.id, 't': i.text, 'd': i.done},
+  ]);
 
   static List<ChecklistItem> listFromJson(String source) => [
-        for (final raw in jsonDecode(source) as List)
-          ChecklistItem(
-            id: (raw as Map<String, dynamic>)['id'] as String,
-            text: raw['t'] as String,
-            done: raw['d'] as bool,
-          ),
-      ];
+    for (final raw in jsonDecode(source) as List)
+      ChecklistItem(
+        id: (raw as Map<String, dynamic>)['id'] as String,
+        text: raw['t'] as String,
+        done: raw['d'] as bool,
+      ),
+  ];
 
   @override
   bool operator ==(Object other) =>
-      other is ChecklistItem && other.id == id && other.text == text && other.done == done;
+      other is ChecklistItem &&
+      other.id == id &&
+      other.text == text &&
+      other.done == done;
 
   @override
   int get hashCode => Object.hash(id, text, done);

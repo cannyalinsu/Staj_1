@@ -53,7 +53,9 @@ void main() {
         providers: [
           ChangeNotifierProvider<NoteRepository>.value(value: notes),
           ChangeNotifierProvider<FolderRepository>.value(value: folders),
-          ChangeNotifierProvider(create: (_) => ThemeViewModel(settings: settings)),
+          ChangeNotifierProvider(
+            create: (_) => ThemeViewModel(settings: settings),
+          ),
           Provider(create: (_) => PaperPreference(settings: settings)),
           Provider<ImageStorageService>.value(value: FakeImageStorage()),
           Provider<ImagePickerService>.value(value: FakeImagePicker()),
@@ -74,14 +76,19 @@ void main() {
     expect(find.textContaining('Boş bir sayfa'), findsOneWidget);
   });
 
-  testWidgets('yeni not yazılıp geri dönülünce listede görünür', (tester) async {
+  testWidgets('yeni not yazılıp geri dönülünce listede görünür', (
+    tester,
+  ) async {
     await pumpApp(tester);
 
     await tester.tap(find.text('Yeni not'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.widgetWithText(TextField, 'Başlık'), 'Market');
-    await tester.enterText(find.widgetWithText(TextField, 'Notunu yaz...'), 'Süt, ekmek');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Notunu yaz...'),
+      'Süt, ekmek',
+    );
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -131,11 +138,18 @@ void main() {
     await tester.pumpAndSettle();
 
     // Yeni klasör seçili olur ve başlıkta görünür.
-    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Okul')).selected, isTrue);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Okul'))
+          .selected,
+      isTrue,
+    );
     expect(folders.folders.values.single.name, 'Okul');
   });
 
-  testWidgets('nota el yazısı eklenir ve listede önizlemesi görünür', (tester) async {
+  testWidgets('nota el yazısı eklenir ve listede önizlemesi görünür', (
+    tester,
+  ) async {
     await pumpApp(tester);
 
     await tester.tap(find.text('Yeni not'));
@@ -170,14 +184,18 @@ void main() {
     expect(find.byType(DrawingPreview), findsOneWidget);
   });
 
-  testWidgets('el yazısı ekranında geri tuşu da çizimi kaydeder', (tester) async {
+  testWidgets('el yazısı ekranında geri tuşu da çizimi kaydeder', (
+    tester,
+  ) async {
     await pumpApp(tester);
     await tester.tap(find.text('Yeni not'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('El yazısı ekle'));
     await tester.pumpAndSettle();
 
-    await tester.tapAt(tester.getCenter(find.byKey(const Key('drawing-canvas'))));
+    await tester.tapAt(
+      tester.getCenter(find.byKey(const Key('drawing-canvas'))),
+    );
     await tester.pump();
 
     // Android geri tuşu.
@@ -187,82 +205,109 @@ void main() {
     expect(find.byType(DrawingPreview), findsOneWidget);
   });
 
-  testWidgets('kareli kağıt seçilir, notta saklanır ve sonraki çizimde hatırlanır', (tester) async {
-    await pumpApp(tester);
-    await tester.tap(find.text('Yeni not'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('El yazısı ekle'));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'kareli kağıt seçilir, notta saklanır ve sonraki çizimde hatırlanır',
+    (tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.text('Yeni not'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('El yazısı ekle'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Kağıt türü'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CheckedPopupMenuItem<PaperStyle>, 'Kareli'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Kağıt türü'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(CheckedPopupMenuItem<PaperStyle>, 'Kareli'),
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tapAt(tester.getCenter(find.byKey(const Key('drawing-canvas'))));
-    await tester.pump();
-    await tester.tap(find.byTooltip('Bitti'));
-    await tester.pumpAndSettle();
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+      await tester.tapAt(
+        tester.getCenter(find.byKey(const Key('drawing-canvas'))),
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('Bitti'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
-    expect(notes.notes.values.single.drawing!.paper, PaperStyle.grid);
-    expect(settings.paperStyle, 'grid', reason: 'son seçim ayarlara yazılır');
-  });
+      expect(notes.notes.values.single.drawing!.paper, PaperStyle.grid);
+      expect(settings.paperStyle, 'grid', reason: 'son seçim ayarlara yazılır');
+    },
+  );
 
-  testWidgets('uzun basıp sabitlenen not "Sabitlenmiş" başlığı altında en üste çıkar', (tester) async {
-    await notes.saveNote(testNote(title: 'Önemli', updatedAt: DateTime(2026, 1, 1)));
-    await notes.saveNote(testNote(title: 'Yeni', updatedAt: DateTime(2026, 6, 1)));
-    await pumpApp(tester);
-    expect(find.text('Sabitlenmiş'), findsNothing);
+  testWidgets(
+    'uzun basıp sabitlenen not "Sabitlenmiş" başlığı altında en üste çıkar',
+    (tester) async {
+      await notes.saveNote(
+        testNote(title: 'Önemli', updatedAt: DateTime(2026, 1, 1)),
+      );
+      await notes.saveNote(
+        testNote(title: 'Yeni', updatedAt: DateTime(2026, 6, 1)),
+      );
+      await pumpApp(tester);
+      expect(find.text('Sabitlenmiş'), findsNothing);
 
-    await tester.longPress(find.text('Önemli'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Sabitle'));
-    await tester.pumpAndSettle();
+      await tester.longPress(find.text('Önemli'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sabitle'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Sabitlenmiş'), findsOneWidget);
-    expect(find.text('Diğer notlar'), findsOneWidget);
-    final pinnedY = tester.getTopLeft(find.text('Önemli')).dy;
-    final otherY = tester.getTopLeft(find.text('Yeni')).dy;
-    expect(pinnedY, lessThan(otherY));
-  });
+      expect(find.text('Sabitlenmiş'), findsOneWidget);
+      expect(find.text('Diğer notlar'), findsOneWidget);
+      final pinnedY = tester.getTopLeft(find.text('Önemli')).dy;
+      final otherY = tester.getTopLeft(find.text('Yeni')).dy;
+      expect(pinnedY, lessThan(otherY));
+    },
+  );
 
-  testWidgets('yapılacaklar listesi eklenir, madde işaretlenir ve kartta ilerleme görünür', (tester) async {
-    await pumpApp(tester);
-    await tester.tap(find.text('Yeni not'));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'yapılacaklar listesi eklenir, madde işaretlenir ve kartta ilerleme görünür',
+    (tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.text('Yeni not'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Yapılacak ekle'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Madde'), 'Süt al');
-    await tester.testTextInput.receiveAction(TextInputAction.next); // Enter: yeni madde
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Madde').last, 'Ekmek al');
-    await tester.pump();
+      await tester.tap(find.byTooltip('Yapılacak ekle'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Madde'), 'Süt al');
+      await tester.testTextInput.receiveAction(
+        TextInputAction.next,
+      ); // Enter: yeni madde
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Madde').last,
+        'Ekmek al',
+      );
+      await tester.pump();
 
-    await tester.tap(find.byType(Checkbox).first);
-    await tester.pumpAndSettle();
-    expect(find.text('Yapılacaklar  1/2'), findsOneWidget);
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Yapılacaklar  1/2'), findsOneWidget);
 
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
-    final saved = notes.notes.values.single;
-    expect(
-      saved.checklist.map((i) => (i.text, i.done)),
-      [('Ekmek al', false), ('Süt al', true)],
-    );
-    expect(find.text('1/2'), findsOneWidget);
-  });
+      final saved = notes.notes.values.single;
+      expect(saved.checklist.map((i) => (i.text, i.done)), [
+        ('Ekmek al', false),
+        ('Süt al', true),
+      ]);
+      expect(find.text('1/2'), findsOneWidget);
+    },
+  );
 
-  testWidgets('etiket eklenir; yan menüden etikete göre filtrelenir', (tester) async {
+  testWidgets('etiket eklenir; yan menüden etikete göre filtrelenir', (
+    tester,
+  ) async {
     await notes.saveNote(testNote(title: 'Market'));
     await pumpApp(tester);
 
     await tester.tap(find.text('Yeni not'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Başlık'), 'Fizik ödevi');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Başlık'),
+      'Fizik ödevi',
+    );
     await tester.tap(find.byTooltip('Etiket ekle'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'ör. ödev'), 'ödev');
@@ -279,12 +324,19 @@ void main() {
     await tester.tap(find.text('#ödev').last);
     await tester.pumpAndSettle();
 
-    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '#ödev')).selected, isTrue);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '#ödev'))
+          .selected,
+      isTrue,
+    );
     expect(find.text('Fizik ödevi'), findsOneWidget);
     expect(find.text('Market'), findsNothing);
   });
 
-  testWidgets('PDF eklenir, açılır, sayfaya not alınır ve notta saklanır', (tester) async {
+  testWidgets('PDF eklenir, açılır, sayfaya not alınır ve notta saklanır', (
+    tester,
+  ) async {
     await pumpApp(tester);
     await tester.tap(find.text('Yeni not'));
     await tester.pumpAndSettle();
@@ -320,6 +372,10 @@ void main() {
     await tester.pumpAndSettle();
     final saved = notes.notes.values.single.pdf!;
     expect(saved.annotations.keys, [1]);
-    expect(find.text('Ders notları.pdf'), findsOneWidget, reason: 'kartta PDF adı');
+    expect(
+      find.text('Ders notları.pdf'),
+      findsOneWidget,
+      reason: 'kartta PDF adı',
+    );
   });
 }

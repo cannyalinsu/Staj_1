@@ -23,8 +23,9 @@ class DrawingPreview extends StatelessWidget {
         final width = constraints.maxWidth;
         final pageHeight = width * drawing.aspectRatio;
         final maxHeight = this.maxHeight;
-        final height =
-            maxHeight == null ? pageHeight : pageHeight.clamp(0.0, maxHeight);
+        final height = maxHeight == null
+            ? pageHeight
+            : pageHeight.clamp(0.0, maxHeight);
 
         // Pencere sayfadan küçükse, çizimin başladığı yere kaydır.
         var scrollY = 0.0;

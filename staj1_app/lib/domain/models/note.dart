@@ -111,24 +111,28 @@ class Note {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        title,
-        content,
-        folderId,
-        drawing,
-        Object.hashAll(checklist),
-        Object.hashAll(images),
-        Object.hashAll(tags),
-        pdf,
-        isPinned,
-        createdAt,
-        updatedAt,
-      );
+    id,
+    title,
+    content,
+    folderId,
+    drawing,
+    Object.hashAll(checklist),
+    Object.hashAll(images),
+    Object.hashAll(tags),
+    pdf,
+    isPinned,
+    createdAt,
+    updatedAt,
+  );
 }
 
 /// Etiket adını sadeleştirir: baştaki '#' ve fazla boşluklar atılır.
 /// Geçersizse (boşsa) `null`.
 String? normalizeTag(String raw) {
-  final cleaned = raw.trim().replaceFirst(RegExp(r'^#+'), '').trim().replaceAll(RegExp(r'\s+'), ' ');
+  final cleaned = raw
+      .trim()
+      .replaceFirst(RegExp(r'^#+'), '')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ');
   return cleaned.isEmpty ? null : cleaned;
 }

@@ -19,23 +19,34 @@ class FakeNoteRepository extends NoteRepository {
   int saveCount = 0;
 
   @override
-  Future<List<Note>> getNotes({int? folderId, String? tag, String query = ''}) async {
+  Future<List<Note>> getNotes({
+    int? folderId,
+    String? tag,
+    String query = '',
+  }) async {
     final q = normalizeForSearch(query.trim());
     bool has(String t) => normalizeForSearch(t).contains(q);
-    final result = notes.values
-        .where((n) => folderId == null || n.folderId == folderId)
-        .where((n) => tag == null || n.tags.any((t) => t.toLowerCase() == tag.toLowerCase()))
-        .where((n) =>
-            q.isEmpty ||
-            has(n.title) ||
-            has(n.content) ||
-            n.checklist.any((i) => has(i.text)) ||
-            n.tags.any(has))
-        .toList()
-      ..sort((a, b) {
-        if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
-        return b.updatedAt.compareTo(a.updatedAt);
-      });
+    final result =
+        notes.values
+            .where((n) => folderId == null || n.folderId == folderId)
+            .where(
+              (n) =>
+                  tag == null ||
+                  n.tags.any((t) => t.toLowerCase() == tag.toLowerCase()),
+            )
+            .where(
+              (n) =>
+                  q.isEmpty ||
+                  has(n.title) ||
+                  has(n.content) ||
+                  n.checklist.any((i) => has(i.text)) ||
+                  n.tags.any(has),
+            )
+            .toList()
+          ..sort((a, b) {
+            if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+            return b.updatedAt.compareTo(a.updatedAt);
+          });
     return result;
   }
 
@@ -91,12 +102,14 @@ class FakeNoteRepository extends NoteRepository {
   }
 
   @override
-  Future<Set<String>> getAllImageNames() async =>
-      {for (final n in notes.values) ...n.images};
+  Future<Set<String>> getAllImageNames() async => {
+    for (final n in notes.values) ...n.images,
+  };
 
   @override
-  Future<Set<String>> getAllPdfNames() async =>
-      {for (final n in notes.values) ?n.pdf?.file};
+  Future<Set<String>> getAllPdfNames() async => {
+    for (final n in notes.values) ?n.pdf?.file,
+  };
 }
 
 /// Testlerde veritabanı yerine kullanılan, bellekte çalışan klasör deposu.
@@ -182,8 +195,10 @@ mixin _FakeFileStorage implements FileStorageService {
   Future<String> save(String sourcePath) async => _nextName();
 
   @override
-  Future<String> saveWith(String extension, Future<void> Function(File) write) async =>
-      _nextName();
+  Future<String> saveWith(
+    String extension,
+    Future<void> Function(File) write,
+  ) async => _nextName();
 
   @override
   Future<int> deleteUnused(Set<String> usedNames) async => 0;
@@ -268,10 +283,74 @@ class _FakeOpenedPdf implements OpenedPdf {
 
 /// Geçerli, 1x1 piksellik beyaz bir PNG.
 final whitePixelPng = Uint8List.fromList(const [
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
-  0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xFF, 0xFF, 0xFF,
-  0x7F, 0x00, 0x09, 0xFB, 0x03, 0xFD, 0x05, 0x43, 0x45, 0xCA, 0x00, 0x00,
-  0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0xF8,
+  0xFF,
+  0xFF,
+  0xFF,
+  0x7F,
+  0x00,
+  0x09,
+  0xFB,
+  0x03,
+  0xFD,
+  0x05,
+  0x43,
+  0x45,
+  0xCA,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ]);

@@ -30,8 +30,8 @@ class PdfViewerViewModel extends ChangeNotifier with DrawingTools {
     required this._initial,
     required this._path,
   }) : _pages = {
-          for (final e in _initial.annotations.entries) e.key: e.value.strokes,
-        };
+         for (final e in _initial.annotations.entries) e.key: e.value.strokes,
+       };
 
   final PdfRendererService _renderer;
   final NotePdf _initial;
@@ -100,7 +100,8 @@ class PdfViewerViewModel extends ChangeNotifier with DrawingTools {
   Stroke? _activeStroke;
 
   /// [page] sayfasında o an çizilmekte olan darbe.
-  Stroke? activeStrokeOf(int page) => page == _activePage ? _activeStroke : null;
+  Stroke? activeStrokeOf(int page) =>
+      page == _activePage ? _activeStroke : null;
 
   final List<_PageChange> _undoStack = [];
   final List<_PageChange> _redoStack = [];

@@ -43,8 +43,12 @@ void main() {
   });
 
   test('notlar en son düzenlenen üstte olacak şekilde sıralanır', () async {
-    await notes.saveNote(testNote(title: 'Eski', updatedAt: DateTime(2026, 1, 1)));
-    await notes.saveNote(testNote(title: 'Yeni', updatedAt: DateTime(2026, 6, 1)));
+    await notes.saveNote(
+      testNote(title: 'Eski', updatedAt: DateTime(2026, 1, 1)),
+    );
+    await notes.saveNote(
+      testNote(title: 'Yeni', updatedAt: DateTime(2026, 6, 1)),
+    );
 
     final titles = (await notes.getNotes()).map((n) => n.title);
     expect(titles, ['Yeni', 'Eski']);
@@ -54,7 +58,10 @@ void main() {
     await notes.saveNote(testNote(title: 'İSTANBUL gezisi', content: ''));
     await notes.saveNote(testNote(title: 'Ankara', content: 'ışık'));
 
-    expect((await notes.getNotes(query: 'istanbul')).single.title, 'İSTANBUL gezisi');
+    expect(
+      (await notes.getNotes(query: 'istanbul')).single.title,
+      'İSTANBUL gezisi',
+    );
     expect((await notes.getNotes(query: 'IŞIK')).single.title, 'Ankara');
     expect(await notes.getNotes(query: 'izmir'), isEmpty);
   });

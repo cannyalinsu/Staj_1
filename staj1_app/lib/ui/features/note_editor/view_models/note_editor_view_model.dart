@@ -118,8 +118,11 @@ class NoteEditorViewModel extends ChangeNotifier {
   // ---- Sabitleme ----
 
   /// Sabitleme içeriği değiştirmediği için "düzenlenme" tarihini değiştirmez.
-  void togglePinned() =>
-      _edit((n) => n.copyWith(isPinned: !n.isPinned), notify: true, touch: false);
+  void togglePinned() => _edit(
+    (n) => n.copyWith(isPinned: !n.isPinned),
+    notify: true,
+    touch: false,
+  );
 
   // ---- Yapılacaklar listesi ----
 
@@ -140,11 +143,13 @@ class NoteEditorViewModel extends ChangeNotifier {
 
   /// Yazı değiştikçe çağrılır; metin kutusu zaten güncel olduğu için
   /// ekranı yeniden çizmeye gerek yok.
-  void updateChecklistItem(String id, String text) => _edit((n) => n.copyWith(
-        checklist: [
-          for (final i in n.checklist) i.id == id ? i.copyWith(text: text) : i,
-        ],
-      ));
+  void updateChecklistItem(String id, String text) => _edit(
+    (n) => n.copyWith(
+      checklist: [
+        for (final i in n.checklist) i.id == id ? i.copyWith(text: text) : i,
+      ],
+    ),
+  );
 
   /// Maddeyi işaretler / işareti kaldırır. Tamamlanan madde listenin
   /// sonuna iner; işareti kaldırılan madde tamamlanmamışların sonuna çıkar.
@@ -161,9 +166,9 @@ class NoteEditorViewModel extends ChangeNotifier {
   }
 
   void removeChecklistItem(String id) => _edit(
-        (n) => n.copyWith(checklist: n.checklist.where((i) => i.id != id).toList()),
-        notify: true,
-      );
+    (n) => n.copyWith(checklist: n.checklist.where((i) => i.id != id).toList()),
+    notify: true,
+  );
 
   /// Sürükle-bırak ile sıralama. [newIndex], öğe yerinden çıkarıldıktan
   /// sonraki listedeki hedef konumdur (onReorderItem böyle verir).
@@ -206,9 +211,9 @@ class NoteEditorViewModel extends ChangeNotifier {
   /// Fotoğrafı nottan çıkarır. Dosyanın kendisi uygulama bir sonraki
   /// açılışında temizlenir.
   void removeImage(String name) => _edit(
-        (n) => n.copyWith(images: n.images.where((i) => i != name).toList()),
-        notify: true,
-      );
+    (n) => n.copyWith(images: n.images.where((i) => i != name).toList()),
+    notify: true,
+  );
 
   // ---- PDF ----
 
@@ -225,7 +230,12 @@ class NoteEditorViewModel extends ChangeNotifier {
       final picked = await _pdfPicker.pick();
       if (picked == null) return;
       final file = await _pdfStorage.saveWith('.pdf', picked.writeTo);
-      _edit((n) => n.copyWith(pdf: () => NotePdf(file: file, title: picked.name)), notify: true);
+      _edit(
+        (n) => n.copyWith(
+          pdf: () => NotePdf(file: file, title: picked.name),
+        ),
+        notify: true,
+      );
     } finally {
       _isAddingPdf = false;
       _notify();
@@ -256,20 +266,26 @@ class NoteEditorViewModel extends ChangeNotifier {
     _edit(
       (n) => n.copyWith(
         tags: [...n.tags, tag]
-          ..sort((a, b) => normalizeForSearch(a).compareTo(normalizeForSearch(b))),
+          ..sort(
+            (a, b) => normalizeForSearch(a).compareTo(normalizeForSearch(b)),
+          ),
       ),
       notify: true,
     );
   }
 
   void removeTag(String tag) => _edit(
-        (n) => n.copyWith(tags: n.tags.where((t) => t != tag).toList()),
-        notify: true,
-      );
+    (n) => n.copyWith(tags: n.tags.where((t) => t != tag).toList()),
+    notify: true,
+  );
 
   // ---- Kaydetme ----
 
-  void _edit(Note Function(Note) change, {bool notify = false, bool touch = true}) {
+  void _edit(
+    Note Function(Note) change, {
+    bool notify = false,
+    bool touch = true,
+  }) {
     final current = _note;
     if (current == null || _closing) return;
     final changed = change(current);

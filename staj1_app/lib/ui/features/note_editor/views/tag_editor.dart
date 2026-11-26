@@ -48,7 +48,8 @@ Future<String?> showAddTagDialog(
 }) {
   return showDialog<String>(
     context: context,
-    builder: (context) => _AddTagDialog(suggestions: suggestions, existing: existing),
+    builder: (context) =>
+        _AddTagDialog(suggestions: suggestions, existing: existing),
   );
 }
 
@@ -111,7 +112,10 @@ class _AddTagDialogState extends State<_AddTagDialog> {
               runSpacing: 6,
               children: [
                 for (final tag in matches)
-                  ActionChip(label: Text('#$tag'), onPressed: () => _submit(tag)),
+                  ActionChip(
+                    label: Text('#$tag'),
+                    onPressed: () => _submit(tag),
+                  ),
               ],
             ),
           ],

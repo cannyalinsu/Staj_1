@@ -54,7 +54,10 @@ class FolderDrawer extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(28, 16, 16, 12),
-          child: Text('Notlarım', style: Theme.of(context).textTheme.titleLarge),
+          child: Text(
+            'Notlarım',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
         ),
         const NavigationDrawerDestination(
           icon: Icon(Icons.notes_outlined),
@@ -70,7 +73,11 @@ class FolderDrawer extends StatelessWidget {
           NavigationDrawerDestination(
             icon: const Icon(Icons.folder_outlined),
             selectedIcon: const Icon(Icons.folder),
-            label: Text(folder.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            label: Text(
+              folder.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         if (tags.isNotEmpty)
           Padding(

@@ -79,7 +79,8 @@ class NotesViewModel extends ChangeNotifier {
 
       // Seçili klasör veya etiket silindiyse "Tüm notlar"a dön.
       final folderGone = _selectedFolderId != null && selectedFolder == null;
-      final tagGone = _selectedTag != null &&
+      final tagGone =
+          _selectedTag != null &&
           !_tags.any((t) => t.toLowerCase() == _selectedTag!.toLowerCase());
       if (folderGone || tagGone) {
         _selectedFolderId = null;

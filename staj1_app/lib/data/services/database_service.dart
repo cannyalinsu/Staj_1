@@ -7,7 +7,7 @@ import 'package:sqflite/sqflite.dart';
 /// veritabanı verilir; uygulamada varsayılan sqflite kullanılır.
 class DatabaseService {
   DatabaseService({DatabaseFactory? factory, this._path})
-      : _factory = factory ?? databaseFactory;
+    : _factory = factory ?? databaseFactory;
 
   static const _fileName = 'notes.db';
 

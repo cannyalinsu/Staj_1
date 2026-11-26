@@ -201,7 +201,11 @@ void main() {
       expect(order(), [c, a, b]);
 
       vm.toggleChecklistItem(a);
-      expect(order(), [c, a, b], reason: 'a, tamamlanmamışların (c) arkasına döner');
+      expect(order(), [
+        c,
+        a,
+        b,
+      ], reason: 'a, tamamlanmamışların (c) arkasına döner');
       expect(vm.note!.checklistDone, 1);
     });
 
@@ -264,7 +268,9 @@ void main() {
     });
 
     test('fotoğraf kaldırılır', () async {
-      final existing = await notes.saveNote(testNote().copyWith(images: ['a.jpg', 'b.jpg']));
+      final existing = await notes.saveNote(
+        testNote().copyWith(images: ['a.jpg', 'b.jpg']),
+      );
       final vm = create(noteId: existing.id);
       await vm.load();
       vm.removeImage('a.jpg');
@@ -342,7 +348,9 @@ void main() {
 
     test('PDF ekranından aynı haliyle dönülürse not kaydedilmez', () async {
       final existing = await notes.saveNote(
-        testNote().copyWith(pdf: () => const NotePdf(file: 'a.pdf', title: 'A')),
+        testNote().copyWith(
+          pdf: () => const NotePdf(file: 'a.pdf', title: 'A'),
+        ),
       );
       final saves = notes.saveCount;
       final vm = create(noteId: existing.id);
@@ -355,7 +363,9 @@ void main() {
 
     test('PDF kaldırılır', () async {
       final existing = await notes.saveNote(
-        testNote().copyWith(pdf: () => const NotePdf(file: 'a.pdf', title: 'A')),
+        testNote().copyWith(
+          pdf: () => const NotePdf(file: 'a.pdf', title: 'A'),
+        ),
       );
       final vm = create(noteId: existing.id);
       await vm.load();
@@ -367,7 +377,9 @@ void main() {
   });
 
   test('sabitleme düzenlenme tarihini değiştirmez', () async {
-    final existing = await notes.saveNote(testNote(updatedAt: DateTime(2026, 1, 1)));
+    final existing = await notes.saveNote(
+      testNote(updatedAt: DateTime(2026, 1, 1)),
+    );
     final vm = create(noteId: existing.id);
     await vm.load();
     vm.togglePinned();

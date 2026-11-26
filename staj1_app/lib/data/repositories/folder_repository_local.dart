@@ -10,13 +10,20 @@ class FolderRepositoryLocal extends FolderRepository {
 
   @override
   Future<List<Folder>> getFolders() async {
-    final rows = await _database.db.query('folders', orderBy: 'name COLLATE NOCASE');
+    final rows = await _database.db.query(
+      'folders',
+      orderBy: 'name COLLATE NOCASE',
+    );
     return rows
-        .map((row) => Folder(
-              id: row['id'] as int,
-              name: row['name'] as String,
-              createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
-            ))
+        .map(
+          (row) => Folder(
+            id: row['id'] as int,
+            name: row['name'] as String,
+            createdAt: DateTime.fromMillisecondsSinceEpoch(
+              row['created_at'] as int,
+            ),
+          ),
+        )
         .toList();
   }
 

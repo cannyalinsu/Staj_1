@@ -19,7 +19,11 @@ class NoteRepositoryLocal extends NoteRepository {
   Database get _db => _database.db;
 
   @override
-  Future<List<Note>> getNotes({int? folderId, String? tag, String query = ''}) async {
+  Future<List<Note>> getNotes({
+    int? folderId,
+    String? tag,
+    String query = '',
+  }) async {
     final where = <String>[];
     final args = <Object?>[];
     if (folderId != null) {
@@ -27,8 +31,10 @@ class NoteRepositoryLocal extends NoteRepository {
       args.add(folderId);
     }
     if (tag != null) {
-      where.add('id IN (SELECT nt.note_id FROM note_tags nt '
-          'JOIN tags t ON t.id = nt.tag_id WHERE t.name = ? COLLATE NOCASE)');
+      where.add(
+        'id IN (SELECT nt.note_id FROM note_tags nt '
+        'JOIN tags t ON t.id = nt.tag_id WHERE t.name = ? COLLATE NOCASE)',
+      );
       args.add(tag);
     }
     final rows = await _db.query(
@@ -58,7 +64,12 @@ class NoteRepositoryLocal extends NoteRepository {
 
   @override
   Future<Note?> getNote(int id) async {
-    final rows = await _db.query('notes', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows = await _db.query(
+      'notes',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
     if (rows.isEmpty) return null;
     final tags = await _loadTags(noteId: id);
     return _fromRow(rows.first, tags[id] ?? const []);
@@ -72,7 +83,12 @@ class NoteRepositoryLocal extends NoteRepository {
         await _syncTags(txn, id, note.tags);
         return note.copyWith(id: id);
       }
-      await txn.update('notes', _toRow(note), where: 'id = ?', whereArgs: [note.id]);
+      await txn.update(
+        'notes',
+        _toRow(note),
+        where: 'id = ?',
+        whereArgs: [note.id],
+      );
       await _syncTags(txn, note.id!, note.tags);
       return note;
     });
@@ -127,7 +143,12 @@ class NoteRepositoryLocal extends NoteRepository {
         );
         await txn.delete('tags', where: 'id = ?', whereArgs: [fromId]);
       } else {
-        await txn.update('tags', {'name': newName}, where: 'id = ?', whereArgs: [fromId]);
+        await txn.update(
+          'tags',
+          {'name': newName},
+          where: 'id = ?',
+          whereArgs: [fromId],
+        );
       }
     });
     notifyListeners();
@@ -135,7 +156,11 @@ class NoteRepositoryLocal extends NoteRepository {
 
   @override
   Future<void> deleteTag(String name) async {
-    await _db.delete('tags', where: 'name = ? COLLATE NOCASE', whereArgs: [name]);
+    await _db.delete(
+      'tags',
+      where: 'name = ? COLLATE NOCASE',
+      whereArgs: [name],
+    );
     notifyListeners();
   }
 
@@ -151,12 +176,18 @@ class NoteRepositoryLocal extends NoteRepository {
   }
 
   /// Notun etiket bağlantılarını [tags] listesine eşitler.
-  Future<void> _syncTags(DatabaseExecutor db, int noteId, List<String> tags) async {
+  Future<void> _syncTags(
+    DatabaseExecutor db,
+    int noteId,
+    List<String> tags,
+  ) async {
     await db.delete('note_tags', where: 'note_id = ?', whereArgs: [noteId]);
     for (final raw in tags) {
       final name = normalizeTag(raw);
       if (name == null) continue;
-      await db.rawInsert('INSERT OR IGNORE INTO tags (name) VALUES (?)', [name]);
+      await db.rawInsert('INSERT OR IGNORE INTO tags (name) VALUES (?)', [
+        name,
+      ]);
       final tagId = await _tagId(db, name);
       await db.rawInsert(
         'INSERT OR IGNORE INTO note_tags (note_id, tag_id) VALUES (?, ?)',
@@ -166,10 +197,8 @@ class NoteRepositoryLocal extends NoteRepository {
     await _deleteUnusedTags(db);
   }
 
-  Future<void> _deleteUnusedTags(DatabaseExecutor db) => db.delete(
-        'tags',
-        where: 'id NOT IN (SELECT tag_id FROM note_tags)',
-      );
+  Future<void> _deleteUnusedTags(DatabaseExecutor db) =>
+      db.delete('tags', where: 'id NOT IN (SELECT tag_id FROM note_tags)');
 
   /// Not id'si → etiket adları. [noteId] verilirse sadece o not.
   Future<Map<int, List<String>>> _loadTags({int? noteId}) async {
@@ -181,7 +210,9 @@ class NoteRepositoryLocal extends NoteRepository {
     );
     final result = <int, List<String>>{};
     for (final r in rows) {
-      result.putIfAbsent(r['note_id'] as int, () => []).add(r['name'] as String);
+      result
+          .putIfAbsent(r['note_id'] as int, () => [])
+          .add(r['name'] as String);
     }
     return result;
   }
@@ -190,15 +221,21 @@ class NoteRepositoryLocal extends NoteRepository {
 
   @override
   Future<Set<String>> getAllImageNames() async {
-    final rows = await _db.query('notes', columns: ['images'], where: 'images IS NOT NULL');
-    return {
-      for (final r in rows) ..._decodeImages(r['images'] as String?),
-    };
+    final rows = await _db.query(
+      'notes',
+      columns: ['images'],
+      where: 'images IS NOT NULL',
+    );
+    return {for (final r in rows) ..._decodeImages(r['images'] as String?)};
   }
 
   @override
   Future<Set<String>> getAllPdfNames() async {
-    final rows = await _db.query('notes', columns: ['pdf'], where: 'pdf IS NOT NULL');
+    final rows = await _db.query(
+      'notes',
+      columns: ['pdf'],
+      where: 'pdf IS NOT NULL',
+    );
     return {for (final r in rows) NotePdf.fromJson(r['pdf'] as String).file};
   }
 
@@ -208,40 +245,41 @@ class NoteRepositoryLocal extends NoteRepository {
   // ---- Satır <-> model dönüşümü ----
 
   Map<String, Object?> _toRow(Note note) => {
-        'title': note.title,
-        'content': note.content,
-        'folder_id': note.folderId,
-        'drawing': note.drawing?.toJson(),
-        'is_pinned': note.isPinned ? 1 : 0,
-        'checklist':
-            note.checklist.isEmpty ? null : ChecklistItem.listToJson(note.checklist),
-        'images': note.images.isEmpty ? null : jsonEncode(note.images),
-        'pdf': note.pdf?.toJson(),
-        'created_at': note.createdAt.millisecondsSinceEpoch,
-        'updated_at': note.updatedAt.millisecondsSinceEpoch,
-      };
+    'title': note.title,
+    'content': note.content,
+    'folder_id': note.folderId,
+    'drawing': note.drawing?.toJson(),
+    'is_pinned': note.isPinned ? 1 : 0,
+    'checklist': note.checklist.isEmpty
+        ? null
+        : ChecklistItem.listToJson(note.checklist),
+    'images': note.images.isEmpty ? null : jsonEncode(note.images),
+    'pdf': note.pdf?.toJson(),
+    'created_at': note.createdAt.millisecondsSinceEpoch,
+    'updated_at': note.updatedAt.millisecondsSinceEpoch,
+  };
 
   Note _fromRow(Map<String, Object?> row, List<String> tags) => Note(
-        id: row['id'] as int,
-        title: row['title'] as String,
-        content: row['content'] as String,
-        folderId: row['folder_id'] as int?,
-        drawing: switch (row['drawing']) {
-          final String json => Drawing.fromJson(json),
-          _ => null,
-        },
-        checklist: switch (row['checklist']) {
-          final String json => ChecklistItem.listFromJson(json),
-          _ => const [],
-        },
-        images: _decodeImages(row['images'] as String?),
-        pdf: switch (row['pdf']) {
-          final String json => NotePdf.fromJson(json),
-          _ => null,
-        },
-        tags: tags,
-        isPinned: row['is_pinned'] == 1,
-        createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
-        updatedAt: DateTime.fromMillisecondsSinceEpoch(row['updated_at'] as int),
-      );
+    id: row['id'] as int,
+    title: row['title'] as String,
+    content: row['content'] as String,
+    folderId: row['folder_id'] as int?,
+    drawing: switch (row['drawing']) {
+      final String json => Drawing.fromJson(json),
+      _ => null,
+    },
+    checklist: switch (row['checklist']) {
+      final String json => ChecklistItem.listFromJson(json),
+      _ => const [],
+    },
+    images: _decodeImages(row['images'] as String?),
+    pdf: switch (row['pdf']) {
+      final String json => NotePdf.fromJson(json),
+      _ => null,
+    },
+    tags: tags,
+    isPinned: row['is_pinned'] == 1,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
+    updatedAt: DateTime.fromMillisecondsSinceEpoch(row['updated_at'] as int),
+  );
 }

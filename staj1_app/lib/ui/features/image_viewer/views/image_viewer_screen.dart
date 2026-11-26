@@ -21,7 +21,9 @@ class ImageViewerScreen extends StatefulWidget {
 }
 
 class _ImageViewerScreenState extends State<ImageViewerScreen> {
-  late final _controller = PageController(initialPage: widget.args.initialIndex);
+  late final _controller = PageController(
+    initialPage: widget.args.initialIndex,
+  );
   late int _index = widget.args.initialIndex;
 
   @override
@@ -39,7 +41,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       appBar: AppBar(
         backgroundColor: Colors.black54,
         foregroundColor: Colors.white,
-        title: images.length > 1 ? Text('${_index + 1} / ${images.length}') : null,
+        title: images.length > 1
+            ? Text('${_index + 1} / ${images.length}')
+            : null,
       ),
       body: PageView.builder(
         controller: _controller,
@@ -47,7 +51,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
         onPageChanged: (i) => setState(() => _index = i),
         itemBuilder: (context, i) => InteractiveViewer(
           maxScale: 5,
-          child: Center(child: NoteImage(name: images[i], fit: BoxFit.contain)),
+          child: Center(
+            child: NoteImage(name: images[i], fit: BoxFit.contain),
+          ),
         ),
       ),
     );

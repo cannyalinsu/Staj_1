@@ -99,6 +99,7 @@ class _NotesScreenState extends State<NotesScreen> {
       context,
       title: 'Etiketi yeniden adlandır',
       confirmLabel: 'Kaydet',
+      maxLength: 30,
       initialValue: tag,
     );
     if (name != null) await _vm.renameTag(tag, name);
@@ -382,7 +383,10 @@ class _NotesScreenState extends State<NotesScreen> {
             const SliverToBoxAdapter(child: _SectionHeader('Sabitlenmiş')),
             SliverToBoxAdapter(
               child: SizedBox(
-                height: 170,
+                // Yazı büyütülünce kart da büyüsün; yoksa özet metin kesilir.
+                height: MediaQuery.textScalerOf(context)
+                    .scale(170)
+                    .clamp(170, 360),
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
