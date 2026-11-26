@@ -70,8 +70,8 @@ void main() {
   testWidgets('boş listede yönlendirme mesajı görünür', (tester) async {
     await pumpApp(tester);
 
-    expect(find.text('Tüm notlar'), findsOneWidget);
-    expect(find.textContaining('Henüz not yok'), findsOneWidget);
+    expect(find.text('Notlarım'), findsOneWidget);
+    expect(find.textContaining('Boş bir sayfa'), findsOneWidget);
   });
 
   testWidgets('yeni not yazılıp geri dönülünce listede görünür', (tester) async {
@@ -131,7 +131,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Yeni klasör seçili olur ve başlıkta görünür.
-    expect(find.widgetWithText(AppBar, 'Okul'), findsOneWidget);
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Okul')).selected, isTrue);
     expect(folders.folders.values.single.name, 'Okul');
   });
 
@@ -279,7 +279,7 @@ void main() {
     await tester.tap(find.text('#ödev').last);
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(AppBar, '#ödev'), findsOneWidget);
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '#ödev')).selected, isTrue);
     expect(find.text('Fizik ödevi'), findsOneWidget);
     expect(find.text('Market'), findsNothing);
   });

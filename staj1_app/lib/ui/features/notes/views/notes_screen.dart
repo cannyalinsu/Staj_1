@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../domain/models/note.dart';
+import '../../../../utils/date_format.dart';
 import '../../../../routing/routes.dart';
+import '../../../core/themes/app_theme.dart';
 import '../../../core/view_models/theme_view_model.dart';
 import '../../../core/widgets/dialogs.dart';
 import '../view_models/notes_view_model.dart';
@@ -52,8 +54,8 @@ class _NotesScreenState extends State<NotesScreen> {
   void _openNote(Note note) => context.push(Routes.note(note.id!));
 
   void _newNote() => context.push(
-        Routes.newNote(folderId: _vm.selectedFolderId, tag: _vm.selectedTag),
-      );
+    Routes.newNote(folderId: _vm.selectedFolderId, tag: _vm.selectedTag),
+  );
 
   /// Uzun basınca: sabitle / sabitlemeyi kaldır, sil.
   Future<void> _showNoteActions(Note note) async {
@@ -65,7 +67,9 @@ class _NotesScreenState extends State<NotesScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: Icon(note.isPinned ? Icons.push_pin_outlined : Icons.push_pin),
+              leading: Icon(
+                note.isPinned ? Icons.push_pin_outlined : Icons.push_pin,
+              ),
               title: Text(note.isPinned ? 'Sabitlemeyi kaldır' : 'Sabitle'),
               onTap: () => Navigator.of(context).pop(_NoteAction.pin),
             ),
@@ -117,13 +121,15 @@ class _NotesScreenState extends State<NotesScreen> {
     await _vm.deleteNote(note);
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: const Text('Not silindi'),
-        action: SnackBarAction(
-          label: 'Geri al',
-          onPressed: () => _vm.restoreNote(note),
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Not silindi'),
+          action: SnackBarAction(
+            label: 'Geri al',
+            onPressed: () => _vm.restoreNote(note),
+          ),
         ),
-      ));
+      );
   }
 
   Future<void> _createFolder() async {
@@ -198,7 +204,6 @@ class _NotesScreenState extends State<NotesScreen> {
     final folder = _vm.selectedFolder;
     final tag = _vm.selectedTag;
     return AppBar(
-      title: Text(tag != null ? '#$tag' : folder?.name ?? 'Tüm notlar'),
       actions: [
         IconButton(
           tooltip: 'Ara',
@@ -294,61 +299,130 @@ class _NotesScreenState extends State<NotesScreen> {
     if (_vm.isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_vm.error != null) {
-      return _EmptyState(
-        icon: Icons.error_outline,
-        message: 'Notlar yüklenemedi.',
-        action: TextButton(onPressed: _vm.load, child: const Text('Tekrar dene')),
-      );
-    }
-    if (_vm.notes.isEmpty) {
-      return _vm.isSearching
-          ? _EmptyState(
-              icon: Icons.search_off,
-              message: '"${_vm.query.trim()}" için sonuç yok.',
-            )
-          : const _EmptyState(
-              icon: Icons.sticky_note_2_outlined,
-              message: 'Henüz not yok.\nİlk notunu yazmak için "Yeni not"a dokun.',
-            );
-    }
-
+    final p = NotesPalette.of(context);
+    final theme = Theme.of(context);
     final showFolder = _vm.selectedFolderId == null;
-
-    // Sabitlenmiş notlar varsa liste iki başlığa ayrılır.
     final pinned = _vm.notes.where((n) => n.isPinned).toList();
     final others = _vm.notes.where((n) => !n.isPinned).toList();
-    final entries = <Object>[
-      if (pinned.isNotEmpty) ...[
-        'Sabitlenmiş',
-        ...pinned,
-        if (others.isNotEmpty) 'Diğer notlar',
-      ],
-      ...others,
-    ];
 
-    return ListView.separated(
-      // FAB son notun üstünü kapatmasın diye altta boşluk.
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-      itemCount: entries.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final entry = entries[index];
-        if (entry is String) return _SectionHeader(entry);
-        final note = entry as Note;
-        return Dismissible(
-          key: ValueKey(note.id),
-          direction: DismissDirection.endToStart,
-          background: const _DeleteBackground(),
-          onDismissed: (_) => _deleteNote(note),
-          child: NoteCard(
-            note: note,
-            folderName: showFolder ? _vm.folderName(note.folderId) : null,
-            onTap: () => _openNote(note),
-            onLongPress: () => _showNoteActions(note),
+    final heading = _vm.selectedTag != null
+        ? '#${_vm.selectedTag}'
+        : _vm.selectedFolder?.name ?? 'Notlarım';
+
+    return CustomScrollView(
+      slivers: [
+        // Başlık: tarih satırı + büyük serif başlık + not sayısı.
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  formatLongDate(DateTime.now()),
+                  style: theme.textTheme.labelMedium,
+                ),
+                const SizedBox(height: 4),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    heading,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.headlineLarge,
+                  ),
+                ),
+                if (!_vm.isLoading && _vm.error == null)
+                  Text(
+                    _vm.isSearching
+                        ? '"${_vm.query.trim()}" için ${_vm.notes.length} sonuç'
+                        : '${_vm.notes.length} not',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: p.inkMuted,
+                    ),
+                  ),
+              ],
+            ),
           ),
-        );
-      },
+        ),
+        if (_vm.folders.isNotEmpty || _vm.tags.isNotEmpty)
+          SliverToBoxAdapter(child: _FilterBar(viewModel: _vm)),
+        if (_vm.error != null)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _EmptyState(
+              icon: Icons.error_outline,
+              message: 'Notlar yüklenemedi.',
+              action: TextButton(
+                onPressed: _vm.load,
+                child: const Text('Tekrar dene'),
+              ),
+            ),
+          )
+        else if (_vm.notes.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _vm.isSearching
+                ? _EmptyState(
+                    icon: Icons.search_off,
+                    message: 'Bu aramayla eşleşen not yok.',
+                  )
+                : _EmptyState(
+                    icon: Icons.edit_note,
+                    message: 'Boş bir sayfa.\nİlk notunu yazarak başla.',
+                    action: FilledButton.icon(
+                      onPressed: _newNote,
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('İlk notunu yaz'),
+                    ),
+                  ),
+          )
+        else ...[
+          if (pinned.isNotEmpty) ...[
+            const SliverToBoxAdapter(child: _SectionHeader('Sabitlenmiş')),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 170,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                  itemCount: pinned.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  itemBuilder: (context, i) => PinnedNote(
+                    note: pinned[i],
+                    onTap: () => _openNote(pinned[i]),
+                    onLongPress: () => _showNoteActions(pinned[i]),
+                  ),
+                ),
+              ),
+            ),
+            if (others.isNotEmpty)
+              const SliverToBoxAdapter(child: _SectionHeader('Diğer notlar')),
+          ],
+          SliverList.separated(
+            itemCount: others.length,
+            separatorBuilder: (_, _) =>
+                const Divider(indent: 20, endIndent: 20),
+            itemBuilder: (context, index) {
+              final note = others[index];
+              return Dismissible(
+                key: ValueKey(note.id),
+                direction: DismissDirection.endToStart,
+                background: const _DeleteBackground(),
+                onDismissed: (_) => _deleteNote(note),
+                child: NoteRow(
+                  note: note,
+                  folderName: showFolder ? _vm.folderName(note.folderId) : null,
+                  onTap: () => _openNote(note),
+                  onLongPress: () => _showNoteActions(note),
+                ),
+              );
+            },
+          ),
+          // FAB son notun üstünü kapatmasın.
+          const SliverToBoxAdapter(child: SizedBox(height: 96)),
+        ],
+      ],
     );
   }
 
@@ -368,7 +442,10 @@ class _NotesScreenState extends State<NotesScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                RadioListTile(value: ThemeMode.system, title: Text('Sistem ayarı')),
+                RadioListTile(
+                  value: ThemeMode.system,
+                  title: Text('Sistem ayarı'),
+                ),
                 RadioListTile(value: ThemeMode.light, title: Text('Açık')),
                 RadioListTile(value: ThemeMode.dark, title: Text('Koyu')),
                 SizedBox(height: 8),
@@ -385,6 +462,7 @@ enum _MenuAction { renameFolder, deleteFolder, renameTag, deleteTag, theme }
 
 enum _NoteAction { pin, delete }
 
+/// Bölüm başlığı: küçük, harf aralıklı bilgi yazısı.
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader(this.text);
 
@@ -392,20 +470,65 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(left: 4, top: 4),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
       child: Semantics(
         header: true,
-        child: Text(
-          text,
-          style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary),
-        ),
+        child: Text(text, style: Theme.of(context).textTheme.labelMedium),
       ),
     );
   }
 }
 
+/// Klasör ve etiketler arasında hızlı geçiş: yatay kaydırılan filtreler.
+class _FilterBar extends StatelessWidget {
+  const _FilterBar({required this.viewModel});
+
+  final NotesViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = viewModel;
+    final nothingSelected =
+        vm.selectedFolderId == null && vm.selectedTag == null;
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        children: [
+          ChoiceChip(
+            label: const Text('Tümü'),
+            selected: nothingSelected,
+            showCheckmark: false,
+            onSelected: (_) => vm.selectFolder(null),
+          ),
+          for (final folder in vm.folders) ...[
+            const SizedBox(width: 8),
+            ChoiceChip(
+              avatar: const Icon(Icons.folder_outlined, size: 16),
+              label: Text(folder.name),
+              selected: vm.selectedFolderId == folder.id,
+              showCheckmark: false,
+              onSelected: (_) => vm.selectFolder(folder.id),
+            ),
+          ],
+          for (final tag in vm.tags) ...[
+            const SizedBox(width: 8),
+            ChoiceChip(
+              label: Text('#$tag'),
+              selected: vm.selectedTag == tag,
+              showCheckmark: false,
+              onSelected: (_) => vm.selectTag(tag),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// İlk kullanım / boş sonuç ekranı.
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.icon, required this.message, this.action});
 
@@ -415,23 +538,25 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 64, color: color),
-            const SizedBox(height: 16),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: color),
+    final theme = Theme.of(context);
+    final p = NotesPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(32, 24, 32, 96),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 56, color: p.inkMuted),
+          const SizedBox(height: 16),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: p.inkMuted,
+              height: 1.4,
             ),
-            if (action != null) ...[const SizedBox(height: 8), action!],
-          ],
-        ),
+          ),
+          if (action != null) ...[const SizedBox(height: 20), action!],
+        ],
       ),
     );
   }
@@ -446,10 +571,7 @@ class _DeleteBackground extends StatelessWidget {
     return Container(
       alignment: Alignment.centerRight,
       padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: BoxDecoration(
-        color: colors.errorContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      color: colors.errorContainer,
       child: Icon(Icons.delete_outline, color: colors.onErrorContainer),
     );
   }

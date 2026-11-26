@@ -2,12 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/note.dart';
 import '../../../../utils/date_format.dart';
+import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/drawing_preview.dart';
 import '../../../core/widgets/note_image.dart';
 
-/// Not listesindeki tek bir notun kartı.
-class NoteCard extends StatelessWidget {
-  const NoteCard({
+/// Listede tek bir not: kart yerine ince çizgiyle ayrılan bir satır.
+/// Solda başlık, özet ve bilgiler; sağda varsa fotoğraf/çizim küçük resmi.
+class NoteRow extends StatelessWidget {
+  const NoteRow({
     super.key,
     required this.note,
     required this.onTap,
@@ -17,222 +19,287 @@ class NoteCard extends StatelessWidget {
 
   final Note note;
   final VoidCallback onTap;
-
-  /// Uzun basınca (sabitle / sil menüsü).
   final VoidCallback? onLongPress;
 
   /// "Tüm notlar" görünümünde notun hangi klasörde olduğunu göstermek için.
   final String? folderName;
 
-  static const _maxChecklistPreview = 3;
-  static const _maxImagePreview = 3;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = NotesPalette.of(context);
+    final (title, snippet) = NoteRow.titleAndSnippet(note);
+
+    return InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title ?? 'Başlıksız not',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: title == null ? p.inkMuted : p.ink,
+                      fontStyle: title == null ? FontStyle.italic : null,
+                    ),
+                  ),
+                  if (snippet.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      snippet,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: p.inkMuted,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  _MetaLine(note: note, folderName: folderName),
+                ],
+              ),
+            ),
+            if (_hasThumbnail(note)) ...[
+              const SizedBox(width: 16),
+              _Thumbnail(note: note),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  static bool _hasThumbnail(Note n) =>
+      n.images.isNotEmpty || (n.drawing != null && !n.drawing!.isEmpty);
+
+  /// Notun tüm metni: yazı varsa yazı, yoksa yapılacak maddeleri.
+  static String _body(Note n) {
+    final content = n.content.trim();
+    if (content.isNotEmpty) return content;
+    return n.checklist
+        .where((i) => i.text.trim().isNotEmpty)
+        .map((i) => '${i.done ? '☑' : '☐'} ${i.text.trim()}')
+        .join('   ');
+  }
+
+  /// Gösterilecek başlık ve özet. Başlık yoksa metnin ilk satırı başlık
+  /// olur (her satırda "Başlıksız not" yazması listeyi tekdüze yapıyordu).
+  /// Hiç metin yoksa başlık `null` döner.
+  static (String? title, String snippet) titleAndSnippet(Note n) {
+    final title = n.title.trim();
+    final body = _body(n);
+    if (title.isNotEmpty) return (title, body);
+    final lines = body.split('\n');
+    final first = lines.first.trim();
+    if (first.isEmpty) return (null, '');
+    return (first, lines.skip(1).join('\n').trim());
+  }
+}
+
+/// Tarih ve notun içerdiği şeyler: tek satır, sakin bilgi metni.
+class _MetaLine extends StatelessWidget {
+  const _MetaLine({required this.note, this.folderName});
+
+  final Note note;
+  final String? folderName;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
-    final title = note.title.trim();
-    final content = note.content.trim();
-    final checklist = note.checklist.where((i) => i.text.trim().isNotEmpty).toList();
+    final p = NotesPalette.of(context);
+    final style = theme.textTheme.labelSmall?.copyWith(color: p.inkMuted);
 
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title.isEmpty ? 'Başlıksız not' : title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: title.isEmpty ? muted : null,
-                        fontStyle: title.isEmpty ? FontStyle.italic : null,
-                      ),
-                    ),
-                  ),
-                  if (note.isPinned)
-                    Icon(
-                      Icons.push_pin,
-                      size: 18,
-                      color: theme.colorScheme.primary,
-                      semanticLabel: 'Sabitlenmiş',
-                    ),
-                ],
-              ),
-              if (content.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  content,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-                ),
-              ],
-              if (checklist.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                for (final item in checklist.take(_maxChecklistPreview))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Row(
-                      children: [
-                        Icon(
-                          item.done ? Icons.check_box : Icons.check_box_outline_blank,
-                          size: 16,
-                          color: item.done ? theme.colorScheme.primary : muted,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            item.text,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: muted,
-                              decoration: item.done ? TextDecoration.lineThrough : null,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (checklist.length > _maxChecklistPreview)
-                  Text(
-                    '+${checklist.length - _maxChecklistPreview} madde daha',
-                    style: theme.textTheme.labelSmall?.copyWith(color: muted),
-                  ),
-              ],
-              if (note.images.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                _ImageRow(images: note.images.take(_maxImagePreview).toList(),
-                    extra: note.images.length - _maxImagePreview),
-              ],
-              if (note.drawing case final drawing? when !drawing.isEmpty) ...[
-                const SizedBox(height: 8),
-                DrawingPreview(drawing: drawing, maxHeight: 120),
-              ],
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 10,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    formatNoteDate(note.updatedAt),
-                    style: theme.textTheme.labelSmall?.copyWith(color: muted),
-                  ),
-                  if (note.pdf case final pdf?)
-                    _Meta(
-                      icon: Icons.picture_as_pdf_outlined,
-                      text: pdf.title,
-                      color: theme.colorScheme.error,
-                    ),
-                  if (note.checklist.isNotEmpty)
-                    _Meta(
-                      icon: Icons.checklist,
-                      text: '${note.checklistDone}/${note.checklist.length}',
-                      color: muted,
-                    ),
-                  if (folderName != null)
-                    _Meta(
-                      icon: Icons.folder_outlined,
-                      text: folderName!,
-                      color: theme.colorScheme.primary,
-                    ),
-                  for (final tag in note.tags)
-                    Text(
-                      '#$tag',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.tertiary,
-                      ),
-                    ),
-                ],
-              ),
-            ],
+    Widget item(IconData icon, String text, {Color? color}) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: color ?? p.inkMuted),
+        const SizedBox(width: 3),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 150),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style?.copyWith(color: color),
           ),
         ),
+      ],
+    );
+
+    return Wrap(
+      spacing: 12,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(formatNoteDate(note.updatedAt), style: style),
+        if (folderName != null) item(Icons.folder_outlined, folderName!),
+        if (note.checklist.isNotEmpty)
+          item(
+            Icons.check_box_outlined,
+            '${note.checklistDone}/${note.checklist.length}',
+          ),
+        if (note.pdf case final pdf?)
+          item(Icons.picture_as_pdf_outlined, pdf.title),
+        for (final tag in note.tags)
+          Text(
+            '#$tag',
+            style: style?.copyWith(
+              color: p.accentText,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Thumbnail extends StatelessWidget {
+  const _Thumbnail({required this.note});
+
+  final Note note;
+  static const _size = 64.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = NotesPalette.of(context);
+    final cacheWidth = (_size * MediaQuery.devicePixelRatioOf(context)).round();
+    final extra = note.images.length - 1;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        width: _size,
+        height: _size,
+        decoration: BoxDecoration(border: Border.all(color: p.hairline)),
+        child: note.images.isNotEmpty
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  NoteImage(name: note.images.first, cacheWidth: cacheWidth),
+                  if (extra > 0)
+                    Align(
+                      alignment: Alignment.bottomRight,
+                      child: Container(
+                        margin: const EdgeInsets.all(4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.ink.withValues(alpha: 0.75),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '+$extra',
+                          style: TextStyle(
+                            color: p.paper,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              )
+            : DrawingPreview(drawing: note.drawing!, maxHeight: _size),
       ),
     );
   }
 }
 
-class _Meta extends StatelessWidget {
-  const _Meta({required this.icon, required this.text, required this.color});
+/// Sabitlenmiş not: fosforlu sarı yapışkan not kağıdı.
+class PinnedNote extends StatelessWidget {
+  const PinnedNote({
+    super.key,
+    required this.note,
+    required this.onTap,
+    this.onLongPress,
+  });
 
-  final IconData icon;
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: color),
-        const SizedBox(width: 4),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 160),
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Karttaki küçük fotoğraf önizlemeleri.
-class _ImageRow extends StatelessWidget {
-  const _ImageRow({required this.images, required this.extra});
-
-  final List<String> images;
-
-  /// Gösterilemeyen fotoğraf sayısı ("+2").
-  final int extra;
-
-  static const _size = 72.0;
+  final Note note;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
-    final cacheWidth = (_size * MediaQuery.devicePixelRatioOf(context)).round();
-    return Row(
-      children: [
-        for (var i = 0; i < images.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox.square(
-                dimension: _size,
-                child: Stack(
-                  fit: StackFit.expand,
+    final theme = Theme.of(context);
+    final p = NotesPalette.of(context);
+    final (title, snippet) = NoteRow.titleAndSnippet(note);
+
+    return Material(
+      color: p.highlighter,
+      borderRadius: const BorderRadius.only(
+        topLeft: Radius.circular(4),
+        topRight: Radius.circular(4),
+        bottomLeft: Radius.circular(4),
+        // Kıvrılmış köşe hissi.
+        bottomRight: Radius.circular(22),
+      ),
+      clipBehavior: Clip.antiAlias,
+      elevation: 1,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: SizedBox(
+          width: 168,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    NoteImage(name: images[i], cacheWidth: cacheWidth),
-                    if (extra > 0 && i == images.length - 1)
-                      ColoredBox(
-                        color: Colors.black54,
-                        child: Center(
-                          child: Text(
-                            '+$extra',
-                            style: const TextStyle(color: Colors.white, fontSize: 18),
-                          ),
+                    Expanded(
+                      child: Text(
+                        title ?? 'Başlıksız not',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontFamily: AppTheme.serif,
+                          fontWeight: FontWeight.w700,
+                          color: p.onHighlighter,
                         ),
                       ),
+                    ),
+                    Icon(
+                      Icons.push_pin,
+                      size: 14,
+                      color: p.onHighlighter,
+                      semanticLabel: 'Sabitlenmiş',
+                    ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 6),
+                Expanded(
+                  child: Text(
+                    snippet,
+                    overflow: TextOverflow.fade,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: p.onHighlighter.withValues(alpha: 0.8),
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+                Text(
+                  formatNoteDate(note.updatedAt),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: p.onHighlighter.withValues(alpha: 0.7),
+                  ),
+                ),
+              ],
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }
