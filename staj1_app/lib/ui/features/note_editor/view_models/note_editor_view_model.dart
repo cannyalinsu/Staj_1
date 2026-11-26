@@ -4,9 +4,13 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../data/repositories/folder_repository.dart';
 import '../../../../data/repositories/note_repository.dart';
+import '../../../../data/services/image_picker_service.dart';
+import '../../../../data/services/image_storage_service.dart';
+import '../../../../domain/models/checklist_item.dart';
 import '../../../../domain/models/drawing.dart';
 import '../../../../domain/models/folder.dart';
 import '../../../../domain/models/note.dart';
+import '../../../../utils/search_text.dart';
 
 /// Not düzenleme ekranının durumunu yönetir.
 ///
@@ -16,16 +20,22 @@ class NoteEditorViewModel extends ChangeNotifier {
   NoteEditorViewModel({
     required this._noteRepository,
     required this._folderRepository,
+    required this._imageStorage,
+    required this._imagePicker,
     this._noteId,
     this._initialFolderId,
+    this._initialTag,
     DateTime Function()? clock,
     this._autosaveDelay = const Duration(milliseconds: 600),
   }) : _clock = clock ?? DateTime.now;
 
   final NoteRepository _noteRepository;
   final FolderRepository _folderRepository;
+  final ImageStorageService _imageStorage;
+  final ImagePickerService _imagePicker;
   final int? _noteId;
   final int? _initialFolderId;
+  final String? _initialTag;
   final DateTime Function() _clock;
   final Duration _autosaveDelay;
 
@@ -55,13 +65,19 @@ class NoteEditorViewModel extends ChangeNotifier {
   /// not için iki kayıt aynı anda çalışıp notu iki kez ekleyebilirdi.
   Future<void> _saveChain = Future.value();
 
+  /// Daha önce kullanılmış etiketler (etiket eklerken öneri olarak).
+  List<String> _allTags = const [];
+  List<String> get allTags => _allTags;
+
   Future<void> load() async {
     final now = _clock();
     final results = await (
       _folderRepository.getFolders(),
       _noteId != null ? _noteRepository.getNote(_noteId) : Future.value(null),
+      _noteRepository.getTags(),
     ).wait;
     _folders = results.$1;
+    _allTags = results.$3;
     if (_noteId != null) {
       _note = results.$2;
       _notFound = _note == null;
@@ -70,6 +86,7 @@ class NoteEditorViewModel extends ChangeNotifier {
         title: '',
         content: '',
         folderId: _initialFolderId,
+        tags: [?normalizeTag(_initialTag ?? '')],
         createdAt: now,
         updatedAt: now,
       );
@@ -92,10 +109,134 @@ class NoteEditorViewModel extends ChangeNotifier {
     _edit((n) => n.copyWith(drawing: () => drawing), notify: true);
   }
 
-  void _edit(Note Function(Note) change, {bool notify = false}) {
+  // ---- Sabitleme ----
+
+  /// Sabitleme içeriği değiştirmediği için "düzenlenme" tarihini değiştirmez.
+  void togglePinned() =>
+      _edit((n) => n.copyWith(isPinned: !n.isPinned), notify: true, touch: false);
+
+  // ---- Yapılacaklar listesi ----
+
+  /// Yeni madde ekler ve kimliğini döndürür (ekran o maddeye odaklanır).
+  /// [afterId] verilirse o maddenin hemen altına, yoksa tamamlanmamış
+  /// maddelerin sonuna eklenir.
+  String addChecklistItem({String? afterId}) {
+    final item = ChecklistItem.create();
+    _edit((n) {
+      final list = [...n.checklist];
+      final afterIndex = list.indexWhere((i) => i.id == afterId);
+      final index = afterIndex >= 0 ? afterIndex + 1 : _firstDoneIndex(list);
+      list.insert(index, item);
+      return n.copyWith(checklist: list);
+    }, notify: true);
+    return item.id;
+  }
+
+  /// Yazı değiştikçe çağrılır; metin kutusu zaten güncel olduğu için
+  /// ekranı yeniden çizmeye gerek yok.
+  void updateChecklistItem(String id, String text) => _edit((n) => n.copyWith(
+        checklist: [
+          for (final i in n.checklist) i.id == id ? i.copyWith(text: text) : i,
+        ],
+      ));
+
+  /// Maddeyi işaretler / işareti kaldırır. Tamamlanan madde listenin
+  /// sonuna iner; işareti kaldırılan madde tamamlanmamışların sonuna çıkar.
+  void toggleChecklistItem(String id) {
+    _edit((n) {
+      final list = [...n.checklist];
+      final index = list.indexWhere((i) => i.id == id);
+      if (index < 0) return n;
+      final item = list.removeAt(index);
+      final toggled = item.copyWith(done: !item.done);
+      list.insert(toggled.done ? list.length : _firstDoneIndex(list), toggled);
+      return n.copyWith(checklist: list);
+    }, notify: true);
+  }
+
+  void removeChecklistItem(String id) => _edit(
+        (n) => n.copyWith(checklist: n.checklist.where((i) => i.id != id).toList()),
+        notify: true,
+      );
+
+  /// Sürükle-bırak ile sıralama. [newIndex], öğe yerinden çıkarıldıktan
+  /// sonraki listedeki hedef konumdur (onReorderItem böyle verir).
+  void reorderChecklist(int oldIndex, int newIndex) {
+    _edit((n) {
+      final list = [...n.checklist];
+      list.insert(newIndex, list.removeAt(oldIndex));
+      return n.copyWith(checklist: list);
+    }, notify: true);
+  }
+
+  static int _firstDoneIndex(List<ChecklistItem> list) {
+    final i = list.indexWhere((item) => item.done);
+    return i < 0 ? list.length : i;
+  }
+
+  // ---- Fotoğraflar ----
+
+  bool _isAddingImage = false;
+  bool get isAddingImage => _isAddingImage;
+
+  /// Kamerayı/galeriyi açar, seçilen fotoğrafı uygulama klasörüne kopyalayıp
+  /// nota ekler. Kullanıcı vazgeçerse bir şey olmaz. İzin reddi gibi
+  /// hatalar ekrana iletilsin diye fırlatılır.
+  Future<void> addImage(PhotoSource source) async {
+    if (_isAddingImage) return;
+    _isAddingImage = true;
+    _notify();
+    try {
+      final path = await _imagePicker.pick(source);
+      if (path == null) return;
+      final name = await _imageStorage.save(path);
+      _edit((n) => n.copyWith(images: [...n.images, name]), notify: true);
+    } finally {
+      _isAddingImage = false;
+      _notify();
+    }
+  }
+
+  /// Fotoğrafı nottan çıkarır. Dosyanın kendisi uygulama bir sonraki
+  /// açılışında temizlenir.
+  void removeImage(String name) => _edit(
+        (n) => n.copyWith(images: n.images.where((i) => i != name).toList()),
+        notify: true,
+      );
+
+  // ---- Etiketler ----
+
+  void addTag(String raw) {
+    final typed = normalizeTag(raw);
+    final note = _note;
+    if (typed == null || note == null) return;
+    // Karşılaştırma Türkçe harflere duyarlı: "SINAV" ile "sınav" aynı etiket.
+    // (Dart'ın toLowerCase'i "I"yı "ı"ya değil "i"ye çevirir.)
+    bool same(String a) => normalizeForSearch(a) == normalizeForSearch(typed);
+    if (note.tags.any(same)) return;
+    // Daha önce kullanılmış bir etiketse onun yazımını kullan ("Ödev" / "ödev").
+    final tag = _allTags.where(same).firstOrNull ?? typed;
+    _edit(
+      (n) => n.copyWith(
+        tags: [...n.tags, tag]
+          ..sort((a, b) => normalizeForSearch(a).compareTo(normalizeForSearch(b))),
+      ),
+      notify: true,
+    );
+  }
+
+  void removeTag(String tag) => _edit(
+        (n) => n.copyWith(tags: n.tags.where((t) => t != tag).toList()),
+        notify: true,
+      );
+
+  // ---- Kaydetme ----
+
+  void _edit(Note Function(Note) change, {bool notify = false, bool touch = true}) {
     final current = _note;
     if (current == null || _closing) return;
-    _note = change(current).copyWith(updatedAt: _clock());
+    final changed = change(current);
+    _note = touch ? changed.copyWith(updatedAt: _clock()) : changed;
     _dirty = true;
     _autosaveTimer?.cancel();
     _autosaveTimer = Timer(_autosaveDelay, _save);

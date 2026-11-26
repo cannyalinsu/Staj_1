@@ -25,12 +25,21 @@ class NotesViewModel extends ChangeNotifier {
   List<Folder> _folders = const [];
   List<Folder> get folders => _folders;
 
-  /// Seçili klasör. `null` ise "Tüm notlar" gösterilir.
+  List<String> _tags = const [];
+  List<String> get tags => _tags;
+
+  /// Seçili klasör. Klasör ve etiket ikisi de `null` ise "Tüm notlar".
   int? _selectedFolderId;
   int? get selectedFolderId => _selectedFolderId;
 
   Folder? get selectedFolder =>
       _folders.where((f) => f.id == _selectedFolderId).firstOrNull;
+
+  /// Seçili etiket (klasörle aynı anda seçilemez).
+  String? _selectedTag;
+  String? get selectedTag => _selectedTag;
+
+  bool get hasPinned => _notes.any((n) => n.isPinned);
 
   String _query = '';
   String get query => _query;
@@ -55,16 +64,26 @@ class NotesViewModel extends ChangeNotifier {
     try {
       final results = await (
         _folderRepository.getFolders(),
-        _noteRepository.getNotes(folderId: _selectedFolderId, query: _query),
+        _noteRepository.getNotes(
+          folderId: _selectedFolderId,
+          tag: _selectedTag,
+          query: _query,
+        ),
+        _noteRepository.getTags(),
       ).wait;
       if (_disposed || generation != _loadGeneration) return;
       _folders = results.$1;
       _notes = results.$2;
+      _tags = results.$3;
       _error = null;
 
-      // Seçili klasör silindiyse "Tüm notlar"a dön.
-      if (_selectedFolderId != null && selectedFolder == null) {
+      // Seçili klasör veya etiket silindiyse "Tüm notlar"a dön.
+      final folderGone = _selectedFolderId != null && selectedFolder == null;
+      final tagGone = _selectedTag != null &&
+          !_tags.any((t) => t.toLowerCase() == _selectedTag!.toLowerCase());
+      if (folderGone || tagGone) {
         _selectedFolderId = null;
+        _selectedTag = null;
         await load();
         return;
       }
@@ -77,8 +96,16 @@ class NotesViewModel extends ChangeNotifier {
   }
 
   void selectFolder(int? folderId) {
-    if (folderId == _selectedFolderId) return;
+    if (folderId == _selectedFolderId && _selectedTag == null) return;
     _selectedFolderId = folderId;
+    _selectedTag = null;
+    load();
+  }
+
+  void selectTag(String tag) {
+    if (tag == _selectedTag) return;
+    _selectedTag = tag;
+    _selectedFolderId = null;
     load();
   }
 
@@ -91,6 +118,19 @@ class NotesViewModel extends ChangeNotifier {
   Future<void> deleteNote(Note note) => _noteRepository.deleteNote(note.id!);
 
   Future<void> restoreNote(Note note) => _noteRepository.restoreNote(note);
+
+  /// Sabitleme içeriği değiştirmez, bu yüzden düzenlenme tarihi aynı kalır.
+  Future<void> togglePinned(Note note) =>
+      _noteRepository.saveNote(note.copyWith(isPinned: !note.isPinned));
+
+  Future<void> renameTag(String from, String to) async {
+    // Seçimi depodan ÖNCE güncelle: depo değişince liste hemen yenilenir ve
+    // eski ad bulunamazsa ekran "Tüm notlar"a atlardı.
+    if (_selectedTag == from) _selectedTag = normalizeTag(to) ?? from;
+    await _noteRepository.renameTag(from, to);
+  }
+
+  Future<void> deleteTag(String name) => _noteRepository.deleteTag(name);
 
   Future<void> createFolder(String name) async {
     final folder = await _folderRepository.createFolder(name);

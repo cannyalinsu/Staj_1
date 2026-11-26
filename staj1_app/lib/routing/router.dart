@@ -5,6 +5,7 @@ import '../domain/models/drawing.dart';
 import '../ui/core/view_models/paper_preference.dart';
 import '../ui/features/drawing/view_models/drawing_view_model.dart';
 import '../ui/features/drawing/views/drawing_screen.dart';
+import '../ui/features/image_viewer/views/image_viewer_screen.dart';
 import '../ui/features/note_editor/view_models/note_editor_view_model.dart';
 import '../ui/features/note_editor/views/note_editor_screen.dart';
 import '../ui/features/notes/view_models/notes_view_model.dart';
@@ -32,8 +33,11 @@ GoRouter createRouter() => GoRouter(
                 createViewModel: () => NoteEditorViewModel(
                   noteRepository: context.read(),
                   folderRepository: context.read(),
+                  imageStorage: context.read(),
+                  imagePicker: context.read(),
                   initialFolderId:
                       int.tryParse(state.uri.queryParameters['folder'] ?? ''),
+                  initialTag: state.uri.queryParameters['tag'],
                 ),
               ),
             ),
@@ -43,11 +47,18 @@ GoRouter createRouter() => GoRouter(
                 createViewModel: () => NoteEditorViewModel(
                   noteRepository: context.read(),
                   folderRepository: context.read(),
+                  imageStorage: context.read(),
+                  imagePicker: context.read(),
                   noteId: int.tryParse(state.pathParameters['id']!),
                 ),
               ),
             ),
           ],
+        ),
+        GoRoute(
+          path: Routes.imageViewer,
+          builder: (context, state) =>
+              ImageViewerScreen(args: state.extra! as ImageViewerArgs),
         ),
         // Çizim ekranı: açılırken mevcut çizimi alır (extra), kapanırken
         // yeni çizimi geri döndürür.

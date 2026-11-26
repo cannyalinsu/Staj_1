@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:staj1_app/data/repositories/folder_repository.dart';
 import 'package:staj1_app/data/repositories/note_repository.dart';
+import 'package:staj1_app/data/services/image_picker_service.dart';
+import 'package:staj1_app/data/services/image_storage_service.dart';
 import 'package:staj1_app/domain/models/folder.dart';
 import 'package:staj1_app/domain/models/note.dart';
 import 'package:staj1_app/utils/search_text.dart';
@@ -11,16 +15,23 @@ class FakeNoteRepository extends NoteRepository {
   int saveCount = 0;
 
   @override
-  Future<List<Note>> getNotes({int? folderId, String query = ''}) async {
+  Future<List<Note>> getNotes({int? folderId, String? tag, String query = ''}) async {
     final q = normalizeForSearch(query.trim());
+    bool has(String t) => normalizeForSearch(t).contains(q);
     final result = notes.values
         .where((n) => folderId == null || n.folderId == folderId)
+        .where((n) => tag == null || n.tags.any((t) => t.toLowerCase() == tag.toLowerCase()))
         .where((n) =>
             q.isEmpty ||
-            normalizeForSearch(n.title).contains(q) ||
-            normalizeForSearch(n.content).contains(q))
+            has(n.title) ||
+            has(n.content) ||
+            n.checklist.any((i) => has(i.text)) ||
+            n.tags.any(has))
         .toList()
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      ..sort((a, b) {
+        if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+        return b.updatedAt.compareTo(a.updatedAt);
+      });
     return result;
   }
 
@@ -47,6 +58,37 @@ class FakeNoteRepository extends NoteRepository {
     notes[note.id!] = note;
     notifyListeners();
   }
+
+  @override
+  Future<List<String>> getTags() async {
+    final all = {for (final n in notes.values) ...n.tags}.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return all;
+  }
+
+  @override
+  Future<void> renameTag(String from, String to) async {
+    for (final n in notes.values.toList()) {
+      if (n.tags.contains(from)) {
+        notes[n.id!] = n.copyWith(
+          tags: {...n.tags.where((t) => t != from), to}.toList()..sort(),
+        );
+      }
+    }
+    notifyListeners();
+  }
+
+  @override
+  Future<void> deleteTag(String name) async {
+    for (final n in notes.values.toList()) {
+      notes[n.id!] = n.copyWith(tags: n.tags.where((t) => t != name).toList());
+    }
+    notifyListeners();
+  }
+
+  @override
+  Future<Set<String>> getAllImageNames() async =>
+      {for (final n in notes.values) ...n.images};
 }
 
 /// Testlerde veritabanı yerine kullanılan, bellekte çalışan klasör deposu.
@@ -109,4 +151,43 @@ Note testNote({
     createdAt: date,
     updatedAt: date,
   );
+}
+
+/// Dosya sistemine dokunmayan fotoğraf deposu: kaydedilen yolları ad olarak tutar.
+class FakeImageStorage implements ImageStorageService {
+  final saved = <String>[];
+  int _next = 1;
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  File file(String name) => File('/fake/$name');
+
+  @override
+  Future<String> save(String sourcePath) async {
+    final name = 'img${_next++}.jpg';
+    saved.add(name);
+    return name;
+  }
+
+  @override
+  Future<int> deleteUnused(Set<String> usedNames) async => 0;
+}
+
+/// Kamera/galeri yerine önceden belirlenen sonucu döndürür.
+class FakeImagePicker implements ImagePickerService {
+  /// Sıradaki seçimde döndürülecek yol (`null` = kullanıcı vazgeçti).
+  String? nextPath = '/tmp/photo.jpg';
+
+  /// Verilirse seçim bu hatayla başarısız olur (ör. izin reddi).
+  Object? error;
+  final requests = <PhotoSource>[];
+
+  @override
+  Future<String?> pick(PhotoSource source) async {
+    requests.add(source);
+    if (error != null) throw error!;
+    return nextPath;
+  }
 }

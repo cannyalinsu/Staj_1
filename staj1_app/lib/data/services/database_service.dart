@@ -16,7 +16,8 @@ class DatabaseService {
   ///
   /// Sürüm 1: notes, folders
   /// Sürüm 2: notes.drawing (el yazısı)
-  static const version = 2;
+  /// Sürüm 3: notes.is_pinned, notes.checklist, notes.images; tags, note_tags
+  static const version = 3;
 
   final DatabaseFactory _factory;
   final String? _path;
@@ -65,11 +66,34 @@ class DatabaseService {
         content TEXT NOT NULL,
         folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL,
         drawing TEXT,
+        is_pinned INTEGER NOT NULL DEFAULT 0,
+        checklist TEXT,
+        images TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       )
     ''');
     await db.execute('CREATE INDEX idx_notes_folder ON notes(folder_id)');
+    await _createTagTables(db);
+  }
+
+  /// Etiketler: bir not birden çok etikete, bir etiket birden çok nota
+  /// sahip olabilir (çoka-çok ilişki). note_tags bu bağlantıyı tutar.
+  Future<void> _createTagTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE note_tags (
+        note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+        tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+        PRIMARY KEY (note_id, tag_id)
+      )
+    ''');
+    await db.execute('CREATE INDEX idx_note_tags_tag ON note_tags(tag_id)');
   }
 
   /// Uygulamayı eski bir sürümden güncelleyen kullanıcıların veritabanını
@@ -77,6 +101,14 @@ class DatabaseService {
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await db.execute('ALTER TABLE notes ADD COLUMN drawing TEXT');
+    }
+    if (oldVersion < 3) {
+      await db.execute(
+        'ALTER TABLE notes ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0',
+      );
+      await db.execute('ALTER TABLE notes ADD COLUMN checklist TEXT');
+      await db.execute('ALTER TABLE notes ADD COLUMN images TEXT');
+      await _createTagTables(db);
     }
   }
 }

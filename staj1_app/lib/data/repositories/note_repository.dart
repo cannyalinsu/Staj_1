@@ -7,11 +7,12 @@ import '../../domain/models/note.dart';
 /// [ChangeNotifier] olduğu için bir not eklendiğinde/değiştiğinde
 /// dinleyen ekranlar (ör. not listesi) kendini otomatik yeniler.
 abstract class NoteRepository extends ChangeNotifier {
-  /// Notları en son güncellenen en üstte olacak şekilde döndürür.
+  /// Notları döndürür: önce sabitlenmişler, sonra en son güncellenenler.
   ///
-  /// [folderId] verilirse sadece o klasördeki notlar,
-  /// [query] verilirse başlığında veya içeriğinde geçenler döner.
-  Future<List<Note>> getNotes({int? folderId, String query = ''});
+  /// [folderId] verilirse sadece o klasördeki, [tag] verilirse o etiketi
+  /// taşıyan notlar; [query] verilirse başlığında, içeriğinde, yapılacak
+  /// maddelerinde veya etiketlerinde geçenler döner.
+  Future<List<Note>> getNotes({int? folderId, String? tag, String query = ''});
 
   Future<Note?> getNote(int id);
 
@@ -22,4 +23,17 @@ abstract class NoteRepository extends ChangeNotifier {
 
   /// Silinen bir notu aynı id ile geri koyar ("Geri al" için).
   Future<void> restoreNote(Note note);
+
+  /// En az bir notta kullanılan etiketler, alfabetik.
+  Future<List<String>> getTags();
+
+  /// Etiketi yeniden adlandırır. Yeni ad zaten varsa iki etiket birleşir.
+  Future<void> renameTag(String from, String to);
+
+  /// Etiketi tüm notlardan kaldırır (notlar silinmez).
+  Future<void> deleteTag(String name);
+
+  /// Notlarda kullanılan tüm fotoğraf dosya adları. Uygulama açılırken
+  /// artık hiçbir nota ait olmayan dosyaları temizlemek için kullanılır.
+  Future<Set<String>> getAllImageNames();
 }

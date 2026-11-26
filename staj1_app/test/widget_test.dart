@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import 'package:staj1_app/app.dart';
 import 'package:staj1_app/data/repositories/folder_repository.dart';
 import 'package:staj1_app/data/repositories/note_repository.dart';
+import 'package:staj1_app/data/services/image_picker_service.dart';
+import 'package:staj1_app/data/services/image_storage_service.dart';
 import 'package:staj1_app/data/services/settings_service.dart';
 import 'package:staj1_app/domain/models/drawing.dart';
 import 'package:staj1_app/ui/core/view_models/paper_preference.dart';
@@ -49,6 +51,8 @@ void main() {
           ChangeNotifierProvider<FolderRepository>.value(value: folders),
           ChangeNotifierProvider(create: (_) => ThemeViewModel(settings: settings)),
           Provider(create: (_) => PaperPreference(settings: settings)),
+          Provider<ImageStorageService>.value(value: FakeImageStorage()),
+          Provider<ImagePickerService>.value(value: FakeImagePicker()),
         ],
         child: const NotesApp(),
       ),
@@ -185,7 +189,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Kağıt türü'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Kareli'));
+    await tester.tap(find.widgetWithText(CheckedPopupMenuItem<PaperStyle>, 'Kareli'));
     await tester.pumpAndSettle();
 
     await tester.tapAt(tester.getCenter(find.byKey(const Key('drawing-canvas'))));
@@ -197,5 +201,79 @@ void main() {
 
     expect(notes.notes.values.single.drawing!.paper, PaperStyle.grid);
     expect(settings.paperStyle, 'grid', reason: 'son seçim ayarlara yazılır');
+  });
+
+  testWidgets('uzun basıp sabitlenen not "Sabitlenmiş" başlığı altında en üste çıkar', (tester) async {
+    await notes.saveNote(testNote(title: 'Önemli', updatedAt: DateTime(2026, 1, 1)));
+    await notes.saveNote(testNote(title: 'Yeni', updatedAt: DateTime(2026, 6, 1)));
+    await pumpApp(tester);
+    expect(find.text('Sabitlenmiş'), findsNothing);
+
+    await tester.longPress(find.text('Önemli'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sabitle'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sabitlenmiş'), findsOneWidget);
+    expect(find.text('Diğer notlar'), findsOneWidget);
+    final pinnedY = tester.getTopLeft(find.text('Önemli')).dy;
+    final otherY = tester.getTopLeft(find.text('Yeni')).dy;
+    expect(pinnedY, lessThan(otherY));
+  });
+
+  testWidgets('yapılacaklar listesi eklenir, madde işaretlenir ve kartta ilerleme görünür', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Yeni not'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Yapılacak ekle'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Madde'), 'Süt al');
+    await tester.testTextInput.receiveAction(TextInputAction.next); // Enter: yeni madde
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Madde').last, 'Ekmek al');
+    await tester.pump();
+
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Yapılacaklar  1/2'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    final saved = notes.notes.values.single;
+    expect(
+      saved.checklist.map((i) => (i.text, i.done)),
+      [('Ekmek al', false), ('Süt al', true)],
+    );
+    expect(find.text('1/2'), findsOneWidget);
+  });
+
+  testWidgets('etiket eklenir; yan menüden etikete göre filtrelenir', (tester) async {
+    await notes.saveNote(testNote(title: 'Market'));
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Yeni not'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Başlık'), 'Fizik ödevi');
+    await tester.tap(find.byTooltip('Etiket ekle'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'ör. ödev'), 'ödev');
+    await tester.pump();
+    await tester.tap(find.text('Ekle'));
+    await tester.pumpAndSettle();
+    expect(find.text('#ödev'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('#ödev').last);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(AppBar, '#ödev'), findsOneWidget);
+    expect(find.text('Fizik ödevi'), findsOneWidget);
+    expect(find.text('Market'), findsNothing);
   });
 }

@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart' show listEquals;
+
+import 'checklist_item.dart';
 import 'drawing.dart';
 
 /// Bir not. Değiştirilemez (immutable) bir sınıftır: güncellemek için
@@ -9,6 +12,10 @@ class Note {
     required this.content,
     this.folderId,
     this.drawing,
+    this.checklist = const [],
+    this.images = const [],
+    this.tags = const [],
+    this.isPinned = false,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -23,14 +30,30 @@ class Note {
 
   /// Nota eklenmiş el yazısı / çizim. Yoksa `null`.
   final Drawing? drawing;
+
+  /// Yapılacaklar listesi maddeleri (gösterilme sırasıyla).
+  final List<ChecklistItem> checklist;
+
+  /// Nota eklenmiş fotoğrafların dosya adları (uygulama klasöründe).
+  final List<String> images;
+
+  /// Etiketler (# olmadan, alfabetik).
+  final List<String> tags;
+
+  /// Listenin en üstüne sabitlenmiş mi?
+  final bool isPinned;
   final DateTime createdAt;
   final DateTime updatedAt;
 
-  /// Başlık, içerik ve çizim boşsa not kaydedilmeye değmez.
+  /// Hiçbir içerik yoksa not kaydedilmeye değmez.
   bool get isEmpty =>
       title.trim().isEmpty &&
       content.trim().isEmpty &&
-      (drawing == null || drawing!.isEmpty);
+      (drawing == null || drawing!.isEmpty) &&
+      checklist.every((i) => i.text.trim().isEmpty) &&
+      images.isEmpty;
+
+  int get checklistDone => checklist.where((i) => i.done).length;
 
   Note copyWith({
     int? id,
@@ -38,6 +61,10 @@ class Note {
     String? content,
     int? Function()? folderId,
     Drawing? Function()? drawing,
+    List<ChecklistItem>? checklist,
+    List<String>? images,
+    List<String>? tags,
+    bool? isPinned,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -49,6 +76,10 @@ class Note {
       // copyWith(folderId: () => null) klasörü kaldırır.
       folderId: folderId != null ? folderId() : this.folderId,
       drawing: drawing != null ? drawing() : this.drawing,
+      checklist: checklist ?? this.checklist,
+      images: images ?? this.images,
+      tags: tags ?? this.tags,
+      isPinned: isPinned ?? this.isPinned,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -62,10 +93,32 @@ class Note {
       other.content == content &&
       other.folderId == folderId &&
       other.drawing == drawing &&
+      listEquals(other.checklist, checklist) &&
+      listEquals(other.images, images) &&
+      listEquals(other.tags, tags) &&
+      other.isPinned == isPinned &&
       other.createdAt == createdAt &&
       other.updatedAt == updatedAt;
 
   @override
-  int get hashCode =>
-      Object.hash(id, title, content, folderId, drawing, createdAt, updatedAt);
+  int get hashCode => Object.hash(
+        id,
+        title,
+        content,
+        folderId,
+        drawing,
+        Object.hashAll(checklist),
+        Object.hashAll(images),
+        Object.hashAll(tags),
+        isPinned,
+        createdAt,
+        updatedAt,
+      );
+}
+
+/// Etiket adını sadeleştirir: baştaki '#' ve fazla boşluklar atılır.
+/// Geçersizse (boşsa) `null`.
+String? normalizeTag(String raw) {
+  final cleaned = raw.trim().replaceFirst(RegExp(r'^#+'), '').trim().replaceAll(RegExp(r'\s+'), ' ');
+  return cleaned.isEmpty ? null : cleaned;
 }

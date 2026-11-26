@@ -1,14 +1,21 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/services/image_picker_service.dart';
 import '../../../../domain/models/drawing.dart';
+import '../../../../domain/models/note.dart';
 import '../../../../routing/routes.dart';
 import '../../../../utils/date_format.dart';
 import '../../../core/widgets/dialogs.dart';
 import '../../../core/widgets/drawing_preview.dart';
+import '../../image_viewer/views/image_viewer_screen.dart';
 import '../view_models/note_editor_view_model.dart';
+import 'checklist_section.dart';
+import 'image_strip.dart';
+import 'tag_editor.dart';
 
 /// Not yazma / düzenleme ekranı. Değişiklikler otomatik kaydedilir.
 class NoteEditorScreen extends StatefulWidget {
@@ -28,6 +35,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   final _contentFocus = FocusNode();
 
   late final NoteEditorViewModel _vm = widget.createViewModel();
+
+  /// Yeni eklenen yapılacak maddesi; ekran ona odaklanır.
+  String? _focusChecklistItem;
 
   @override
   void initState() {
@@ -57,6 +67,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     super.dispose();
   }
 
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
   Future<void> _delete() async {
     final confirmed = await showConfirmDialog(
       context,
@@ -68,6 +84,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     await _vm.delete();
     if (mounted) Navigator.of(context).pop();
   }
+
+  // ---- El yazısı ----
 
   Future<void> _openDrawing() async {
     FocusScope.of(context).unfocus(); // klavyeyi kapat
@@ -88,6 +106,63 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     );
     if (confirmed) _vm.setDrawing(null);
   }
+
+  // ---- Yapılacaklar ----
+
+  void _addChecklist() {
+    setState(() => _focusChecklistItem = _vm.addChecklistItem());
+  }
+
+  // ---- Fotoğraflar ----
+
+  Future<void> _addImage(PhotoSource source) async {
+    FocusScope.of(context).unfocus();
+    try {
+      await _vm.addImage(source);
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      _showMessage(
+        e.code.contains('access_denied')
+            ? (source == PhotoSource.camera
+                  ? 'Kamera izni verilmedi.'
+                  : 'Galeri izni verilmedi.')
+            : 'Fotoğraf eklenemedi.',
+      );
+    } catch (_) {
+      if (mounted) _showMessage('Fotoğraf eklenemedi.');
+    }
+  }
+
+  void _openImage(int index) {
+    final images = _vm.note?.images ?? const [];
+    context.push(
+      Routes.imageViewer,
+      extra: ImageViewerArgs(images: images, initialIndex: index),
+    );
+  }
+
+  Future<void> _removeImage(String name) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Fotoğraf kaldırılsın mı?',
+      message: 'Fotoğraf bu nottan çıkarılır.',
+      confirmLabel: 'Kaldır',
+    );
+    if (confirmed) _vm.removeImage(name);
+  }
+
+  // ---- Etiketler ----
+
+  Future<void> _addTag() async {
+    final tag = await showAddTagDialog(
+      context,
+      suggestions: _vm.allTags,
+      existing: _vm.note?.tags ?? const [],
+    );
+    if (tag != null) _vm.addTag(tag);
+  }
+
+  // ---- Klasör ----
 
   Future<void> _pickFolder() async {
     // "Klasörsüz" seçeneği için -1 kullanılıyor; null "vazgeçti" demek.
@@ -138,8 +213,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         }
 
         final note = _vm.note!;
-        final folderName =
-            _vm.folders.where((f) => f.id == note.folderId).firstOrNull?.name;
+        final folderName = _vm.folders
+            .where((f) => f.id == note.folderId)
+            .firstOrNull
+            ?.name;
         final theme = Theme.of(context);
 
         return Scaffold(
@@ -158,9 +235,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                   ),
                 ),
               IconButton(
-                tooltip: note.drawing == null ? 'El yazısı ekle' : 'El yazısını düzenle',
-                icon: const Icon(Icons.draw_outlined),
-                onPressed: _openDrawing,
+                tooltip: note.isPinned ? 'Sabitlemeyi kaldır' : 'Sabitle',
+                isSelected: note.isPinned,
+                icon: const Icon(Icons.push_pin_outlined),
+                selectedIcon: const Icon(Icons.push_pin),
+                onPressed: _vm.togglePinned,
               ),
               IconButton(
                 tooltip: 'Notu sil',
@@ -169,49 +248,157 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+          // Araç çubuğu gövdenin altında: klavye açılınca onun hemen üstüne
+          // çıkar (bottomNavigationBar klavyenin arkasında kalırdı).
+          body: Column(
             children: [
-              TextField(
-                controller: _titleController,
-                onChanged: _vm.updateTitle,
-                style: theme.textTheme.headlineSmall,
-                textCapitalization: TextCapitalization.sentences,
-                textInputAction: TextInputAction.next,
-                onSubmitted: (_) => _contentFocus.requestFocus(),
-                decoration: const InputDecoration(hintText: 'Başlık'),
-              ),
-              Text(
-                'Düzenlendi: ${formatNoteDate(note.updatedAt)}',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 8),
-              if (note.drawing != null) ...[
-                const SizedBox(height: 8),
-                _DrawingSection(
-                  drawing: note.drawing!,
-                  onEdit: _openDrawing,
-                  onRemove: _removeDrawing,
-                ),
-                const SizedBox(height: 8),
-              ],
-              TextField(
-                controller: _contentController,
-                focusNode: _contentFocus,
-                onChanged: _vm.updateContent,
-                style: theme.textTheme.bodyLarge,
-                maxLines: null,
-                minLines: note.drawing == null ? 12 : 4,
-                keyboardType: TextInputType.multiline,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(hintText: 'Notunu yaz...'),
+              Expanded(child: _buildContent(note, theme)),
+              _EditorToolbar(
+                isAddingImage: _vm.isAddingImage,
+                hasDrawing: note.drawing != null,
+                onChecklist: _addChecklist,
+                onCamera: () => _addImage(PhotoSource.camera),
+                onGallery: () => _addImage(PhotoSource.gallery),
+                onDrawing: _openDrawing,
+                onTag: _addTag,
               ),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _buildContent(Note note, ThemeData theme) {
+    final hasAttachments =
+        note.drawing != null ||
+        note.images.isNotEmpty ||
+        note.checklist.isNotEmpty;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+      children: [
+        TextField(
+          controller: _titleController,
+          onChanged: _vm.updateTitle,
+          style: theme.textTheme.headlineSmall,
+          textCapitalization: TextCapitalization.sentences,
+          textInputAction: TextInputAction.next,
+          onSubmitted: (_) => _contentFocus.requestFocus(),
+          decoration: const InputDecoration(hintText: 'Başlık'),
+        ),
+        Text(
+          'Düzenlendi: ${formatNoteDate(note.updatedAt)}',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        if (note.tags.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          TagChips(tags: note.tags, onAdd: _addTag, onRemove: _vm.removeTag),
+        ],
+        const SizedBox(height: 8),
+        if (note.drawing != null) ...[
+          const SizedBox(height: 8),
+          _DrawingSection(
+            drawing: note.drawing!,
+            onEdit: _openDrawing,
+            onRemove: _removeDrawing,
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (note.images.isNotEmpty || _vm.isAddingImage) ...[
+          const SizedBox(height: 8),
+          if (_vm.isAddingImage) const LinearProgressIndicator(),
+          ImageStrip(
+            images: note.images,
+            onOpen: _openImage,
+            onRemove: _removeImage,
+          ),
+          const SizedBox(height: 8),
+        ],
+        TextField(
+          controller: _contentController,
+          focusNode: _contentFocus,
+          onChanged: _vm.updateContent,
+          style: theme.textTheme.bodyLarge,
+          maxLines: null,
+          minLines: hasAttachments ? 3 : 12,
+          keyboardType: TextInputType.multiline,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(hintText: 'Notunu yaz...'),
+        ),
+        if (note.checklist.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ChecklistSection(
+            items: note.checklist,
+            focusItemId: _focusChecklistItem,
+            onChanged: _vm.updateChecklistItem,
+            onToggle: _vm.toggleChecklistItem,
+            onRemove: _vm.removeChecklistItem,
+            onReorder: _vm.reorderChecklist,
+            onAddAfter: (afterId) => _vm.addChecklistItem(afterId: afterId),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Alttaki araç çubuğu: nota yeni içerik türleri ekler.
+class _EditorToolbar extends StatelessWidget {
+  const _EditorToolbar({
+    required this.isAddingImage,
+    required this.hasDrawing,
+    required this.onChecklist,
+    required this.onCamera,
+    required this.onGallery,
+    required this.onDrawing,
+    required this.onTag,
+  });
+
+  final bool isAddingImage;
+  final bool hasDrawing;
+  final VoidCallback onChecklist;
+  final VoidCallback onCamera;
+  final VoidCallback onGallery;
+  final VoidCallback onDrawing;
+  final VoidCallback onTag;
+
+  @override
+  Widget build(BuildContext context) {
+    return BottomAppBar(
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          IconButton(
+            tooltip: 'Yapılacak ekle',
+            icon: const Icon(Icons.checklist),
+            onPressed: onChecklist,
+          ),
+          IconButton(
+            tooltip: 'Fotoğraf çek',
+            icon: const Icon(Icons.photo_camera_outlined),
+            onPressed: isAddingImage ? null : onCamera,
+          ),
+          IconButton(
+            tooltip: 'Galeriden ekle',
+            icon: const Icon(Icons.photo_library_outlined),
+            onPressed: isAddingImage ? null : onGallery,
+          ),
+          IconButton(
+            tooltip: hasDrawing ? 'El yazısını düzenle' : 'El yazısı ekle',
+            icon: const Icon(Icons.draw_outlined),
+            onPressed: onDrawing,
+          ),
+          IconButton(
+            tooltip: 'Etiket ekle',
+            icon: const Icon(Icons.sell_outlined),
+            onPressed: onTag,
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +10,8 @@ import 'data/repositories/folder_repository_local.dart';
 import 'data/repositories/note_repository.dart';
 import 'data/repositories/note_repository_local.dart';
 import 'data/services/database_service.dart';
+import 'data/services/image_picker_service.dart';
+import 'data/services/image_storage_service.dart';
 import 'data/services/settings_service.dart';
 import 'ui/core/view_models/paper_preference.dart';
 import 'ui/core/view_models/theme_view_model.dart';
@@ -15,10 +19,20 @@ import 'ui/core/view_models/theme_view_model.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Servisler: veritabanı ve ayarlar.
+  // Servisler: veritabanı, fotoğraf klasörü ve ayarlar.
   final database = DatabaseService();
   await database.open();
+  final imageStorage = ImageStorageService();
+  await imageStorage.init();
   final settings = SettingsService(SharedPreferencesAsync());
+
+  final noteRepository = NoteRepositoryLocal(database: database);
+
+  // Hiçbir nota ait olmayan fotoğrafları arka planda temizle
+  // (silinen notlardan / kaldırılan fotoğraflardan kalanlar).
+  unawaited(
+    noteRepository.getAllImageNames().then(imageStorage.deleteUnused),
+  );
 
   // Tema tercihi uygulama açılmadan okunuyor ki ekran yanıp sönmesin.
   final themeViewModel = ThemeViewModel(settings: settings);
@@ -27,15 +41,16 @@ Future<void> main() async {
   await paperPreference.load();
 
   runApp(
-    // Repository'ler tüm uygulamaya buradan dağıtılıyor (dependency injection).
+    // Repository'ler ve servisler tüm uygulamaya buradan dağıtılıyor
+    // (dependency injection).
     MultiProvider(
       providers: [
-        ChangeNotifierProvider<NoteRepository>(
-          create: (_) => NoteRepositoryLocal(database: database),
-        ),
+        ChangeNotifierProvider<NoteRepository>.value(value: noteRepository),
         ChangeNotifierProvider<FolderRepository>(
           create: (_) => FolderRepositoryLocal(database: database),
         ),
+        Provider.value(value: imageStorage),
+        Provider(create: (_) => ImagePickerService()),
         ChangeNotifierProvider.value(value: themeViewModel),
         Provider.value(value: paperPreference),
       ],

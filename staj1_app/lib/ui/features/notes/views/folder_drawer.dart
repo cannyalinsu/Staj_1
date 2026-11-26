@@ -2,33 +2,54 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/folder.dart';
 
-/// Soldan açılan menü: "Tüm notlar", klasörler ve "Yeni klasör".
+/// Soldan açılan menü: "Tüm notlar", klasörler, etiketler ve "Yeni klasör".
 class FolderDrawer extends StatelessWidget {
   const FolderDrawer({
     super.key,
     required this.folders,
+    required this.tags,
     required this.selectedFolderId,
-    required this.onSelect,
+    required this.selectedTag,
+    required this.onSelectFolder,
+    required this.onSelectTag,
     required this.onCreateFolder,
   });
 
   final List<Folder> folders;
+  final List<String> tags;
   final int? selectedFolderId;
-  final ValueChanged<int?> onSelect;
+  final String? selectedTag;
+  final ValueChanged<int?> onSelectFolder;
+  final ValueChanged<String> onSelectTag;
   final VoidCallback onCreateFolder;
 
   @override
   Widget build(BuildContext context) {
     // NavigationDrawer seçimi sıra numarasıyla tutar:
-    // 0 = Tüm notlar, 1.. = klasörler.
-    final folderIndex = folders.indexWhere((f) => f.id == selectedFolderId);
-    final selectedIndex = selectedFolderId == null ? 0 : folderIndex + 1;
+    // 0 = Tüm notlar, 1..F = klasörler, F+1.. = etiketler.
+    final tagStart = 1 + folders.length;
+    final int selectedIndex;
+    if (selectedTag != null) {
+      selectedIndex = tagStart + tags.indexOf(selectedTag!);
+    } else if (selectedFolderId != null) {
+      selectedIndex = 1 + folders.indexWhere((f) => f.id == selectedFolderId);
+    } else {
+      selectedIndex = 0;
+    }
+
+    final sectionStyle = Theme.of(context).textTheme.titleSmall;
 
     return NavigationDrawer(
       selectedIndex: selectedIndex,
       onDestinationSelected: (index) {
         Navigator.of(context).pop(); // menüyü kapat
-        onSelect(index == 0 ? null : folders[index - 1].id);
+        if (index == 0) {
+          onSelectFolder(null);
+        } else if (index < tagStart) {
+          onSelectFolder(folders[index - 1].id);
+        } else {
+          onSelectTag(tags[index - tagStart]);
+        }
       },
       children: [
         Padding(
@@ -43,13 +64,24 @@ class FolderDrawer extends StatelessWidget {
         if (folders.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(28, 16, 16, 8),
-            child: Text('Klasörler', style: Theme.of(context).textTheme.titleSmall),
+            child: Text('Klasörler', style: sectionStyle),
           ),
         for (final folder in folders)
           NavigationDrawerDestination(
             icon: const Icon(Icons.folder_outlined),
             selectedIcon: const Icon(Icons.folder),
             label: Text(folder.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        if (tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 16, 16, 8),
+            child: Text('Etiketler', style: sectionStyle),
+          ),
+        for (final tag in tags)
+          NavigationDrawerDestination(
+            icon: const Icon(Icons.sell_outlined),
+            selectedIcon: const Icon(Icons.sell),
+            label: Text('#$tag', maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 28, vertical: 8),

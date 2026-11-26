@@ -5,9 +5,16 @@ abstract final class Routes {
   static const newNotePath = '/note/new';
   static const notePath = '/note/:id';
   static const drawing = '/drawing';
+  static const imageViewer = '/images';
 
   static String note(int id) => '/note/$id';
 
-  static String newNote({int? folderId}) =>
-      folderId == null ? newNotePath : '$newNotePath?folder=$folderId';
+  /// Yeni not adresi. Klasör veya etiket görünümündeyken açılan not
+  /// o klasöre / etikete ait olarak başlar.
+  static String newNote({int? folderId, String? tag}) {
+    final params = {'folder': ?folderId?.toString(), 'tag': ?tag};
+    return params.isEmpty
+        ? newNotePath
+        : Uri(path: newNotePath, queryParameters: params).toString();
+  }
 }

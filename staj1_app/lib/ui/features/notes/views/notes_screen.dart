@@ -51,7 +51,66 @@ class _NotesScreenState extends State<NotesScreen> {
 
   void _openNote(Note note) => context.push(Routes.note(note.id!));
 
-  void _newNote() => context.push(Routes.newNote(folderId: _vm.selectedFolderId));
+  void _newNote() => context.push(
+        Routes.newNote(folderId: _vm.selectedFolderId, tag: _vm.selectedTag),
+      );
+
+  /// Uzun basınca: sabitle / sabitlemeyi kaldır, sil.
+  Future<void> _showNoteActions(Note note) async {
+    final action = await showModalBottomSheet<_NoteAction>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(note.isPinned ? Icons.push_pin_outlined : Icons.push_pin),
+              title: Text(note.isPinned ? 'Sabitlemeyi kaldır' : 'Sabitle'),
+              onTap: () => Navigator.of(context).pop(_NoteAction.pin),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Sil'),
+              onTap: () => Navigator.of(context).pop(_NoteAction.delete),
+            ),
+          ],
+        ),
+      ),
+    );
+    switch (action) {
+      case _NoteAction.pin:
+        await _vm.togglePinned(note);
+      case _NoteAction.delete:
+        await _deleteNote(note);
+      case null:
+        break;
+    }
+  }
+
+  Future<void> _renameTag() async {
+    final tag = _vm.selectedTag;
+    if (tag == null) return;
+    final name = await showTextInputDialog(
+      context,
+      title: 'Etiketi yeniden adlandır',
+      confirmLabel: 'Kaydet',
+      initialValue: tag,
+    );
+    if (name != null) await _vm.renameTag(tag, name);
+  }
+
+  Future<void> _deleteTag() async {
+    final tag = _vm.selectedTag;
+    if (tag == null) return;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: '#$tag silinsin mi?',
+      message: 'Etiket tüm notlardan kaldırılır; notlar silinmez.',
+      confirmLabel: 'Sil',
+    );
+    if (confirmed) await _vm.deleteTag(tag);
+  }
 
   Future<void> _deleteNote(Note note) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -116,8 +175,11 @@ class _NotesScreenState extends State<NotesScreen> {
             appBar: _searchOpen ? _buildSearchBar() : _buildAppBar(),
             drawer: FolderDrawer(
               folders: _vm.folders,
+              tags: _vm.tags,
               selectedFolderId: _vm.selectedFolderId,
-              onSelect: _vm.selectFolder,
+              selectedTag: _vm.selectedTag,
+              onSelectFolder: _vm.selectFolder,
+              onSelectTag: _vm.selectTag,
               onCreateFolder: _createFolder,
             ),
             body: _buildBody(),
@@ -134,8 +196,9 @@ class _NotesScreenState extends State<NotesScreen> {
 
   PreferredSizeWidget _buildAppBar() {
     final folder = _vm.selectedFolder;
+    final tag = _vm.selectedTag;
     return AppBar(
-      title: Text(folder?.name ?? 'Tüm notlar'),
+      title: Text(tag != null ? '#$tag' : folder?.name ?? 'Tüm notlar'),
       actions: [
         IconButton(
           tooltip: 'Ara',
@@ -147,9 +210,28 @@ class _NotesScreenState extends State<NotesScreen> {
           onSelected: (action) => switch (action) {
             _MenuAction.renameFolder => _renameFolder(),
             _MenuAction.deleteFolder => _deleteFolder(),
+            _MenuAction.renameTag => _renameTag(),
+            _MenuAction.deleteTag => _deleteTag(),
             _MenuAction.theme => _showThemePicker(),
           },
           itemBuilder: (context) => [
+            if (tag != null) ...[
+              const PopupMenuItem(
+                value: _MenuAction.renameTag,
+                child: ListTile(
+                  leading: Icon(Icons.edit_outlined),
+                  title: Text('Etiketi yeniden adlandır'),
+                ),
+              ),
+              const PopupMenuItem(
+                value: _MenuAction.deleteTag,
+                child: ListTile(
+                  leading: Icon(Icons.label_off_outlined),
+                  title: Text('Etiketi sil'),
+                ),
+              ),
+              const PopupMenuDivider(),
+            ],
             if (folder != null) ...[
               const PopupMenuItem(
                 value: _MenuAction.renameFolder,
@@ -232,13 +314,28 @@ class _NotesScreenState extends State<NotesScreen> {
     }
 
     final showFolder = _vm.selectedFolderId == null;
+
+    // Sabitlenmiş notlar varsa liste iki başlığa ayrılır.
+    final pinned = _vm.notes.where((n) => n.isPinned).toList();
+    final others = _vm.notes.where((n) => !n.isPinned).toList();
+    final entries = <Object>[
+      if (pinned.isNotEmpty) ...[
+        'Sabitlenmiş',
+        ...pinned,
+        if (others.isNotEmpty) 'Diğer notlar',
+      ],
+      ...others,
+    ];
+
     return ListView.separated(
       // FAB son notun üstünü kapatmasın diye altta boşluk.
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-      itemCount: _vm.notes.length,
+      itemCount: entries.length,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
-        final note = _vm.notes[index];
+        final entry = entries[index];
+        if (entry is String) return _SectionHeader(entry);
+        final note = entry as Note;
         return Dismissible(
           key: ValueKey(note.id),
           direction: DismissDirection.endToStart,
@@ -248,6 +345,7 @@ class _NotesScreenState extends State<NotesScreen> {
             note: note,
             folderName: showFolder ? _vm.folderName(note.folderId) : null,
             onTap: () => _openNote(note),
+            onLongPress: () => _showNoteActions(note),
           ),
         );
       },
@@ -283,7 +381,30 @@ class _NotesScreenState extends State<NotesScreen> {
   }
 }
 
-enum _MenuAction { renameFolder, deleteFolder, theme }
+enum _MenuAction { renameFolder, deleteFolder, renameTag, deleteTag, theme }
+
+enum _NoteAction { pin, delete }
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, top: 4),
+      child: Semantics(
+        header: true,
+        child: Text(
+          text,
+          style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary),
+        ),
+      ),
+    );
+  }
+}
 
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.icon, required this.message, this.action});
