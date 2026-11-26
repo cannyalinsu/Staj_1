@@ -9,6 +9,7 @@ import 'data/repositories/folder_repository.dart';
 import 'data/repositories/folder_repository_local.dart';
 import 'data/repositories/note_repository.dart';
 import 'data/repositories/note_repository_local.dart';
+import 'data/services/backup_service.dart';
 import 'data/services/database_service.dart';
 import 'data/services/image_picker_service.dart';
 import 'data/services/image_storage_service.dart';
@@ -31,6 +32,7 @@ Future<void> main() async {
   final settings = SettingsService(SharedPreferencesAsync());
 
   final noteRepository = NoteRepositoryLocal(database: database);
+  final folderRepository = FolderRepositoryLocal(database: database);
 
   // Hiçbir nota ait olmayan fotoğraf ve PDF dosyalarını arka planda temizle
   // (silinen notlardan / kaldırılan eklerden kalanlar).
@@ -55,10 +57,16 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider<NoteRepository>.value(value: noteRepository),
-        ChangeNotifierProvider<FolderRepository>(
-          create: (_) => FolderRepositoryLocal(database: database),
-        ),
+        ChangeNotifierProvider<FolderRepository>.value(value: folderRepository),
         Provider.value(value: imageStorage),
+        Provider(
+          create: (_) => BackupService(
+            notes: noteRepository,
+            folders: folderRepository,
+            images: imageStorage,
+            pdfs: pdfStorage,
+          ),
+        ),
         Provider(create: (_) => ImagePickerService()),
         Provider.value(value: pdfStorage),
         Provider(create: (_) => PdfPickerService()),

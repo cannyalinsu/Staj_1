@@ -1,7 +1,11 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../../../../data/services/backup_service.dart';
 import '../../../../domain/models/note.dart';
 import '../../../../utils/date_format.dart';
 import '../../../../routing/routes.dart';
@@ -221,6 +225,8 @@ class _NotesScreenState extends State<NotesScreen> {
             _MenuAction.renameTag => _renameTag(),
             _MenuAction.deleteTag => _deleteTag(),
             _MenuAction.theme => _showThemePicker(),
+            _MenuAction.backup => _backup(),
+            _MenuAction.restore => _restoreBackup(),
           },
           itemBuilder: (context) => [
             if (tag != null) ...[
@@ -264,10 +270,78 @@ class _NotesScreenState extends State<NotesScreen> {
                 title: Text('Tema'),
               ),
             ),
+            const PopupMenuItem(
+              value: _MenuAction.backup,
+              child: ListTile(
+                leading: Icon(Icons.ios_share),
+                title: Text('Yedekle'),
+              ),
+            ),
+            const PopupMenuItem(
+              value: _MenuAction.restore,
+              child: ListTile(
+                leading: Icon(Icons.settings_backup_restore),
+                title: Text('Yedekten geri yükle'),
+              ),
+            ),
           ],
         ),
       ],
     );
+  }
+
+  // ---- Yedekleme ----
+
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Tüm notları zip yapıp paylaşım menüsünü açar; kullanıcı Drive'a,
+  /// dosyalara ya da başka bir uygulamaya kaydeder.
+  Future<void> _backup() async {
+    final service = context.read<BackupService>();
+    try {
+      final dir = await getTemporaryDirectory();
+      final file = await service.export(dir);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          title: 'Notlarım yedeği',
+          subject: 'Notlarım yedeği',
+        ),
+      );
+    } catch (_) {
+      if (mounted) _showMessage('Yedek oluşturulamadı.');
+    }
+  }
+
+  Future<void> _restoreBackup() async {
+    final service = context.read<BackupService>();
+    try {
+      final picked = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['zip'],
+      );
+      if (picked.isEmpty) return;
+      final bytes = <int>[];
+      await for (final chunk in picked.first.readAsByteStream()) {
+        bytes.addAll(chunk);
+      }
+      final result = await service.restore(bytes);
+      if (!mounted) return;
+      _showMessage(
+        result.added == 0 && result.skipped > 0
+            ? 'Yedekteki ${result.skipped} not zaten vardı, yeni not eklenmedi.'
+            : '${result.added} not geri yüklendi'
+                  '${result.skipped > 0 ? ' (${result.skipped} not zaten vardı)' : ''}.',
+      );
+    } on InvalidBackupException catch (e) {
+      if (mounted) _showMessage(e.toString());
+    } catch (_) {
+      if (mounted) _showMessage('Yedek geri yüklenemedi.');
+    }
   }
 
   PreferredSizeWidget _buildSearchBar() {
@@ -473,7 +547,15 @@ class _NotesScreenState extends State<NotesScreen> {
   }
 }
 
-enum _MenuAction { renameFolder, deleteFolder, renameTag, deleteTag, theme }
+enum _MenuAction {
+  renameFolder,
+  deleteFolder,
+  renameTag,
+  deleteTag,
+  theme,
+  backup,
+  restore,
+}
 
 enum _NoteAction { pin, delete }
 
