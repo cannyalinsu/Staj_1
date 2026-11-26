@@ -6,10 +6,12 @@ import '../../../../data/repositories/folder_repository.dart';
 import '../../../../data/repositories/note_repository.dart';
 import '../../../../data/services/image_picker_service.dart';
 import '../../../../data/services/image_storage_service.dart';
+import '../../../../data/services/pdf_picker_service.dart';
 import '../../../../domain/models/checklist_item.dart';
 import '../../../../domain/models/drawing.dart';
 import '../../../../domain/models/folder.dart';
 import '../../../../domain/models/note.dart';
+import '../../../../domain/models/note_pdf.dart';
 import '../../../../utils/search_text.dart';
 
 /// Not düzenleme ekranının durumunu yönetir.
@@ -22,6 +24,8 @@ class NoteEditorViewModel extends ChangeNotifier {
     required this._folderRepository,
     required this._imageStorage,
     required this._imagePicker,
+    required this._pdfStorage,
+    required this._pdfPicker,
     this._noteId,
     this._initialFolderId,
     this._initialTag,
@@ -33,6 +37,8 @@ class NoteEditorViewModel extends ChangeNotifier {
   final FolderRepository _folderRepository;
   final ImageStorageService _imageStorage;
   final ImagePickerService _imagePicker;
+  final PdfStorageService _pdfStorage;
+  final PdfPickerService _pdfPicker;
   final int? _noteId;
   final int? _initialFolderId;
   final String? _initialTag;
@@ -203,6 +209,37 @@ class NoteEditorViewModel extends ChangeNotifier {
         (n) => n.copyWith(images: n.images.where((i) => i != name).toList()),
         notify: true,
       );
+
+  // ---- PDF ----
+
+  bool _isAddingPdf = false;
+  bool get isAddingPdf => _isAddingPdf;
+
+  /// Dosya seçiciyi açar, seçilen PDF'i uygulama klasörüne kopyalayıp nota
+  /// ekler (varsa eskisinin yerine). Vazgeçilirse bir şey olmaz.
+  Future<void> attachPdf() async {
+    if (_isAddingPdf) return;
+    _isAddingPdf = true;
+    _notify();
+    try {
+      final picked = await _pdfPicker.pick();
+      if (picked == null) return;
+      final file = await _pdfStorage.saveWith('.pdf', picked.writeTo);
+      _edit((n) => n.copyWith(pdf: () => NotePdf(file: file, title: picked.name)), notify: true);
+    } finally {
+      _isAddingPdf = false;
+      _notify();
+    }
+  }
+
+  /// PDF ekranından dönen güncel hali (sayfa notlarıyla) yazar.
+  void setPdf(NotePdf pdf) {
+    if (pdf == _note?.pdf) return; // değişiklik yok
+    _edit((n) => n.copyWith(pdf: () => pdf), notify: true);
+  }
+
+  /// PDF'i nottan çıkarır. Dosya, uygulamanın bir sonraki açılışında temizlenir.
+  void removePdf() => _edit((n) => n.copyWith(pdf: () => null), notify: true);
 
   // ---- Etiketler ----
 

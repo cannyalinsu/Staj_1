@@ -36,4 +36,7 @@ abstract class NoteRepository extends ChangeNotifier {
   /// Notlarda kullanılan tüm fotoğraf dosya adları. Uygulama açılırken
   /// artık hiçbir nota ait olmayan dosyaları temizlemek için kullanılır.
   Future<Set<String>> getAllImageNames();
+
+  /// Notlarda kullanılan tüm PDF dosya adları (artık dosya temizliği için).
+  Future<Set<String>> getAllPdfNames();
 }

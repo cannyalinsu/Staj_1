@@ -12,6 +12,8 @@ import 'data/repositories/note_repository_local.dart';
 import 'data/services/database_service.dart';
 import 'data/services/image_picker_service.dart';
 import 'data/services/image_storage_service.dart';
+import 'data/services/pdf_picker_service.dart';
+import 'data/services/pdf_renderer_service.dart';
 import 'data/services/settings_service.dart';
 import 'ui/core/view_models/paper_preference.dart';
 import 'ui/core/view_models/theme_view_model.dart';
@@ -24,15 +26,16 @@ Future<void> main() async {
   await database.open();
   final imageStorage = ImageStorageService();
   await imageStorage.init();
+  final pdfStorage = PdfStorageService();
+  await pdfStorage.init();
   final settings = SettingsService(SharedPreferencesAsync());
 
   final noteRepository = NoteRepositoryLocal(database: database);
 
-  // Hiçbir nota ait olmayan fotoğrafları arka planda temizle
-  // (silinen notlardan / kaldırılan fotoğraflardan kalanlar).
-  unawaited(
-    noteRepository.getAllImageNames().then(imageStorage.deleteUnused),
-  );
+  // Hiçbir nota ait olmayan fotoğraf ve PDF dosyalarını arka planda temizle
+  // (silinen notlardan / kaldırılan eklerden kalanlar).
+  unawaited(noteRepository.getAllImageNames().then(imageStorage.deleteUnused));
+  unawaited(noteRepository.getAllPdfNames().then(pdfStorage.deleteUnused));
 
   // Tema tercihi uygulama açılmadan okunuyor ki ekran yanıp sönmesin.
   final themeViewModel = ThemeViewModel(settings: settings);
@@ -51,6 +54,9 @@ Future<void> main() async {
         ),
         Provider.value(value: imageStorage),
         Provider(create: (_) => ImagePickerService()),
+        Provider.value(value: pdfStorage),
+        Provider(create: (_) => PdfPickerService()),
+        Provider(create: (_) => PdfRendererService()),
         ChangeNotifierProvider.value(value: themeViewModel),
         Provider.value(value: paperPreference),
       ],

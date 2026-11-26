@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 
 import 'checklist_item.dart';
 import 'drawing.dart';
+import 'note_pdf.dart';
 
 /// Bir not. Değiştirilemez (immutable) bir sınıftır: güncellemek için
 /// [copyWith] ile yeni bir kopya oluşturulur.
@@ -15,6 +16,7 @@ class Note {
     this.checklist = const [],
     this.images = const [],
     this.tags = const [],
+    this.pdf,
     this.isPinned = false,
     required this.createdAt,
     required this.updatedAt,
@@ -40,6 +42,9 @@ class Note {
   /// Etiketler (# olmadan, alfabetik).
   final List<String> tags;
 
+  /// Nota eklenmiş PDF ve sayfa üstü notları. Yoksa `null`.
+  final NotePdf? pdf;
+
   /// Listenin en üstüne sabitlenmiş mi?
   final bool isPinned;
   final DateTime createdAt;
@@ -51,7 +56,8 @@ class Note {
       content.trim().isEmpty &&
       (drawing == null || drawing!.isEmpty) &&
       checklist.every((i) => i.text.trim().isEmpty) &&
-      images.isEmpty;
+      images.isEmpty &&
+      pdf == null;
 
   int get checklistDone => checklist.where((i) => i.done).length;
 
@@ -64,6 +70,7 @@ class Note {
     List<ChecklistItem>? checklist,
     List<String>? images,
     List<String>? tags,
+    NotePdf? Function()? pdf,
     bool? isPinned,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -79,6 +86,7 @@ class Note {
       checklist: checklist ?? this.checklist,
       images: images ?? this.images,
       tags: tags ?? this.tags,
+      pdf: pdf != null ? pdf() : this.pdf,
       isPinned: isPinned ?? this.isPinned,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -96,6 +104,7 @@ class Note {
       listEquals(other.checklist, checklist) &&
       listEquals(other.images, images) &&
       listEquals(other.tags, tags) &&
+      other.pdf == pdf &&
       other.isPinned == isPinned &&
       other.createdAt == createdAt &&
       other.updatedAt == updatedAt;
@@ -110,6 +119,7 @@ class Note {
         Object.hashAll(checklist),
         Object.hashAll(images),
         Object.hashAll(tags),
+        pdf,
         isPinned,
         createdAt,
         updatedAt,

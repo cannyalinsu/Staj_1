@@ -50,4 +50,28 @@ void main() {
     expect(await storage.file(keep).exists(), isTrue);
     expect(await storage.file(orphan).exists(), isFalse);
   });
+
+  test('yolu olmayan kaynaktan (akıştan) PDF kaydedilir', () async {
+    final pdfs = PdfStorageService(directory: Directory(p.join(root.path, 'pdfs')));
+    await pdfs.init();
+
+    final name = await pdfs.saveWith('.PDF', (dest) => dest.writeAsString('%PDF-1.7'));
+
+    expect(name, endsWith('.pdf'));
+    expect(await pdfs.file(name).readAsString(), '%PDF-1.7');
+  });
+
+  test('yazma yarıda kalırsa yarım dosya bırakılmaz', () async {
+    final pdfs = PdfStorageService(directory: Directory(p.join(root.path, 'pdfs')));
+    await pdfs.init();
+
+    await expectLater(
+      pdfs.saveWith('.pdf', (dest) async {
+        await dest.writeAsString('yarım');
+        throw const FileSystemException('bağlantı koptu');
+      }),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await Directory(p.join(root.path, 'pdfs')).list().isEmpty, isTrue);
+  });
 }

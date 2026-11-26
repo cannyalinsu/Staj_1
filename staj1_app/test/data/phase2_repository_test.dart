@@ -3,6 +3,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:staj1_app/data/repositories/note_repository_local.dart';
 import 'package:staj1_app/data/services/database_service.dart';
 import 'package:staj1_app/domain/models/checklist_item.dart';
+import 'package:staj1_app/domain/models/drawing.dart';
+import 'package:staj1_app/domain/models/note_pdf.dart';
 
 import '../testing/fakes.dart';
 
@@ -54,6 +56,27 @@ void main() {
 
     expect((await notes.getNotes(query: 'fatura')).single.title, 'A');
     expect((await notes.getNotes(query: 'işler')).single.title, 'B');
+  });
+
+  test('PDF ve sayfa notları saklanır; PDF adıyla aranabilir', () async {
+    const pdf = NotePdf(
+      file: 'f.pdf',
+      title: 'Termodinamik.pdf',
+      annotations: {
+        2: Drawing(
+          strokes: [
+            Stroke(tool: StrokeTool.pen, color: 0, width: 0.01, points: [Offset(0.1, 0.2)]),
+          ],
+          aspectRatio: 1.4142,
+          paper: PaperStyle.blank,
+        ),
+      },
+    );
+    final saved = await notes.saveNote(testNote(title: 'Fizik').copyWith(pdf: () => pdf));
+
+    expect((await notes.getNote(saved.id!))!.pdf, pdf);
+    expect(await notes.getAllPdfNames(), {'f.pdf'});
+    expect((await notes.getNotes(query: 'termo')).single.title, 'Fizik');
   });
 
   group('etiketler', () {

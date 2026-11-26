@@ -2,6 +2,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:staj1_app/data/services/image_picker_service.dart';
 import 'package:staj1_app/domain/models/drawing.dart';
+import 'package:staj1_app/domain/models/note_pdf.dart';
 import 'package:staj1_app/ui/features/note_editor/view_models/note_editor_view_model.dart';
 
 import '../testing/fakes.dart';
@@ -11,12 +12,16 @@ void main() {
   late FakeFolderRepository folders;
   late FakeImageStorage images;
   late FakeImagePicker picker;
+  late FakePdfStorage pdfs;
+  late FakePdfPicker pdfPicker;
 
   setUp(() {
     notes = FakeNoteRepository();
     folders = FakeFolderRepository();
     images = FakeImageStorage();
     picker = FakeImagePicker();
+    pdfs = FakePdfStorage();
+    pdfPicker = FakePdfPicker();
   });
 
   NoteEditorViewModel create({int? noteId, int? folderId, String? tag}) =>
@@ -25,6 +30,8 @@ void main() {
         folderRepository: folders,
         imageStorage: images,
         imagePicker: picker,
+        pdfStorage: pdfs,
+        pdfPicker: pdfPicker,
         noteId: noteId,
         initialFolderId: folderId,
         initialTag: tag,
@@ -308,6 +315,54 @@ void main() {
       final vm = create();
       await vm.load();
       expect(vm.allTags, ['fizik', 'kimya']);
+    });
+  });
+
+  group('PDF', () {
+    test('seçilen PDF kopyalanıp adıyla nota eklenir', () async {
+      final vm = create();
+      await vm.load();
+      await vm.attachPdf();
+      await vm.close();
+
+      final pdf = notes.notes.values.single.pdf!;
+      expect(pdf.title, 'Ders notları.pdf');
+      expect(pdf.file, pdfs.saved.single);
+    });
+
+    test('vazgeçilirse PDF eklenmez', () async {
+      pdfPicker.nextName = null;
+      final vm = create();
+      await vm.load();
+      await vm.attachPdf();
+
+      expect(vm.note!.pdf, isNull);
+      expect(vm.isAddingPdf, isFalse);
+    });
+
+    test('PDF ekranından aynı haliyle dönülürse not kaydedilmez', () async {
+      final existing = await notes.saveNote(
+        testNote().copyWith(pdf: () => const NotePdf(file: 'a.pdf', title: 'A')),
+      );
+      final saves = notes.saveCount;
+      final vm = create(noteId: existing.id);
+      await vm.load();
+      vm.setPdf(const NotePdf(file: 'a.pdf', title: 'A'));
+      await vm.close();
+
+      expect(notes.saveCount, saves);
+    });
+
+    test('PDF kaldırılır', () async {
+      final existing = await notes.saveNote(
+        testNote().copyWith(pdf: () => const NotePdf(file: 'a.pdf', title: 'A')),
+      );
+      final vm = create(noteId: existing.id);
+      await vm.load();
+      vm.removePdf();
+      await vm.close();
+
+      expect(notes.notes[existing.id]!.pdf, isNull);
     });
   });
 

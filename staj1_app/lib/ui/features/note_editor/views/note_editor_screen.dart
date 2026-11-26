@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/services/image_picker_service.dart';
 import '../../../../domain/models/drawing.dart';
 import '../../../../domain/models/note.dart';
+import '../../../../domain/models/note_pdf.dart';
 import '../../../../routing/routes.dart';
 import '../../../../utils/date_format.dart';
 import '../../../core/widgets/dialogs.dart';
@@ -261,6 +262,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 onGallery: () => _addImage(PhotoSource.gallery),
                 onDrawing: _openDrawing,
                 onTag: _addTag,
+                isAddingPdf: _vm.isAddingPdf,
+                hasPdf: note.pdf != null,
+                onPdf: note.pdf == null ? _attachPdf : _openPdf,
               ),
             ],
           ),
@@ -269,11 +273,42 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     );
   }
 
+  // ---- PDF ----
+
+  Future<void> _attachPdf() async {
+    FocusScope.of(context).unfocus();
+    try {
+      await _vm.attachPdf();
+    } catch (_) {
+      if (mounted) _showMessage('PDF eklenemedi.');
+    }
+  }
+
+  Future<void> _openPdf() async {
+    final pdf = _vm.note?.pdf;
+    if (pdf == null) return;
+    FocusScope.of(context).unfocus();
+    final result = await context.push<NotePdf>(Routes.pdfViewer, extra: pdf);
+    if (!mounted || result == null) return;
+    _vm.setPdf(result);
+  }
+
+  Future<void> _removePdf() async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'PDF kaldırılsın mı?',
+      message: 'PDF ve sayfalarına aldığın notlar bu nottan çıkarılır.',
+      confirmLabel: 'Kaldır',
+    );
+    if (confirmed) _vm.removePdf();
+  }
+
   Widget _buildContent(Note note, ThemeData theme) {
     final hasAttachments =
         note.drawing != null ||
         note.images.isNotEmpty ||
-        note.checklist.isNotEmpty;
+        note.checklist.isNotEmpty ||
+        note.pdf != null;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
       children: [
@@ -304,6 +339,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             onEdit: _openDrawing,
             onRemove: _removeDrawing,
           ),
+          const SizedBox(height: 8),
+        ],
+        if (note.pdf != null || _vm.isAddingPdf) ...[
+          const SizedBox(height: 8),
+          if (_vm.isAddingPdf) const LinearProgressIndicator(),
+          if (note.pdf case final pdf?)
+            _PdfSection(pdf: pdf, onOpen: _openPdf, onRemove: _removePdf),
           const SizedBox(height: 8),
         ],
         if (note.images.isNotEmpty || _vm.isAddingImage) ...[
@@ -354,6 +396,9 @@ class _EditorToolbar extends StatelessWidget {
     required this.onGallery,
     required this.onDrawing,
     required this.onTag,
+    required this.isAddingPdf,
+    required this.hasPdf,
+    required this.onPdf,
   });
 
   final bool isAddingImage;
@@ -363,6 +408,9 @@ class _EditorToolbar extends StatelessWidget {
   final VoidCallback onGallery;
   final VoidCallback onDrawing;
   final VoidCallback onTag;
+  final bool isAddingPdf;
+  final bool hasPdf;
+  final VoidCallback onPdf;
 
   @override
   Widget build(BuildContext context) {
@@ -393,11 +441,46 @@ class _EditorToolbar extends StatelessWidget {
             onPressed: onDrawing,
           ),
           IconButton(
+            tooltip: hasPdf ? 'PDF\'i aç' : 'PDF ekle',
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            onPressed: isAddingPdf ? null : onPdf,
+          ),
+          IconButton(
             tooltip: 'Etiket ekle',
             icon: const Icon(Icons.sell_outlined),
             onPressed: onTag,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Nota eklenmiş PDF: dokununca açılır.
+class _PdfSection extends StatelessWidget {
+  const _PdfSection({required this.pdf, required this.onOpen, required this.onRemove});
+
+  final NotePdf pdf;
+  final VoidCallback onOpen;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final annotated = pdf.annotatedPageCount;
+    return Card(
+      child: ListTile(
+        onTap: onOpen,
+        leading: Icon(Icons.picture_as_pdf, color: colors.error, size: 32),
+        title: Text(pdf.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Text(
+          annotated == 0 ? 'Açmak için dokun' : '$annotated sayfada notun var',
+        ),
+        trailing: IconButton(
+          tooltip: 'PDF\'i kaldır',
+          icon: const Icon(Icons.close),
+          onPressed: onRemove,
+        ),
       ),
     );
   }

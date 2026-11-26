@@ -6,6 +6,7 @@ abstract final class Routes {
   static const notePath = '/note/:id';
   static const drawing = '/drawing';
   static const imageViewer = '/images';
+  static const pdfViewer = '/pdf';
 
   static String note(int id) => '/note/$id';
 

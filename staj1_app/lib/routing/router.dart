@@ -1,11 +1,15 @@
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../data/services/image_storage_service.dart';
 import '../domain/models/drawing.dart';
+import '../domain/models/note_pdf.dart';
 import '../ui/core/view_models/paper_preference.dart';
 import '../ui/features/drawing/view_models/drawing_view_model.dart';
 import '../ui/features/drawing/views/drawing_screen.dart';
 import '../ui/features/image_viewer/views/image_viewer_screen.dart';
+import '../ui/features/pdf_viewer/view_models/pdf_viewer_view_model.dart';
+import '../ui/features/pdf_viewer/views/pdf_viewer_screen.dart';
 import '../ui/features/note_editor/view_models/note_editor_view_model.dart';
 import '../ui/features/note_editor/views/note_editor_screen.dart';
 import '../ui/features/notes/view_models/notes_view_model.dart';
@@ -35,6 +39,8 @@ GoRouter createRouter() => GoRouter(
                   folderRepository: context.read(),
                   imageStorage: context.read(),
                   imagePicker: context.read(),
+                  pdfStorage: context.read(),
+                  pdfPicker: context.read(),
                   initialFolderId:
                       int.tryParse(state.uri.queryParameters['folder'] ?? ''),
                   initialTag: state.uri.queryParameters['tag'],
@@ -49,6 +55,8 @@ GoRouter createRouter() => GoRouter(
                   folderRepository: context.read(),
                   imageStorage: context.read(),
                   imagePicker: context.read(),
+                  pdfStorage: context.read(),
+                  pdfPicker: context.read(),
                   noteId: int.tryParse(state.pathParameters['id']!),
                 ),
               ),
@@ -59,6 +67,19 @@ GoRouter createRouter() => GoRouter(
           path: Routes.imageViewer,
           builder: (context, state) =>
               ImageViewerScreen(args: state.extra! as ImageViewerArgs),
+        ),
+        GoRoute(
+          path: Routes.pdfViewer,
+          builder: (context, state) {
+            final pdf = state.extra! as NotePdf;
+            return PdfViewerScreen(
+              createViewModel: () => PdfViewerViewModel(
+                renderer: context.read(),
+                initial: pdf,
+                path: context.read<PdfStorageService>().file(pdf.file).path,
+              ),
+            );
+          },
         ),
         // Çizim ekranı: açılırken mevcut çizimi alır (extra), kapanırken
         // yeni çizimi geri döndürür.

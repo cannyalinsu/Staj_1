@@ -127,6 +127,12 @@ class NoteCard extends StatelessWidget {
                     formatNoteDate(note.updatedAt),
                     style: theme.textTheme.labelSmall?.copyWith(color: muted),
                   ),
+                  if (note.pdf case final pdf?)
+                    _Meta(
+                      icon: Icons.picture_as_pdf_outlined,
+                      text: pdf.title,
+                      color: theme.colorScheme.error,
+                    ),
                   if (note.checklist.isNotEmpty)
                     _Meta(
                       icon: Icons.checklist,

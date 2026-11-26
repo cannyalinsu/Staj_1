@@ -6,6 +6,8 @@ import 'package:staj1_app/data/repositories/folder_repository.dart';
 import 'package:staj1_app/data/repositories/note_repository.dart';
 import 'package:staj1_app/data/services/image_picker_service.dart';
 import 'package:staj1_app/data/services/image_storage_service.dart';
+import 'package:staj1_app/data/services/pdf_picker_service.dart';
+import 'package:staj1_app/data/services/pdf_renderer_service.dart';
 import 'package:staj1_app/data/services/settings_service.dart';
 import 'package:staj1_app/domain/models/drawing.dart';
 import 'package:staj1_app/ui/core/view_models/paper_preference.dart';
@@ -36,11 +38,13 @@ void main() {
   late FakeNoteRepository notes;
   late FakeFolderRepository folders;
   late FakeSettingsService settings;
+  late FakePdfPicker pdfPicker;
 
   setUp(() {
     notes = FakeNoteRepository();
     folders = FakeFolderRepository(notes: notes);
     settings = FakeSettingsService();
+    pdfPicker = FakePdfPicker();
   });
 
   Future<void> pumpApp(WidgetTester tester) async {
@@ -53,6 +57,9 @@ void main() {
           Provider(create: (_) => PaperPreference(settings: settings)),
           Provider<ImageStorageService>.value(value: FakeImageStorage()),
           Provider<ImagePickerService>.value(value: FakeImagePicker()),
+          Provider<PdfStorageService>.value(value: FakePdfStorage()),
+          Provider<PdfPickerService>.value(value: pdfPicker),
+          Provider<PdfRendererService>.value(value: FakePdfRenderer()),
         ],
         child: const NotesApp(),
       ),
@@ -275,5 +282,44 @@ void main() {
     expect(find.widgetWithText(AppBar, '#ödev'), findsOneWidget);
     expect(find.text('Fizik ödevi'), findsOneWidget);
     expect(find.text('Market'), findsNothing);
+  });
+
+  testWidgets('PDF eklenir, açılır, sayfaya not alınır ve notta saklanır', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Yeni not'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('PDF ekle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ders notları.pdf'), findsOneWidget);
+
+    // PDF'i aç: sayfalar görünür.
+    await tester.tap(find.text('Ders notları.pdf'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pdf-page-1')), findsOneWidget);
+
+    // Not alma modunu aç ve ilk sayfaya çiz.
+    await tester.tap(find.byTooltip('Sayfaya not al'));
+    await tester.pumpAndSettle();
+    final page = find.byKey(const ValueKey('pdf-page-1'));
+    // Sayfa test ekranından uzun; ortası ekran dışında kalır, üst kısmından çiz.
+    final start = tester.getTopLeft(page) + const Offset(100, 100);
+    final gesture = await tester.startGesture(start);
+    for (var i = 0; i < 8; i++) {
+      await gesture.moveBy(const Offset(12, 4));
+    }
+    await gesture.up();
+    await tester.pump();
+
+    // Geri dön: not ekranı "1 sayfada notun var" göstermeli.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('1 sayfada notun var'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final saved = notes.notes.values.single.pdf!;
+    expect(saved.annotations.keys, [1]);
+    expect(find.text('Ders notları.pdf'), findsOneWidget, reason: 'kartta PDF adı');
   });
 }

@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../domain/models/checklist_item.dart';
 import '../../domain/models/drawing.dart';
 import '../../domain/models/note.dart';
+import '../../domain/models/note_pdf.dart';
 import '../../utils/search_text.dart';
 import '../services/database_service.dart';
 import 'note_repository.dart';
@@ -51,6 +52,7 @@ class NoteRepositoryLocal extends NoteRepository {
     return has(note.title) ||
         has(note.content) ||
         note.checklist.any((i) => has(i.text)) ||
+        (note.pdf != null && has(note.pdf!.title)) ||
         note.tags.any(has);
   }
 
@@ -194,6 +196,12 @@ class NoteRepositoryLocal extends NoteRepository {
     };
   }
 
+  @override
+  Future<Set<String>> getAllPdfNames() async {
+    final rows = await _db.query('notes', columns: ['pdf'], where: 'pdf IS NOT NULL');
+    return {for (final r in rows) NotePdf.fromJson(r['pdf'] as String).file};
+  }
+
   static List<String> _decodeImages(String? json) =>
       json == null ? const [] : (jsonDecode(json) as List).cast<String>();
 
@@ -208,6 +216,7 @@ class NoteRepositoryLocal extends NoteRepository {
         'checklist':
             note.checklist.isEmpty ? null : ChecklistItem.listToJson(note.checklist),
         'images': note.images.isEmpty ? null : jsonEncode(note.images),
+        'pdf': note.pdf?.toJson(),
         'created_at': note.createdAt.millisecondsSinceEpoch,
         'updated_at': note.updatedAt.millisecondsSinceEpoch,
       };
@@ -226,6 +235,10 @@ class NoteRepositoryLocal extends NoteRepository {
           _ => const [],
         },
         images: _decodeImages(row['images'] as String?),
+        pdf: switch (row['pdf']) {
+          final String json => NotePdf.fromJson(json),
+          _ => null,
+        },
         tags: tags,
         isPinned: row['is_pinned'] == 1,
         createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),

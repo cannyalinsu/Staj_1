@@ -1,9 +1,13 @@
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' show Size;
 
 import 'package:staj1_app/data/repositories/folder_repository.dart';
 import 'package:staj1_app/data/repositories/note_repository.dart';
 import 'package:staj1_app/data/services/image_picker_service.dart';
 import 'package:staj1_app/data/services/image_storage_service.dart';
+import 'package:staj1_app/data/services/pdf_picker_service.dart';
+import 'package:staj1_app/data/services/pdf_renderer_service.dart';
 import 'package:staj1_app/domain/models/folder.dart';
 import 'package:staj1_app/domain/models/note.dart';
 import 'package:staj1_app/utils/search_text.dart';
@@ -89,6 +93,10 @@ class FakeNoteRepository extends NoteRepository {
   @override
   Future<Set<String>> getAllImageNames() async =>
       {for (final n in notes.values) ...n.images};
+
+  @override
+  Future<Set<String>> getAllPdfNames() async =>
+      {for (final n in notes.values) ?n.pdf?.file};
 }
 
 /// Testlerde veritabanı yerine kullanılan, bellekte çalışan klasör deposu.
@@ -153,8 +161,8 @@ Note testNote({
   );
 }
 
-/// Dosya sistemine dokunmayan fotoğraf deposu: kaydedilen yolları ad olarak tutar.
-class FakeImageStorage implements ImageStorageService {
+/// Dosya sistemine dokunmayan dosya deposu: kaydedilen dosyalara sıralı ad verir.
+mixin _FakeFileStorage implements FileStorageService {
   final saved = <String>[];
   int _next = 1;
 
@@ -164,15 +172,49 @@ class FakeImageStorage implements ImageStorageService {
   @override
   File file(String name) => File('/fake/$name');
 
-  @override
-  Future<String> save(String sourcePath) async {
-    final name = 'img${_next++}.jpg';
+  String _nextName() {
+    final name = 'file${_next++}$defaultExtension';
     saved.add(name);
     return name;
   }
 
   @override
+  Future<String> save(String sourcePath) async => _nextName();
+
+  @override
+  Future<String> saveWith(String extension, Future<void> Function(File) write) async =>
+      _nextName();
+
+  @override
   Future<int> deleteUnused(Set<String> usedNames) async => 0;
+}
+
+class FakeImageStorage with _FakeFileStorage implements ImageStorageService {
+  @override
+  String get folderName => 'images';
+
+  @override
+  String get defaultExtension => '.jpg';
+}
+
+class FakePdfStorage with _FakeFileStorage implements PdfStorageService {
+  @override
+  String get folderName => 'pdfs';
+
+  @override
+  String get defaultExtension => '.pdf';
+}
+
+/// Dosya seçici yerine: [nextName] verilirse o adda bir PDF "seçilir".
+class FakePdfPicker implements PdfPickerService {
+  String? nextName = 'Ders notları.pdf';
+
+  @override
+  Future<PickedPdf?> pick() async {
+    final name = nextName;
+    if (name == null) return null;
+    return PickedPdf(name: name, writeTo: (_) async {});
+  }
 }
 
 /// Kamera/galeri yerine önceden belirlenen sonucu döndürür.
@@ -191,3 +233,45 @@ class FakeImagePicker implements ImagePickerService {
     return nextPath;
   }
 }
+
+/// Gerçek PDF motoru yerine: her sayfayı 1x1 beyaz PNG olarak "çizer".
+class FakePdfRenderer implements PdfRendererService {
+  FakePdfRenderer({this.pageCount = 3, this.fail = false});
+
+  final int pageCount;
+  final bool fail;
+  final openedPaths = <String>[];
+
+  @override
+  Future<OpenedPdf> open(String path) async {
+    openedPaths.add(path);
+    if (fail) throw Exception('bozuk PDF');
+    return _FakeOpenedPdf(pageCount);
+  }
+}
+
+class _FakeOpenedPdf implements OpenedPdf {
+  _FakeOpenedPdf(this.pageCount);
+
+  @override
+  final int pageCount;
+
+  @override
+  Size pageSize(int page) => const Size(600, 800);
+
+  @override
+  Future<Uint8List> renderPage(int page, int widthPx) async => whitePixelPng;
+
+  @override
+  Future<void> close() async {}
+}
+
+/// Geçerli, 1x1 piksellik beyaz bir PNG.
+final whitePixelPng = Uint8List.fromList(const [
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+  0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xFF, 0xFF, 0xFF,
+  0x7F, 0x00, 0x09, 0xFB, 0x03, 0xFD, 0x05, 0x43, 0x45, 0xCA, 0x00, 0x00,
+  0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+]);
