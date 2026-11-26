@@ -115,7 +115,8 @@ class _ColorDot extends StatelessWidget {
               color: color,
               shape: BoxShape.circle,
               border: Border.all(
-                color: selected ? outline : Colors.black12,
+                // Koyu temada siyah daire zeminde kaybolmasın: her zaman görünür kenar.
+                color: selected ? outline : NotesPalette.of(context).inkMuted,
                 width: selected ? 3 : 1,
               ),
             ),
