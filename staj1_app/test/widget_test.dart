@@ -89,7 +89,7 @@ void main() {
       find.widgetWithText(TextField, 'Notunu yaz...'),
       'Süt, ekmek',
     );
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Geri').last);
     await tester.pumpAndSettle();
 
     expect(find.text('Market'), findsOneWidget);
@@ -128,7 +128,7 @@ void main() {
   testWidgets('menüden klasör oluşturulur ve seçilir', (tester) async {
     await pumpApp(tester);
 
-    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.tap(find.byTooltip('Gezinme menüsünü aç'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Yeni klasör'));
     await tester.pumpAndSettle();
@@ -175,7 +175,7 @@ void main() {
     expect(find.byType(DrawingPreview), findsOneWidget);
     expect(find.byTooltip('El yazısını kaldır'), findsOneWidget);
 
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Geri').last);
     await tester.pumpAndSettle();
 
     final saved = notes.notes.values.single;
@@ -227,7 +227,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Bitti'));
       await tester.pumpAndSettle();
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Geri').last);
       await tester.pumpAndSettle();
 
       expect(notes.notes.values.single.drawing!.paper, PaperStyle.grid);
@@ -284,7 +284,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Yapılacaklar  1/2'), findsOneWidget);
 
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Geri').last);
       await tester.pumpAndSettle();
 
       final saved = notes.notes.values.single;
@@ -316,10 +316,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('#ödev'), findsOneWidget);
 
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Geri').last);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.tap(find.byTooltip('Gezinme menüsünü aç'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('#ödev').last);
     await tester.pumpAndSettle();
@@ -368,7 +368,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 sayfada notun var'), findsOneWidget);
 
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Geri').last);
     await tester.pumpAndSettle();
     final saved = notes.notes.values.single.pdf!;
     expect(saved.annotations.keys, [1]);

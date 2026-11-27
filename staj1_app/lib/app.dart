@@ -51,6 +51,9 @@ class _NotesAppState extends State<NotesApp> {
   Widget build(BuildContext context) {
     return MaterialApp.router(
       title: 'Notlarım',
+      locale: const Locale('tr'),
+      supportedLocales: const [Locale('tr')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
