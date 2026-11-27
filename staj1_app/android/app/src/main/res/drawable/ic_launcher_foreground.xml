@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uygulama ikonu: köşesi kıvrık kağıt, yazı satırları ve fosforlu kalem çizgisi. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FBF8F1" android:pathData="M34,28H64L74,38V80H34Z" />
+    <path android:fillColor="#E2D9C8" android:pathData="M64,28V38H74Z" />
+    <path android:fillColor="#F5D565" android:pathData="M38.5,43.5h26v7h-26z" />
+    <path android:strokeColor="#1F2430" android:strokeWidth="2.4" android:strokeLineCap="round"
+        android:pathData="M41,47H62M41,57H68M41,66H60" />
+</vector>

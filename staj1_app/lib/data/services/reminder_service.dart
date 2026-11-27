@@ -52,7 +52,7 @@ class LocalReminderService implements ReminderService {
     _android = android;
     if (android == null) return;
     await android.initialize(
-      settings: const AndroidInitializationSettings('@mipmap/ic_launcher'),
+      settings: const AndroidInitializationSettings('@drawable/ic_notification'),
       onDidReceiveNotificationResponse: (response) {
         final id = int.tryParse(response.payload ?? '');
         if (id != null) _taps.add(id);

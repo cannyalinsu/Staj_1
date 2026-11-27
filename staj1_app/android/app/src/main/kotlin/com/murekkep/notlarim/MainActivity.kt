@@ -1,4 +1,4 @@
-package com.example.staj1_app
+package com.murekkep.notlarim
 
 import io.flutter.embedding.android.FlutterActivity
 

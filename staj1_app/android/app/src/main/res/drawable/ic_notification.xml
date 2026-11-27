@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bildirim ikonu (tek renk): köşesi kıvrık kağıt, satırlar boşluk olarak. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M5,2H15L20,7V22H5Z M8,10.5h9v1.6h-9z M8,14.5h9v1.6h-9z M8,18.5h6v1.6h-6z" />
+</vector>
