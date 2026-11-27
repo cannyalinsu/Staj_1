@@ -19,7 +19,8 @@ class DatabaseService {
   /// Sürüm 3: notes.is_pinned, notes.checklist, notes.images; tags, note_tags
   /// Sürüm 4: notes.pdf (PDF eki ve sayfa üstü notlar)
   /// Sürüm 5: notes.deleted_at (çöp kutusu)
-  static const version = 5;
+  /// Sürüm 6: notes.reminder_at (hatırlatıcı)
+  static const version = 6;
 
   final DatabaseFactory _factory;
   final String? _path;
@@ -73,6 +74,7 @@ class DatabaseService {
         images TEXT,
         pdf TEXT,
         deleted_at INTEGER,
+        reminder_at INTEGER,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       )
@@ -119,6 +121,9 @@ class DatabaseService {
     }
     if (oldVersion < 5) {
       await db.execute('ALTER TABLE notes ADD COLUMN deleted_at INTEGER');
+    }
+    if (oldVersion < 6) {
+      await db.execute('ALTER TABLE notes ADD COLUMN reminder_at INTEGER');
     }
   }
 }

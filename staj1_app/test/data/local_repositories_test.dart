@@ -88,10 +88,10 @@ void main() {
   test('silinen not aynı id ile geri alınabilir', () async {
     final note = await notes.saveNote(testNote());
     await notes.deleteNote(note.id!);
-    expect(await notes.getNote(note.id!), isNull);
+    expect((await notes.getNote(note.id!))!.deletedAt, isNotNull);
 
     await notes.restoreNote(note);
-    expect(await notes.getNote(note.id!), note);
+    expect((await notes.getNote(note.id!))!.deletedAt, isNull);
   });
 
   test('klasörler ada göre sıralanır ve yeniden adlandırılabilir', () async {

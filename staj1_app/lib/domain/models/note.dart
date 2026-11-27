@@ -19,6 +19,7 @@ class Note {
     this.pdf,
     this.isPinned = false,
     this.deletedAt,
+    this.reminderAt,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -51,6 +52,9 @@ class Note {
 
   /// Çöp kutusuna atıldığı an. `null` ise not çöpte değildir.
   final DateTime? deletedAt;
+
+  /// Hatırlatıcı zamanı. Yoksa `null`.
+  final DateTime? reminderAt;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -77,6 +81,7 @@ class Note {
     NotePdf? Function()? pdf,
     bool? isPinned,
     DateTime? Function()? deletedAt,
+    DateTime? Function()? reminderAt,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -94,6 +99,7 @@ class Note {
       pdf: pdf != null ? pdf() : this.pdf,
       isPinned: isPinned ?? this.isPinned,
       deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
+      reminderAt: reminderAt != null ? reminderAt() : this.reminderAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -113,6 +119,7 @@ class Note {
       other.pdf == pdf &&
       other.isPinned == isPinned &&
       other.deletedAt == deletedAt &&
+      other.reminderAt == reminderAt &&
       other.createdAt == createdAt &&
       other.updatedAt == updatedAt;
 
@@ -129,6 +136,7 @@ class Note {
     pdf,
     isPinned,
     deletedAt,
+    reminderAt,
     createdAt,
     updatedAt,
   );

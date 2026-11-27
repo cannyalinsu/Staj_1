@@ -115,6 +115,12 @@ class NoteEditorViewModel extends ChangeNotifier {
     _edit((n) => n.copyWith(drawing: () => drawing), notify: true);
   }
 
+  // ---- Hatırlatıcı ----
+
+  /// Hatırlatıcı zamanını ayarlar. `null` hatırlatıcıyı kaldırır.
+  void setReminder(DateTime? at) =>
+      _edit((n) => n.copyWith(reminderAt: () => at), notify: true);
+
   // ---- Sabitleme ----
 
   /// Sabitleme içeriği değiştirmediği için "düzenlenme" tarihini değiştirmez.

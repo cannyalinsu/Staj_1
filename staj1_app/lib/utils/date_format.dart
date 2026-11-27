@@ -61,3 +61,19 @@ extension on String {
   /// Türkçe büyük harf: "i" → "İ" (Dart'ın toUpperCase'i "I" yapar).
   String toUpperCaseTr() => replaceAll('i', 'İ').toUpperCase();
 }
+
+const _shortWeekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+
+/// Hatırlatıcı zamanı: "Bugün 14:00", "Yarın 09:30", "Cum 28 Kas 14:00".
+String formatReminder(DateTime at, {DateTime? now}) {
+  now ??= DateTime.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final time = '${two(at.hour)}:${two(at.minute)}';
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(at.year, at.month, at.day);
+  final diff = day.difference(today).inDays;
+  if (diff == 0) return 'Bugün $time';
+  if (diff == 1) return 'Yarın $time';
+  final base = '${_shortWeekdays[at.weekday - 1]} ${at.day} ${_months[at.month - 1]}';
+  return at.year == now.year ? '$base $time' : '$base ${at.year} $time';
+}

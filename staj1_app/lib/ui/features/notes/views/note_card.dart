@@ -155,6 +155,8 @@ class _MetaLine extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(formatNoteDate(note.updatedAt), style: style),
+        if (note.reminderAt case final at? when at.isAfter(DateTime.now()))
+          item(Icons.alarm, formatReminder(at), color: p.accentText),
         if (folderName != null) item(Icons.folder_outlined, folderName!),
         if (note.checklist.isNotEmpty)
           item(

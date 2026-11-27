@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 import 'app.dart';
 import 'data/repositories/folder_repository.dart';
@@ -13,8 +16,10 @@ import 'data/services/backup_service.dart';
 import 'data/services/database_service.dart';
 import 'data/services/image_picker_service.dart';
 import 'data/services/image_storage_service.dart';
+import 'data/services/note_export_service.dart';
 import 'data/services/pdf_picker_service.dart';
 import 'data/services/pdf_renderer_service.dart';
+import 'data/services/reminder_service.dart';
 import 'data/services/settings_service.dart';
 import 'ui/core/view_models/paper_preference.dart';
 import 'ui/core/view_models/theme_view_model.dart';
@@ -31,7 +36,21 @@ Future<void> main() async {
   await pdfStorage.init();
   final settings = SettingsService(SharedPreferencesAsync());
 
-  final noteRepository = NoteRepositoryLocal(database: database);
+  // Hatırlatıcılar: bildirimler yerel saate göre zamanlanır.
+  final reminders = LocalReminderService();
+  try {
+    tzdata.initializeTimeZones();
+    final zone = await FlutterTimezone.getLocalTimezone();
+    tz.setLocalLocation(tz.getLocation(zone.identifier));
+    await reminders.init();
+  } catch (_) {
+    // Bildirimler kurulamazsa uygulama yine açılsın.
+  }
+
+  final noteRepository = NoteRepositoryLocal(
+    database: database,
+    reminders: reminders,
+  );
   final folderRepository = FolderRepositoryLocal(database: database);
 
   // Hiçbir nota ait olmayan fotoğraf ve PDF dosyalarını arka planda temizle
@@ -68,13 +87,18 @@ Future<void> main() async {
           ),
         ),
         Provider(create: (_) => ImagePickerService()),
+        Provider(create: (_) => NoteExportService(images: imageStorage)),
         Provider.value(value: pdfStorage),
         Provider(create: (_) => PdfPickerService()),
         Provider(create: (_) => PdfRendererService()),
         ChangeNotifierProvider.value(value: themeViewModel),
         Provider.value(value: paperPreference),
+        Provider<ReminderService>.value(value: reminders),
       ],
-      child: const NotesApp(),
+      child: NotesApp(
+        noteOpenRequests: reminders.taps,
+        initialNoteId: reminders.launchedNoteId,
+      ),
     ),
   );
 }

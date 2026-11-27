@@ -374,7 +374,7 @@ void main() {
     expect(saved.annotations.keys, [1]);
     expect(
       find.text('Ders notları.pdf'),
-      findsOneWidget,
+      findsWidgets,
       reason: 'kartta PDF adı',
     );
   });

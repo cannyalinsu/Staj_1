@@ -8,13 +8,17 @@ import '../../domain/models/note.dart';
 import '../../domain/models/note_pdf.dart';
 import '../../utils/search_text.dart';
 import '../services/database_service.dart';
+import '../services/reminder_service.dart';
 import 'note_repository.dart';
 
 /// [NoteRepository]'nin cihazdaki SQLite veritabanını kullanan hali.
 class NoteRepositoryLocal extends NoteRepository {
-  NoteRepositoryLocal({required this._database});
+  NoteRepositoryLocal({required this._database, this._reminders});
 
   final DatabaseService _database;
+
+  /// Verilirse not değişince bildirimler de güncellenir (zamanla, iptal).
+  final ReminderService? _reminders;
 
   Database get _db => _database.db;
 
@@ -93,6 +97,7 @@ class NoteRepositoryLocal extends NoteRepository {
       await _syncTags(txn, note.id!, note.tags);
       return note;
     });
+    await _reminders?.sync(saved);
     notifyListeners();
     return saved;
   }
@@ -106,6 +111,7 @@ class NoteRepositoryLocal extends NoteRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    await _reminders?.cancel(id);
     notifyListeners();
   }
 
@@ -124,6 +130,9 @@ class NoteRepositoryLocal extends NoteRepository {
         await _syncTags(txn, note.id!, note.tags);
       }
     });
+    // Çöpten dönen notun hatırlatıcısı (hâlâ gelecekteyse) yeniden zamanlanır.
+    final restored = await getNote(note.id!);
+    if (restored != null) await _reminders?.sync(restored);
     notifyListeners();
   }
 
@@ -310,6 +319,8 @@ class NoteRepositoryLocal extends NoteRepository {
     'folder_id': note.folderId,
     'drawing': note.drawing?.toJson(),
     'is_pinned': note.isPinned ? 1 : 0,
+    // deleted_at burada yazılmaz: silme/geri alma ayrı işlemlerle yapılır.
+    'reminder_at': note.reminderAt?.millisecondsSinceEpoch,
     'checklist': note.checklist.isEmpty
         ? null
         : ChecklistItem.listToJson(note.checklist),
@@ -339,6 +350,14 @@ class NoteRepositoryLocal extends NoteRepository {
     },
     tags: tags,
     isPinned: row['is_pinned'] == 1,
+    deletedAt: switch (row['deleted_at']) {
+      final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+      _ => null,
+    },
+    reminderAt: switch (row['reminder_at']) {
+      final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+      _ => null,
+    },
     createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
     updatedAt: DateTime.fromMillisecondsSinceEpoch(row['updated_at'] as int),
   );

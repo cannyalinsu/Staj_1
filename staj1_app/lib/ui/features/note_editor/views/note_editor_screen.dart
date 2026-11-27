@@ -3,13 +3,20 @@ import 'dart:async';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../../data/services/image_picker_service.dart';
+import '../../../../data/services/image_storage_service.dart';
+import '../../../../data/services/note_export_service.dart';
+import '../../../../data/services/reminder_service.dart';
 import '../../../../domain/models/drawing.dart';
 import '../../../../domain/models/note.dart';
 import '../../../../domain/models/note_pdf.dart';
 import '../../../../routing/routes.dart';
 import '../../../../utils/date_format.dart';
+import '../../../../utils/note_share_text.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/themes/motion.dart';
 import '../../../core/widgets/dialogs.dart';
@@ -79,8 +86,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   Future<void> _delete() async {
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Not silinsin mi?',
-      message: 'Bu işlem geri alınamaz.',
+      title: 'Not çöpe atılsın mı?',
+      message: 'Not çöp kutusuna taşınır; 30 gün içinde geri getirebilirsin.',
       confirmLabel: 'Sil',
     );
     if (!confirmed) return;
@@ -155,6 +162,87 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 
   // ---- Etiketler ----
+
+  // ---- Paylaşma ----
+
+  Future<void> _shareText() async {
+    final note = _vm.note;
+    if (note == null) return;
+    final text = noteToShareText(note);
+    if (text.isEmpty) {
+      _showMessage('Paylaşılacak yazı yok.');
+      return;
+    }
+    await SharePlus.instance.share(
+      ShareParams(text: text, subject: note.title.trim()),
+    );
+  }
+
+  Future<void> _sharePdf() async {
+    final note = _vm.note;
+    if (note == null) return;
+    final exporter = context.read<NoteExportService>();
+    try {
+      final file = await exporter.exportPdf(note, await getTemporaryDirectory());
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(file.path)], subject: note.title.trim()),
+      );
+    } catch (_) {
+      if (mounted) _showMessage('PDF oluşturulamadı.');
+    }
+  }
+
+  /// Fotoğrafları ve ekli PDF'i olduğu gibi paylaşır.
+  Future<void> _shareAttachments() async {
+    final note = _vm.note;
+    if (note == null) return;
+    final images = context.read<ImageStorageService>();
+    final pdfs = context.read<PdfStorageService>();
+    final files = [
+      for (final name in note.images) XFile(images.file(name).path),
+      if (note.pdf case final pdf?) XFile(pdfs.file(pdf.file).path),
+    ];
+    await SharePlus.instance.share(
+      ShareParams(files: files, subject: note.title.trim()),
+    );
+  }
+
+  // ---- Hatırlatıcı ----
+
+  Future<void> _pickReminder() async {
+    FocusScope.of(context).unfocus();
+    final reminders = context.read<ReminderService>();
+    final now = DateTime.now();
+    final current = _vm.note?.reminderAt;
+    final start = current != null && current.isAfter(now)
+        ? current
+        : now.add(const Duration(hours: 1));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: start,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 365 * 2)),
+      helpText: 'Hatırlatıcı günü',
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(start),
+      helpText: 'Hatırlatıcı saati',
+    );
+    if (time == null || !mounted) return;
+    final at = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (!at.isAfter(DateTime.now())) {
+      _showMessage('Geçmiş bir zaman seçildi.');
+      return;
+    }
+    final allowed = await reminders.requestPermission();
+    if (!mounted) return;
+    _vm.setReminder(at);
+    if (!allowed) {
+      _showMessage('Bildirim izni verilmedi; hatırlatıcı bildirim göstermeyecek.');
+    }
+  }
 
   Future<void> _addTag() async {
     final tag = await showAddTagDialog(
@@ -249,6 +337,29 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 tooltip: 'Diğer',
                 itemBuilder: (context) => [
                   PopupMenuItem(
+                    onTap: _shareText,
+                    child: const ListTile(
+                      leading: Icon(Icons.share_outlined),
+                      title: Text('Metin olarak paylaş'),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    onTap: _sharePdf,
+                    child: const ListTile(
+                      leading: Icon(Icons.picture_as_pdf_outlined),
+                      title: Text('PDF olarak paylaş'),
+                    ),
+                  ),
+                  if (note.images.isNotEmpty || note.pdf != null)
+                    PopupMenuItem(
+                      onTap: _shareAttachments,
+                      child: const ListTile(
+                        leading: Icon(Icons.attach_file),
+                        title: Text('Ekleri paylaş'),
+                      ),
+                    ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
                     onTap: _delete,
                     child: const ListTile(
                       leading: Icon(Icons.delete_outline),
@@ -334,6 +445,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         Text(
           'DÜZENLENDİ ${formatNoteDate(note.updatedAt).toUpperCase()}',
           style: theme.textTheme.labelMedium,
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: _ReminderChip(
+            at: note.reminderAt,
+            onPick: _pickReminder,
+            onClear: () => _vm.setReminder(null),
+          ),
         ),
         // Bölümler eklenip kalkarken içerik aşağı zıplamasın: Reveal ile
         // yükseklik ve opaklık yumuşakça değişir.
@@ -589,6 +709,43 @@ class _DrawingSection extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Hatırlatıcı: yoksa "Hatırlatıcı ekle", varsa zamanı ve kaldırma düğmesi.
+class _ReminderChip extends StatelessWidget {
+  const _ReminderChip({
+    required this.at,
+    required this.onPick,
+    required this.onClear,
+  });
+
+  final DateTime? at;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = this.at;
+    if (at == null) {
+      return ActionChip(
+        avatar: const Icon(Icons.alarm_add_outlined, size: 18),
+        label: const Text('Hatırlatıcı ekle'),
+        visualDensity: VisualDensity.compact,
+        onPressed: onPick,
+      );
+    }
+    final passed = !at.isAfter(DateTime.now());
+    return InputChip(
+      avatar: Icon(passed ? Icons.alarm_off : Icons.alarm, size: 18),
+      label: Text(
+        '${formatReminder(at)}${passed ? ' (geçti)' : ''}',
+      ),
+      visualDensity: VisualDensity.compact,
+      onPressed: onPick,
+      onDeleted: onClear,
+      deleteButtonTooltipMessage: 'Hatırlatıcıyı kaldır',
     );
   }
 }
