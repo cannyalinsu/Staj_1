@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Temalı (tek renk) ikon için aynı şekil. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5.5"
+        android:strokeLineCap="round" android:pathData="M34,74C47,81.5 63,79.5 79.5,69.5" />
+    <group android:rotation="45" android:pivotX="54" android:pivotY="54" android:scaleX="1.08" android:scaleY="1.08">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M54,80C51,71 39,58 39,45L39,34Q39,28 45,28L63,28Q69,28 69,34L69,45C69,58 57,71 54,80Z M54,44.5a3.5,3.5 0,1 1,-0.01 0Z M53.4,51.5L54.6,51.5L54.15,78L53.85,78Z" />
+    </group>
+</vector>

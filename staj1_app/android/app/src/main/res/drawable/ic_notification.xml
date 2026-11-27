@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bildirim ikonu (tek renk): köşesi kıvrık kağıt, satırlar boşluk olarak. -->
+<!-- Bildirim ikonu (tek renk): kalem ucu. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-        android:pathData="M5,2H15L20,7V22H5Z M8,10.5h9v1.6h-9z M8,14.5h9v1.6h-9z M8,18.5h6v1.6h-6z" />
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:rotation="45" android:pivotX="54" android:pivotY="54">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M54,98C49,84 30,66 30,46L30,30Q30,18 42,18L66,18Q78,18 78,30L78,46C78,66 59,84 54,98Z M54,42a5,5 0,1 1,-0.01 0Z M53,52L55,52L54.3,94L53.7,94Z" />
+    </group>
 </vector>

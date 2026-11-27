@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Uygulama ikonu: köşesi kıvrık kağıt, yazı satırları ve fosforlu kalem çizgisi. -->
+<!-- İkon: çapraz dolma kalem ucu ve ucundan akan fosforlu çizgi. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path android:fillColor="#FBF8F1" android:pathData="M34,28H64L74,38V80H34Z" />
-    <path android:fillColor="#E2D9C8" android:pathData="M64,28V38H74Z" />
-    <path android:fillColor="#F5D565" android:pathData="M38.5,43.5h26v7h-26z" />
-    <path android:strokeColor="#1F2430" android:strokeWidth="2.4" android:strokeLineCap="round"
-        android:pathData="M41,47H62M41,57H68M41,66H60" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#F5D565" android:strokeWidth="5.5"
+        android:strokeLineCap="round" android:pathData="M34,74C47,81.5 63,79.5 79.5,69.5" />
+    <group android:rotation="45" android:pivotX="54" android:pivotY="54" android:scaleX="1.08" android:scaleY="1.08">
+        <path android:fillType="evenOdd" android:pathData="M54,80C51,71 39,58 39,45L39,34Q39,28 45,28L63,28Q69,28 69,34L69,45C69,58 57,71 54,80Z M54,44.5a3.5,3.5 0,1 1,-0.01 0Z M53.4,51.5L54.6,51.5L54.15,78L53.85,78Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear"
+                    android:startX="39" android:startY="28" android:endX="69" android:endY="80"
+                    android:startColor="#FFFDF8" android:endColor="#E6DAC2" />
+            </aapt:attr>
+        </path>
+    </group>
 </vector>
