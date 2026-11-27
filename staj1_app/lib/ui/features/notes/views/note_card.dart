@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/note.dart';
 import '../../../../utils/date_format.dart';
+import '../../../../utils/note_markup.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/drawing_preview.dart';
 import '../../../core/widgets/note_image.dart';
@@ -83,7 +84,7 @@ class NoteRow extends StatelessWidget {
 
   /// Notun tüm metni: yazı varsa yazı, yoksa yapılacak maddeleri.
   static String _body(Note n) {
-    final content = n.content.trim();
+    final content = stripMarkup(n.content).trim();
     if (content.isNotEmpty) return content;
     return n.checklist
         .where((i) => i.text.trim().isNotEmpty)

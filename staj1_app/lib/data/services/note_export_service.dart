@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../utils/note_markup.dart';
 import '../../domain/models/note.dart';
 import 'image_storage_service.dart';
 
@@ -85,9 +86,9 @@ class NoteExportService {
             ),
           ],
           pw.SizedBox(height: 16),
-          if (note.content.trim().isNotEmpty)
+          if (stripMarkup(note.content).trim().isNotEmpty)
             pw.Paragraph(
-              text: note.content.trim(),
+              text: stripMarkup(note.content).trim(),
               style: const pw.TextStyle(fontSize: 12, lineSpacing: 3),
             ),
           if (note.checklist.isNotEmpty) ...[

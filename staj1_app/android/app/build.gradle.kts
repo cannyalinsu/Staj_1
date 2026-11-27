@@ -52,6 +52,9 @@ android {
 
     buildTypes {
         release {
+            // Kullanılmayan kod ve kaynaklar atılır (APK küçülür).
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.findByName("release")
                 ?: signingConfigs.getByName("debug")
         }

@@ -25,6 +25,7 @@ import '../../image_viewer/views/image_viewer_screen.dart';
 import '../view_models/note_editor_view_model.dart';
 import 'checklist_section.dart';
 import 'image_strip.dart';
+import 'markup_text.dart';
 import 'tag_editor.dart';
 
 /// Not yazma / düzenleme ekranı. Değişiklikler otomatik kaydedilir.
@@ -41,7 +42,7 @@ class NoteEditorScreen extends StatefulWidget {
 
 class _NoteEditorScreenState extends State<NoteEditorScreen> {
   final _titleController = TextEditingController();
-  final _contentController = TextEditingController();
+  final _contentController = MarkupTextController();
   final _contentFocus = FocusNode();
 
   late final NoteEditorViewModel _vm = widget.createViewModel();
@@ -521,10 +522,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                   ),
                 ),
         ),
+        MarkupToolbar(
+          controller: _contentController,
+          onChanged: _vm.updateContent,
+        ),
         TextField(
           controller: _contentController,
           focusNode: _contentFocus,
           onChanged: _vm.updateContent,
+          inputFormatters: [ListContinuationFormatter()],
           style: theme.textTheme.bodyLarge?.copyWith(height: 1.55),
           maxLines: null,
           minLines: hasAttachments ? 3 : 12,
