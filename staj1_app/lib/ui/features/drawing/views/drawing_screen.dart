@@ -56,6 +56,8 @@ class _DrawingScreenState extends State<DrawingScreen> {
       child: ListenableBuilder(
         listenable: _vm,
         builder: (context, _) => Scaffold(
+          // Notun klavyesi kapanırken sayfa basık ölçülmesin.
+          resizeToAvoidBottomInset: false,
           appBar: AppBar(
             title: const Text('El yazısı'),
             leading: IconButton(

@@ -20,11 +20,18 @@ void main() {
     expect(vm.result!.aspectRatio, 1.6);
   });
 
-  test('sayfa oranı bir kez belirlenir, ekran dönse de değişmez', () {
+  test('sayfa kısalmaz: ekran dönse ya da klavye açık olsa da oran korunur', () {
     final vm = DrawingViewModel()
       ..ensureAspectRatio(1.6)
       ..ensureAspectRatio(0.5);
     expect(vm.aspectRatio, 1.6);
+  });
+
+  test('daha uzun ekranda sayfa aşağı uzar ve ekranı doldurur', () {
+    final vm = DrawingViewModel()
+      ..ensureAspectRatio(1.4)
+      ..ensureAspectRatio(1.9);
+    expect(vm.aspectRatio, 1.9);
   });
 
   test('çok yakın noktalar eklenmez', () {

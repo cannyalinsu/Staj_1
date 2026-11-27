@@ -55,8 +55,12 @@ class DrawingViewModel extends ChangeNotifier with DrawingTools {
   /// çizildiğinde [ensureAspectRatio] ile belirlenir.
   double? get aspectRatio => _aspectRatio;
 
+  /// Ekran sayfadan uzunsa sayfa aşağı doğru uzar; darbeler genişliğe göre
+  /// saklandığı için çizim bozulmaz (başka telefonda açılan çizim de ekranı
+  /// doldurur). Sayfa hiçbir zaman kısalmaz, yani çizim kesilmez.
   void ensureAspectRatio(double value) {
-    _aspectRatio ??= value;
+    final current = _aspectRatio;
+    if (current == null || value > current) _aspectRatio = value;
   }
 
   PaperStyle _paper;
