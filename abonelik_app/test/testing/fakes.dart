@@ -1,0 +1,108 @@
+import 'dart:async';
+
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:subtrack/data/repositories/subscription_repository.dart';
+import 'package:subtrack/data/services/reminder_service.dart';
+import 'package:subtrack/data/services/settings_service.dart';
+import 'package:subtrack/domain/models/subscription.dart';
+
+/// Bellekte çalışan sahte depo.
+class FakeSubscriptionRepository extends SubscriptionRepository {
+  final items = <int, Subscription>{};
+  var _nextId = 1;
+
+  @override
+  Future<List<Subscription>> getAll() async => items.values.toList();
+
+  @override
+  Future<Subscription?> getById(int id) async => items[id];
+
+  @override
+  Future<Subscription> save(Subscription subscription) async {
+    final saved = subscription.id == null
+        ? subscription.copyWith(id: _nextId++)
+        : subscription;
+    items[saved.id!] = saved;
+    notifyListeners();
+    return saved;
+  }
+
+  @override
+  Future<void> delete(int id) async {
+    items.remove(id);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> resyncReminders() async {}
+}
+
+class FakeReminderService implements ReminderService {
+  final synced = <int>[];
+  final cancelled = <int>[];
+
+  @override
+  Stream<int> get taps => const Stream.empty();
+
+  @override
+  int? get launchedSubscriptionId => null;
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<bool> requestPermission() async => true;
+
+  @override
+  Future<void> sync(Subscription subscription) async =>
+      synced.add(subscription.id!);
+
+  @override
+  Future<void> cancel(int subscriptionId) async =>
+      cancelled.add(subscriptionId);
+}
+
+/// Bellekte çalışan ayar deposu.
+class FakeSettingsService extends SettingsService {
+  FakeSettingsService() : super(_NoPrefs());
+
+  final values = <String, String?>{};
+
+  @override
+  Future<String?> getThemeMode() async => values['theme'];
+  @override
+  Future<void> setThemeMode(String value) async => values['theme'] = value;
+  @override
+  Future<String?> getLanguage() async => values['language'];
+  @override
+  Future<void> setLanguage(String? value) async => values['language'] = value;
+  @override
+  Future<String?> getMainCurrency() async => values['currency'];
+  @override
+  Future<void> setMainCurrency(String value) async =>
+      values['currency'] = value;
+}
+
+class _NoPrefs implements SharedPreferencesAsync {
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('Sahte ayarlar gerçek depoya erişmemeli.');
+}
+
+Subscription sub({
+  int? id,
+  String name = 'Netflix',
+  int amount = 1000,
+  String currency = 'EUR',
+  CycleUnit unit = CycleUnit.month,
+  int count = 1,
+  required DateTime start,
+}) => Subscription(
+  id: id,
+  name: name,
+  amountMinor: amount,
+  currency: currency,
+  cycleUnit: unit,
+  cycleCount: count,
+  startDate: start,
+);

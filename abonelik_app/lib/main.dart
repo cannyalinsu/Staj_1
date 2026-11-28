@@ -1,0 +1,73 @@
+import 'dart:async';
+
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
+
+import 'app.dart';
+import 'data/repositories/subscription_repository.dart';
+import 'data/repositories/subscription_repository_local.dart';
+import 'data/services/database_service.dart';
+import 'data/services/reminder_service.dart';
+import 'data/services/settings_service.dart';
+import 'dev/seed.dart';
+import 'ui/core/view_models/preferences.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting();
+
+  final database = DatabaseService();
+  await database.open();
+
+  // Tercihler uygulama açılmadan okunuyor ki tema/dil yanıp sönmesin.
+  final preferences = Preferences(
+    settings: SettingsService(SharedPreferencesAsync()),
+  );
+  await preferences.load();
+
+  // Hatırlatmalar yerel saate göre ve seçili dilde zamanlanır.
+  final reminders = LocalReminderService(strings: () => preferences.strings);
+  try {
+    tzdata.initializeTimeZones();
+    final zone = await FlutterTimezone.getLocalTimezone();
+    tz.setLocalLocation(tz.getLocation(zone.identifier));
+    await reminders.init();
+  } catch (_) {
+    // Bildirimler kurulamazsa uygulama yine açılsın.
+  }
+
+  final repository = SubscriptionRepositoryLocal(
+    database: database,
+    reminders: reminders,
+  );
+
+  // Geçen ödemelerin yerine sonrakiler zamanlansın; dil değişince de
+  // bildirim metinleri yeni dilde yeniden kurulsun.
+  if (seedEnabled) await seedIfEmpty(repository);
+  unawaited(repository.resyncReminders());
+  var locale = preferences.locale;
+  preferences.addListener(() {
+    if (preferences.locale == locale) return;
+    locale = preferences.locale;
+    unawaited(repository.resyncReminders());
+  });
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<SubscriptionRepository>.value(value: repository),
+        ChangeNotifierProvider.value(value: preferences),
+        Provider<ReminderService>.value(value: reminders),
+      ],
+      child: SubtrackApp(
+        openRequests: reminders.taps,
+        initialId: reminders.launchedSubscriptionId,
+      ),
+    ),
+  );
+}

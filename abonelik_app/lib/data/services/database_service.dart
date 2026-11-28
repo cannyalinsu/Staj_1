@@ -1,0 +1,70 @@
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+/// Yerel SQLite veritabanını açar ve tabloları oluşturur.
+///
+/// Testlerde [factory] olarak `sqflite_common_ffi`'nin bellek içi
+/// veritabanı verilir; uygulamada varsayılan sqflite kullanılır.
+class DatabaseService {
+  DatabaseService({DatabaseFactory? factory, this._path})
+    : _factory = factory ?? databaseFactory;
+
+  static const _fileName = 'subtrack.db';
+
+  /// Tablo yapısı her değiştiğinde 1 artırılır ve [_onUpgrade]'a
+  /// eski sürümden geçiş adımı eklenir.
+  ///
+  /// Sürüm 1: subscriptions
+  static const version = 1;
+
+  final DatabaseFactory _factory;
+  final String? _path;
+  Database? _db;
+
+  Database get db {
+    final db = _db;
+    if (db == null) {
+      throw StateError('DatabaseService.open() çağrılmadan önce kullanıldı.');
+    }
+    return db;
+  }
+
+  Future<void> open() async {
+    final path = _path ?? p.join(await _factory.getDatabasesPath(), _fileName);
+    _db = await _factory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: version,
+        onCreate: _onCreate,
+        onUpgrade: _onUpgrade,
+      ),
+    );
+  }
+
+  Future<void> close() async {
+    await _db?.close();
+    _db = null;
+  }
+
+  Future<void> _onCreate(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL,
+        cycle_unit TEXT NOT NULL,
+        cycle_count INTEGER NOT NULL,
+        start_date TEXT NOT NULL,
+        category TEXT NOT NULL,
+        color INTEGER NOT NULL,
+        remind_days INTEGER,
+        note TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+  }
+
+  Future<void> _onUpgrade(Database db, int from, int to) async {
+    // Sürüm 2'de buraya geçiş adımları eklenecek.
+  }
+}
