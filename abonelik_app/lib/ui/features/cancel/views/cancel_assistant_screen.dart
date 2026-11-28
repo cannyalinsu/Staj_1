@@ -6,6 +6,7 @@ import '../../../../data/catalog/popular_services.dart';
 import '../../../../l10n/app_strings.dart';
 import '../../../../utils/money.dart';
 import '../../../core/themes/app_theme.dart';
+import '../../../core/view_models/pro_status.dart';
 import '../../../core/widgets/brutal.dart';
 import '../../../core/widgets/deadline_card.dart';
 import '../../../core/widgets/monogram.dart';
@@ -45,6 +46,7 @@ class _CancelAssistantScreenState extends State<CancelAssistantScreen> {
   }
 
   Future<void> _letter() async {
+    if (!requirePro(context)) return;
     final s = AppStrings.of(context);
     final path = await showModalBottomSheet<String>(
       context: context,

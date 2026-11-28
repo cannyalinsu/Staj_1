@@ -1,3 +1,4 @@
+import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import '../../../../utils/money.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/brutal.dart';
 import '../../../core/widgets/monogram.dart';
+import '../../../core/view_models/pro_status.dart';
 import '../../../core/widgets/top_bar.dart';
 import '../view_models/subscriptions_view_model.dart';
 
@@ -53,7 +55,11 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                 BrutalButton(
                   label: s.addSubscription,
                   icon: Icons.add_sharp,
-                  onPressed: () => context.push(Routes.newSubscription),
+                  onPressed: () => context.push(
+                    context.read<ProStatus>().canAdd(_vm.active.length)
+                        ? Routes.newSubscription
+                        : '${Routes.pro}?reason=limit',
+                  ),
                 ),
                 if (_vm.active.isNotEmpty) ...[
                   const SizedBox(height: 28),

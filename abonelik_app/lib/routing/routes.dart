@@ -9,6 +9,7 @@ abstract final class Routes {
   static const cancelPath = '/cancel/:id';
   static const valueCheck = '/check';
   static const prices = '/prices';
+  static const pro = '/pro';
 
   static String edit(int id) => '/edit/$id';
   static String cancel(int id) => '/cancel/$id';

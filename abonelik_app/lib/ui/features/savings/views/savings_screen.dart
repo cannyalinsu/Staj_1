@@ -1,11 +1,19 @@
+import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
+
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../../l10n/app_strings.dart';
 import '../../../../routing/routes.dart';
 import '../../../../utils/money.dart';
 import '../../../core/themes/app_theme.dart';
+import '../../../core/view_models/pro_status.dart';
 import '../../../core/widgets/brutal.dart';
 import '../../../core/widgets/top_bar.dart';
 import '../view_models/savings_view_model.dart';
@@ -22,6 +30,25 @@ class SavingsScreen extends StatefulWidget {
 
 class _SavingsScreenState extends State<SavingsScreen> {
   late final SavingsViewModel _vm = widget.createViewModel();
+  final _receiptKey = GlobalKey();
+
+  /// Fişi PNG olarak paylaşır (Pro).
+  Future<void> _share() async {
+    if (!requirePro(context)) return;
+    final boundary =
+        _receiptKey.currentContext?.findRenderObject()
+            as RenderRepaintBoundary?;
+    if (boundary == null) return;
+    final image = await boundary.toImage(pixelRatio: 3);
+    final data = await image.toByteData(format: ImageByteFormat.png);
+    if (data == null) return;
+    final dir = await getTemporaryDirectory();
+    final file = File(p.join(dir.path, 'subtrack-fis.png'));
+    await file.writeAsBytes(data.buffer.asUint8List());
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile(file.path)], text: 'Subtrack'),
+    );
+  }
 
   @override
   void dispose() {
@@ -47,7 +74,25 @@ class _SavingsScreenState extends State<SavingsScreen> {
                 const SizedBox(height: 24),
                 Text(s.tabSavings, style: text.headlineSmall),
                 const SizedBox(height: 20),
-                if (_vm.summary.isEmpty) const _Empty() else _Receipt(vm: _vm),
+                if (_vm.summary.isEmpty)
+                  const _Empty()
+                else ...[
+                  // Paylaşılan görsel bu kutunun içi: zeminiyle birlikte fiş.
+                  RepaintBoundary(
+                    key: _receiptKey,
+                    child: Container(
+                      color: SubPalette.of(context).ground,
+                      padding: const EdgeInsets.fromLTRB(12, 16, 18, 22),
+                      child: _Receipt(vm: _vm),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  BrutalButton(
+                    label: s.share,
+                    icon: Icons.ios_share_sharp,
+                    onPressed: _share,
+                  ),
+                ],
               ],
             );
           },

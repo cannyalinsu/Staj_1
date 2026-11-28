@@ -1,3 +1,5 @@
+import 'package:go_router/go_router.dart';
+
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
@@ -6,12 +8,15 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../../data/services/backup_service.dart';
+import '../../../../data/services/home_widget_service.dart';
 import '../../../../data/services/reminder_service.dart';
 import '../../../../domain/models/subscription.dart';
 import '../../../../l10n/app_strings.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/view_models/preferences.dart';
+import '../../../core/view_models/pro_status.dart';
 import '../../../core/widgets/brutal.dart';
+import '../../../../routing/routes.dart';
 import '../../../../utils/money.dart';
 
 /// Tema, dil, ana para birimi ve bildirim izni.
@@ -29,7 +34,18 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  /// Widget'ı ana ekrana ekletir; başlatıcı desteklemiyorsa nasıl
+  /// ekleneceğini söyler.
+  Future<void> _pinWidget(BuildContext context) async {
+    final s = AppStrings.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await context.read<HomeWidgetService>().pin()) {
+      messenger.showSnackBar(SnackBar(content: Text(s.widgetHint)));
+    }
+  }
+
   Future<void> _export(BuildContext context) async {
+    if (!requirePro(context)) return;
     final path = await context.read<BackupService>().exportToFile(
       DateTime.now(),
     );
@@ -40,6 +56,7 @@ class SettingsScreen extends StatelessWidget {
 
   /// Yedek dosyasını seçtirir, kaç kayıt ekleneceğini sorar ve ekler.
   Future<void> _import(BuildContext context) async {
+    if (!requirePro(context)) return;
     final s = AppStrings.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final backup = context.read<BackupService>();
@@ -97,6 +114,16 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 0, 24, 32),
         children: [
+          const SizedBox(height: 8),
+          _ProCard(isPro: context.watch<ProStatus>().isPro),
+          const SizedBox(height: 16),
+          BrutalButton(
+            label: s.addWidget,
+            icon: Icons.widgets_outlined,
+            color: p.paper,
+            height: 48,
+            onPressed: () => _pinWidget(context),
+          ),
           label(s.theme),
           ChoiceGroup(
             options: [
@@ -170,6 +197,41 @@ class SettingsScreen extends StatelessWidget {
             s.backupHint,
             style: text.bodySmall?.copyWith(color: p.inkMuted),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ayarların başındaki Pro kutusu: Pro ise teşekkür, değilse Pro ekranı.
+class _ProCard extends StatelessWidget {
+  const _ProCard({required this.isPro});
+
+  final bool isPro;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final p = SubPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return BrutalBox(
+      color: p.accent,
+      onTap: () => context.push(Routes.pro),
+      semanticLabel: isPro ? s.youArePro : s.seePro,
+      child: Row(
+        children: [
+          Text(
+            'PRO',
+            style: text.headlineSmall?.copyWith(color: SubPalette.onColor),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              isPro ? s.youArePro : s.proTagline,
+              style: text.titleSmall?.copyWith(color: SubPalette.onColor),
+            ),
+          ),
+          const Icon(Icons.arrow_forward_sharp, color: SubPalette.onColor),
         ],
       ),
     );

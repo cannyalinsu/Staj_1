@@ -209,6 +209,27 @@ abstract class AppStrings {
   String get endedSection;
   String get ended;
 
+  // Pro, paylaşım, widget
+  String get proTagline;
+  List<String> get proFeatures;
+  String freeLimitReached(int count);
+  String get planYearly;
+  String get planLifetime;
+  String yearlyPrice(String price);
+  String lifetimePrice(String price);
+  String get recommended;
+  String get buyPro;
+  String get restorePurchases;
+  String get storeUnavailable;
+  String get subscriptionTerms;
+  String get youArePro;
+  String get seePro;
+  String get share;
+  String get widgetNext;
+  String get widgetLocked;
+  String get widgetHint;
+  String get addWidget;
+
   // Ayarlar
   String get theme;
   String get themeSystem;
@@ -678,6 +699,58 @@ class AppStringsTr extends AppStrings {
   String get endedSection => 'Biten taksitler';
   @override
   String get ended => 'Bitti';
+
+  @override
+  String get proTagline => 'Her ay daha fazla para cebinde kalsın.';
+  @override
+  List<String> get proFeatures => const [
+    'Sınırsız abonelik',
+    'Zam radarı ayrıntıları',
+    'İptal dilekçesi (PDF)',
+    'Yedekleme ve geri yükleme',
+    'Ana ekran widget\'ı',
+    'Tasarruf fişini paylaşma',
+  ];
+  @override
+  String freeLimitReached(int count) =>
+      'Ücretsiz sürümde en fazla $count abonelik ekleyebilirsin.';
+  @override
+  String get planYearly => 'Yıllık';
+  @override
+  String get planLifetime => 'Ömür boyu';
+  @override
+  String yearlyPrice(String price) => '$price / yıl';
+  @override
+  String lifetimePrice(String price) => '$price · tek ödeme';
+  @override
+  String get recommended => 'Önerilen';
+  @override
+  String get buyPro => 'Pro\'ya geç';
+  @override
+  String get restorePurchases => 'Satın alımı geri yükle';
+  @override
+  String get storeUnavailable =>
+      'Mağazaya ulaşılamadı. İnternet bağlantını ve Google Play hesabını '
+      'kontrol et.';
+  @override
+  String get subscriptionTerms =>
+      'Yıllık plan, iptal edilmediği sürece her yıl yenilenir. Google Play › '
+      'Abonelikler bölümünden istediğin zaman iptal edebilirsin.';
+  @override
+  String get youArePro => 'Pro\'sun, teşekkürler!';
+  @override
+  String get seePro => 'Pro\'yu incele';
+  @override
+  String get share => 'Paylaş';
+  @override
+  String get widgetNext => 'Sonraki';
+  @override
+  String get widgetLocked => 'Widget Pro ile açılır';
+  @override
+  String get addWidget => 'Ana ekrana widget ekle';
+  @override
+  String get widgetHint =>
+      'Widget: ana ekrana uzun bas › Widget\'lar › Subtrack.';
 
   @override
   String get theme => 'Tema';
@@ -1155,6 +1228,57 @@ class AppStringsEn extends AppStrings {
   String get ended => 'Paid off';
 
   @override
+  String get proTagline => 'Keep more of your money every month.';
+  @override
+  List<String> get proFeatures => const [
+    'Unlimited subscriptions',
+    'Price radar details',
+    'Cancellation letter (PDF)',
+    'Backup and restore',
+    'Home screen widget',
+    'Share your savings receipt',
+  ];
+  @override
+  String freeLimitReached(int count) =>
+      'The free version holds up to $count subscriptions.';
+  @override
+  String get planYearly => 'Yearly';
+  @override
+  String get planLifetime => 'Lifetime';
+  @override
+  String yearlyPrice(String price) => '$price / year';
+  @override
+  String lifetimePrice(String price) => '$price · one-time';
+  @override
+  String get recommended => 'Recommended';
+  @override
+  String get buyPro => 'Get Pro';
+  @override
+  String get restorePurchases => 'Restore purchase';
+  @override
+  String get storeUnavailable =>
+      'Couldn’t reach the store. Check your connection and Google Play account.';
+  @override
+  String get subscriptionTerms =>
+      'The yearly plan renews every year until cancelled. You can cancel any '
+      'time in Google Play › Subscriptions.';
+  @override
+  String get youArePro => 'You’re Pro. Thank you!';
+  @override
+  String get seePro => 'See Pro';
+  @override
+  String get share => 'Share';
+  @override
+  String get widgetNext => 'Next';
+  @override
+  String get widgetLocked => 'Widget unlocks with Pro';
+  @override
+  String get addWidget => 'Add widget to home screen';
+  @override
+  String get widgetHint =>
+      'Widget: long-press your home screen › Widgets › Subtrack.';
+
+  @override
   String get theme => 'Theme';
   @override
   String get themeSystem => 'System';
@@ -1626,6 +1750,57 @@ class AppStringsDe extends AppStrings {
   String get endedSection => 'Abbezahlt';
   @override
   String get ended => 'Abbezahlt';
+
+  @override
+  String get proTagline => 'Jeden Monat mehr Geld behalten.';
+  @override
+  List<String> get proFeatures => const [
+    'Unbegrenzt viele Abos',
+    'Preisradar im Detail',
+    'Kündigungsschreiben (PDF)',
+    'Sichern und wiederherstellen',
+    'Startbildschirm-Widget',
+    'Sparbeleg teilen',
+  ];
+  @override
+  String freeLimitReached(int count) =>
+      'In der Gratisversion sind bis zu $count Abos möglich.';
+  @override
+  String get planYearly => 'Jährlich';
+  @override
+  String get planLifetime => 'Lebenslang';
+  @override
+  String yearlyPrice(String price) => '$price / Jahr';
+  @override
+  String lifetimePrice(String price) => '$price · einmalig';
+  @override
+  String get recommended => 'Empfohlen';
+  @override
+  String get buyPro => 'Pro holen';
+  @override
+  String get restorePurchases => 'Kauf wiederherstellen';
+  @override
+  String get storeUnavailable =>
+      'Store nicht erreichbar. Prüfe deine Verbindung und dein Google-Play-Konto.';
+  @override
+  String get subscriptionTerms =>
+      'Der Jahresplan verlängert sich jährlich, bis du kündigst. Kündigen '
+      'kannst du jederzeit unter Google Play › Abos.';
+  @override
+  String get youArePro => 'Du bist Pro. Danke!';
+  @override
+  String get seePro => 'Pro ansehen';
+  @override
+  String get share => 'Teilen';
+  @override
+  String get widgetNext => 'Nächste';
+  @override
+  String get widgetLocked => 'Widget mit Pro freischalten';
+  @override
+  String get addWidget => 'Widget hinzufügen';
+  @override
+  String get widgetHint =>
+      'Widget: Startbildschirm lange drücken › Widgets › Subtrack.';
 
   @override
   String get theme => 'Design';

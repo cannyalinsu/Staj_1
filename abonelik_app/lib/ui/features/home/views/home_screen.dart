@@ -6,6 +6,7 @@ import '../../../../l10n/app_strings.dart';
 import '../../../../routing/routes.dart';
 import '../../../../utils/money.dart';
 import '../../../core/themes/app_theme.dart';
+import '../../../core/view_models/pro_status.dart';
 import '../../../core/widgets/brutal.dart';
 import '../../../core/widgets/deadline_card.dart';
 import '../../../core/widgets/top_bar.dart';
@@ -452,7 +453,9 @@ class _PriceRadarCard extends StatelessWidget {
         .join(' + ');
     final top = vm.increases.first;
     return BrutalBox(
-      onTap: () => context.push(Routes.prices),
+      onTap: () {
+        if (requirePro(context)) context.push(Routes.prices);
+      },
       semanticLabel:
           '${s.priceRadar}: ${s.priceIncreasesCount(vm.increases.length)}',
       child: Row(

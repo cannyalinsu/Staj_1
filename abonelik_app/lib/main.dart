@@ -16,6 +16,8 @@ import 'data/repositories/subscription_repository_local.dart';
 import 'data/repositories/usage_repository.dart';
 import 'data/services/backup_service.dart';
 import 'data/services/database_service.dart';
+import 'data/services/entitlement_service.dart';
+import 'data/services/home_widget_service.dart';
 import 'data/services/letter_service.dart';
 import 'data/services/link_service.dart';
 import 'data/services/reminder_service.dart';
@@ -23,6 +25,7 @@ import 'data/services/settings_service.dart';
 import 'dev/seed.dart';
 import 'domain/models/usage_check.dart';
 import 'ui/core/view_models/preferences.dart';
+import 'ui/core/view_models/pro_status.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -46,6 +49,18 @@ Future<void> main() async {
   await preferences.load();
 
   // Hatırlatmalar yerel saate göre ve seçili dilde zamanlanır.
+  // Pro durumu: önbellekten hemen, Google Play'den arka planda.
+  final entitlements = PlayEntitlementService(
+    prefs: SharedPreferencesAsync(),
+    forcePro: const bool.fromEnvironment('PRO'),
+  );
+  try {
+    await entitlements.init();
+  } catch (_) {
+    // Satın alma kullanılamıyorsa uygulama ücretsiz sürümle açılır.
+  }
+  final pro = ProStatus(entitlements: entitlements);
+
   final reminders = LocalReminderService(strings: () => preferences.strings);
   try {
     tzdata.initializeTimeZones();
@@ -76,6 +91,16 @@ Future<void> main() async {
   }
 
   unawaited(resync());
+
+  // Ana ekran widget'ı: veri, dil, para birimi ya da Pro değişince güncellenir.
+  final homeWidget = HomeWidgetService(
+    repository: repository,
+    currency: () => preferences.mainCurrency,
+    strings: () => preferences.strings,
+    isPro: () => pro.isPro,
+    triggers: [preferences, pro],
+  );
+  unawaited(homeWidget.update());
   var locale = preferences.locale;
   preferences.addListener(() {
     if (preferences.locale == locale) return;
@@ -90,6 +115,8 @@ Future<void> main() async {
         ChangeNotifierProvider<UsageRepository>.value(value: usage),
         ChangeNotifierProvider.value(value: preferences),
         Provider<ReminderService>.value(value: reminders),
+        ChangeNotifierProvider.value(value: pro),
+        Provider.value(value: homeWidget),
         Provider<LinkService>(create: (_) => UrlLauncherLinkService()),
         Provider(create: (_) => LetterService()),
         Provider(create: (_) => BackupService(repository: repository)),

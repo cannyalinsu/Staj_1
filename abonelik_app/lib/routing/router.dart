@@ -9,6 +9,7 @@ import '../ui/features/edit/view_models/edit_view_model.dart';
 import '../ui/features/edit/views/edit_screen.dart';
 import '../ui/features/home/view_models/home_view_model.dart';
 import '../ui/features/home/views/home_screen.dart';
+import '../ui/features/pro/views/pro_screen.dart';
 import '../ui/features/prices/view_models/price_radar_view_model.dart';
 import '../ui/features/prices/views/price_radar_screen.dart';
 import '../ui/features/savings/view_models/savings_view_model.dart';
@@ -119,6 +120,12 @@ GoRouter createRouter() => GoRouter(
       path: Routes.prices,
       builder: (context, state) => PriceRadarScreen(
         createViewModel: () => PriceRadarViewModel(repository: context.read()),
+      ),
+    ),
+    GoRoute(
+      path: Routes.pro,
+      builder: (context, state) => ProScreen(
+        limitReached: state.uri.queryParameters['reason'] == 'limit',
       ),
     ),
     GoRoute(
