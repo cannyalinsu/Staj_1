@@ -245,6 +245,9 @@ class SubPalette extends ThemeExtension<SubPalette> {
   /// temadan bağımsız.
   static const onColor = Color(0xFF111111);
 
+  /// Kırmızı (damga) zemin üstündeki yazı; siyah yeterli kontrast vermez.
+  static const onStamp = Color(0xFFFFFFFF);
+
   static const _tiles = [
     Color(0xFFFF6B6B),
     Color(0xFFFFD23F),

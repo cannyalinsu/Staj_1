@@ -60,6 +60,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 18),
                   ],
                   if (_vm.alerts.isNotEmpty) const SizedBox(height: 6),
+                  if (_vm.increases.isNotEmpty) ...[
+                    _PriceRadarCard(vm: _vm),
+                    const SizedBox(height: 24),
+                  ],
                   if (_vm.pendingChecks > 0) ...[
                     _ValueCheckCard(
                       pending: _vm.pendingChecks,
@@ -307,12 +311,10 @@ class _UpcomingReceipt extends StatelessWidget {
                   onTap: () => context.push(Routes.edit(p.subscription.id!)),
                   child: LeaderRow(
                     leading: dateLabel(p),
-                    left: p.subscription.name,
-                    right: formatMoney(
-                      p.subscription.amountMinor,
-                      p.subscription.currency,
-                      locale,
-                    ),
+                    left: _receiptName(p),
+                    right:
+                        '${p.subscription.isVariable ? '≈' : ''}'
+                        '${formatMoney(p.subscription.amountMinor, p.subscription.currency, locale)}',
                   ),
                 ),
               ),
@@ -432,4 +434,76 @@ class _ValueCheckCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Zam radarı kartı: son 12 ayda zamlanan abonelikler ve yıllık etkisi.
+class _PriceRadarCard extends StatelessWidget {
+  const _PriceRadarCard({required this.vm});
+
+  final HomeViewModel vm;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final p = SubPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    final cost = vm.increaseCost.entries
+        .map((e) => formatMoneyShort(e.value, e.key, s.localeName))
+        .join(' + ');
+    final top = vm.increases.first;
+    return BrutalBox(
+      onTap: () => context.push(Routes.prices),
+      semanticLabel:
+          '${s.priceRadar}: ${s.priceIncreasesCount(vm.increases.length)}',
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            color: p.stamp,
+            alignment: Alignment.center,
+            child: Text(
+              s.percent(top.percent),
+              style: AppTheme.monoStyle(
+                context,
+                size: 13,
+                color: SubPalette.onStamp,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MonoLabel(
+                  '${s.priceRadar} · ${s.last12Months}',
+                  size: 11,
+                  color: p.inkMuted,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  s.priceIncreasesCount(vm.increases.length),
+                  style: text.titleMedium,
+                ),
+                Text(
+                  s.extraPerYear(cost),
+                  style: AppTheme.monoStyle(context, size: 12, color: p.stamp),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.arrow_forward_sharp, color: p.ink),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fiş satırındaki ad; taksitlerde kaçıncı taksit olduğu da yazılır.
+String _receiptName(UpcomingPayment p) {
+  final s = p.subscription;
+  final total = s.installments;
+  if (total == null) return s.name;
+  return '${s.name} ${s.paidInstallments(p.date) + 1}/$total';
 }

@@ -123,11 +123,14 @@ class LocalReminderService implements ReminderService {
     final dateFormat = DateFormat.MMMMd(strings.localeName);
 
     // Bildirim zamanı geçmiş ödemeleri atla; sonraki _ahead tanesini kur.
-    var due = subscription.nextPayment(now);
+    // Taksitler bitince ödeme kalmaz.
+    final upcoming = subscription.paymentsBetween(
+      now,
+      DateTime(now.year + 2, now.month, now.day),
+    );
     var slot = 0;
-    var guard = 0;
-    while (slot < _ahead && guard < 50) {
-      guard++;
+    for (final due in upcoming) {
+      if (slot >= _ahead) break;
       final at = DateTime(due.year, due.month, due.day - daysBefore, _hour);
       if (at.isAfter(now)) {
         await android.zonedSchedule(
@@ -143,9 +146,6 @@ class LocalReminderService implements ReminderService {
         );
         slot++;
       }
-      due = subscription.nextPayment(
-        DateTime(due.year, due.month, due.day + 1),
-      );
     }
   }
 

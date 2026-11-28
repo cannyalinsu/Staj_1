@@ -34,6 +34,10 @@ class SubscriptionsViewModel extends ChangeNotifier {
 
   List<Subscription> _active = const [];
   List<Subscription> _cancelled = const [];
+  List<Subscription> _ended = const [];
+
+  /// Bütün taksitleri ödenmiş alışverişler.
+  List<Subscription> get ended => _ended;
 
   /// Aktifler: önce ana para birimindekiler, aylık maliyeti yüksek olan üstte.
   List<Subscription> get active => _active;
@@ -42,6 +46,8 @@ class SubscriptionsViewModel extends ChangeNotifier {
   List<Subscription> get cancelled => _cancelled;
 
   DateTime nextPayment(Subscription s) => s.nextPayment(_clock());
+
+  int paidInstallments(Subscription s) => s.paidInstallments(_clock());
 
   /// Son değer kontrolünde (bu ay ya da geçen ay) hiç kullanılmadı denmiş.
   bool isUnused(Subscription s) {
@@ -65,7 +71,9 @@ class SubscriptionsViewModel extends ChangeNotifier {
 
   void _sort() {
     final main = _preferences.mainCurrency;
-    _active = _all.where((s) => s.isActive).toList()
+    final now = _clock();
+    _ended = _all.where((s) => s.isActive && s.hasEnded(now)).toList();
+    _active = _all.where((s) => s.isActive && !s.hasEnded(now)).toList()
       ..sort((a, b) {
         final aMain = a.currency == main ? 0 : 1;
         final bMain = b.currency == main ? 0 : 1;

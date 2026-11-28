@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/catalog/popular_services.dart';
 import '../../../../data/repositories/subscription_repository.dart';
+import '../../../../domain/models/price_history.dart';
 import '../../../../domain/models/subscription.dart';
 import '../../../../utils/money.dart';
 
@@ -78,6 +79,18 @@ class EditViewModel extends ChangeNotifier {
   int? _renewMonths;
   int? get renewMonths => _renewMonths;
 
+  bool _isVariable = false;
+  bool get isVariable => _isVariable;
+
+  int? _installments;
+  int? get installments => _installments;
+
+  List<AmountEntry> _history = const [];
+
+  /// Tutar geçmişi, yeniden eskiye.
+  List<AmountEntry> get history =>
+      AmountEntry.normalize(_history).reversed.toList();
+
   String cancelUrl = '';
   String initialCancelUrl = '';
 
@@ -137,6 +150,10 @@ class EditViewModel extends ChangeNotifier {
         _remindDaysBefore = s.remindDaysBefore;
         _cancelledAt = s.cancelledAt;
         _isTrial = s.isTrial;
+        _isVariable = s.isVariable;
+        _installments = s.installments;
+        _history = await _repository.amountHistory(id);
+        if (_disposed) return;
         _commitmentEnd = s.commitmentEnd;
         _noticeDays = s.noticeDays;
         _renewMonths = s.renewMonths;
@@ -219,6 +236,36 @@ class EditViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Değişken tutarlı fatura; taksitle birlikte olmaz.
+  void setVariable(bool value) {
+    _isVariable = value;
+    if (value) _installments = null;
+    notifyListeners();
+  }
+
+  /// Taksit sayısı; `null` düzenli ödeme. Taksitler aylıktır.
+  void setInstallments(int? value) {
+    _installments = value;
+    if (value != null) {
+      _isVariable = false;
+      _cycleUnit = CycleUnit.month;
+      _cycleCount = 1;
+      _customCycle = false;
+    }
+    notifyListeners();
+  }
+
+  /// Değişken faturanın gerçek tutarını kaydeder; tahmin bu tutar olur.
+  Future<void> recordBill(int amountMinor, DateTime date) async {
+    final id = subscriptionId;
+    if (id == null) return;
+    await _repository.recordAmount(id, amountMinor, date);
+    _history = await _repository.amountHistory(id);
+    final latest = AmountEntry.normalize(_history).last;
+    amountText = initialAmount = editableMoney(latest.amountMinor, locale);
+    if (!_disposed) notifyListeners();
+  }
+
   /// Deneme sürümünde: ilk ödeme tarihi deneme bitişidir.
   void setTrial(bool value) {
     _isTrial = value;
@@ -276,6 +323,8 @@ class EditViewModel extends ChangeNotifier {
     noticeDays: _commitmentEnd == null ? 0 : _noticeDays,
     renewMonths: _commitmentEnd == null ? null : _renewMonths,
     cancelUrl: cancelUrl.trim(),
+    isVariable: _isVariable,
+    installments: _installments,
   );
 
   /// İptal edildi olarak işaretleyip kaydeder (bugünün tarihiyle).

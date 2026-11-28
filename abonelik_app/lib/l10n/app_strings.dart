@@ -187,6 +187,28 @@ abstract class AppStrings {
   String get valueCheckNotifBody;
   String get close;
 
+  // Zam radarı, fatura, taksit
+  String get priceRadar;
+  String priceIncreasesCount(int count);
+  String extraPerYear(String amount);
+  String get priceRadarHero;
+  String get last12Months;
+  String get noPriceChanges;
+  String sinceDate(String date);
+  String percent(double value);
+  String get amountHistoryTitle;
+  String get variableLabel;
+  String get estimated;
+  String get enterBill;
+  String get billDate;
+  String get installmentLabel;
+  String get installmentCount;
+  String get installmentAmountHint;
+  String installmentTotal(String amount);
+  String installmentProgress(int paid, int total);
+  String get endedSection;
+  String get ended;
+
   // Ayarlar
   String get theme;
   String get themeSystem;
@@ -608,6 +630,54 @@ class AppStringsTr extends AppStrings {
       'Abonelikler bu ay değdi mi? Bir dakikanı al.';
   @override
   String get close => 'Kapat';
+
+  @override
+  String get priceRadar => 'Zam radarı';
+  @override
+  String priceIncreasesCount(int count) => '$count abonelik zamlandı';
+  @override
+  String extraPerYear(String amount) => 'Yılda +$amount fazla';
+  @override
+  String get priceRadarHero => 'Zamların yıllık etkisi';
+  @override
+  String get last12Months => 'Son 12 ay';
+  @override
+  String get noPriceChanges =>
+      'Son 12 ayda zam yok. Bir abonelik zamlandığında tutarını güncelle; '
+      'radar farkı burada gösterir.';
+  @override
+  String sinceDate(String date) => '$date tarihinden beri';
+  @override
+  String percent(double value) {
+    final n = value.abs().round();
+    return value >= 0 ? '+%$n' : '-%$n';
+  }
+
+  @override
+  String get amountHistoryTitle => 'Tutar geçmişi';
+  @override
+  String get variableLabel => 'Tutarı her ay değişiyor (fatura)';
+  @override
+  String get estimated => 'Tahmini';
+  @override
+  String get enterBill => 'Fatura tutarı gir';
+  @override
+  String get billDate => 'Fatura dönemi';
+  @override
+  String get installmentLabel => 'Taksitli alışveriş';
+  @override
+  String get installmentCount => 'Taksit sayısı';
+  @override
+  String get installmentAmountHint =>
+      'Yukarıdaki tutar alanına bir taksitin tutarını yaz.';
+  @override
+  String installmentTotal(String amount) => 'Toplam $amount';
+  @override
+  String installmentProgress(int paid, int total) => '$paid/$total taksit';
+  @override
+  String get endedSection => 'Biten taksitler';
+  @override
+  String get ended => 'Bitti';
 
   @override
   String get theme => 'Tema';
@@ -1035,6 +1105,56 @@ class AppStringsEn extends AppStrings {
   String get close => 'Close';
 
   @override
+  String get priceRadar => 'Price radar';
+  @override
+  String priceIncreasesCount(int count) => count == 1
+      ? '1 subscription got pricier'
+      : '$count subscriptions got pricier';
+  @override
+  String extraPerYear(String amount) => '+$amount a year more';
+  @override
+  String get priceRadarHero => 'Yearly cost of price rises';
+  @override
+  String get last12Months => 'Last 12 months';
+  @override
+  String get noPriceChanges =>
+      'No price rises in the last 12 months. When a subscription gets '
+      'pricier, update its amount and the radar shows the difference here.';
+  @override
+  String sinceDate(String date) => 'since $date';
+  @override
+  String percent(double value) {
+    final n = value.abs().round();
+    return value >= 0 ? '+$n%' : '-$n%';
+  }
+
+  @override
+  String get amountHistoryTitle => 'Amount history';
+  @override
+  String get variableLabel => 'Amount changes every time (bill)';
+  @override
+  String get estimated => 'Estimated';
+  @override
+  String get enterBill => 'Enter bill amount';
+  @override
+  String get billDate => 'Billing date';
+  @override
+  String get installmentLabel => 'Paid in instalments';
+  @override
+  String get installmentCount => 'Number of instalments';
+  @override
+  String get installmentAmountHint =>
+      'Enter the amount of one instalment in the amount field above.';
+  @override
+  String installmentTotal(String amount) => 'Total $amount';
+  @override
+  String installmentProgress(int paid, int total) => '$paid/$total paid';
+  @override
+  String get endedSection => 'Paid off';
+  @override
+  String get ended => 'Paid off';
+
+  @override
   String get theme => 'Theme';
   @override
   String get themeSystem => 'System';
@@ -1457,6 +1577,55 @@ class AppStringsDe extends AppStrings {
       'Haben sich deine Abos diesen Monat gelohnt? Nimm dir eine Minute.';
   @override
   String get close => 'Schließen';
+
+  @override
+  String get priceRadar => 'Preisradar';
+  @override
+  String priceIncreasesCount(int count) =>
+      count == 1 ? '1 Abo wurde teurer' : '$count Abos wurden teurer';
+  @override
+  String extraPerYear(String amount) => '+$amount pro Jahr mehr';
+  @override
+  String get priceRadarHero => 'Mehrkosten durch Preiserhöhungen';
+  @override
+  String get last12Months => 'Letzte 12 Monate';
+  @override
+  String get noPriceChanges =>
+      'Keine Preiserhöhungen in den letzten 12 Monaten. Wird ein Abo teurer, '
+      'aktualisiere den Betrag – das Radar zeigt hier den Unterschied.';
+  @override
+  String sinceDate(String date) => 'seit $date';
+  @override
+  String percent(double value) {
+    final n = value.abs().round();
+    return value >= 0 ? '+$n %' : '-$n %';
+  }
+
+  @override
+  String get amountHistoryTitle => 'Betragsverlauf';
+  @override
+  String get variableLabel => 'Betrag ändert sich jedes Mal (Rechnung)';
+  @override
+  String get estimated => 'Geschätzt';
+  @override
+  String get enterBill => 'Rechnungsbetrag eingeben';
+  @override
+  String get billDate => 'Rechnungsdatum';
+  @override
+  String get installmentLabel => 'Ratenzahlung';
+  @override
+  String get installmentCount => 'Anzahl der Raten';
+  @override
+  String get installmentAmountHint =>
+      'Gib oben im Betragsfeld den Betrag einer Rate ein.';
+  @override
+  String installmentTotal(String amount) => 'Gesamt $amount';
+  @override
+  String installmentProgress(int paid, int total) => '$paid/$total Raten';
+  @override
+  String get endedSection => 'Abbezahlt';
+  @override
+  String get ended => 'Abbezahlt';
 
   @override
   String get theme => 'Design';

@@ -100,6 +100,35 @@ Future<void> seedIfEmpty(SubscriptionRepository repository) async {
       ),
     );
   }
+  // Zam radarı ve fatura geçmişi görünsün.
+  DateTime ago(int months, int d) => DateTime(now.year, now.month - months, d);
+  for (final s in await repository.getAll()) {
+    final id = s.id!;
+    switch (s.name) {
+      case 'Netflix':
+        await repository.recordAmount(id, 18999, s.startDate);
+        await repository.recordAmount(id, 22999, ago(1, 1));
+      case 'Spotify':
+        await repository.recordAmount(id, 5999, s.startDate);
+        await repository.recordAmount(id, 9999, ago(1, 1));
+      case 'Elektrik':
+        await repository.save(s.copyWith(isVariable: true));
+        await repository.recordAmount(id, 72000, ago(2, 22));
+        await repository.recordAmount(id, 91000, ago(1, 22));
+        await repository.recordAmount(id, 85000, ago(0, 1));
+    }
+  }
+  await repository.save(
+    Subscription(
+      name: 'Telefon',
+      amountMinor: 250000,
+      currency: 'TRY',
+      startDate: ago(4, 8),
+      category: SubscriptionCategory.phone,
+      colorIndex: color++,
+      installments: 12,
+    ),
+  );
   // Son iptal günü kartları görünsün: taahhütlü spor salonu ve deneme.
   for (final s in await repository.getAll()) {
     if (s.name == 'Spor salonu') {

@@ -73,9 +73,27 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                       padding: const EdgeInsets.only(bottom: 14),
                       child: _SubscriptionCard(
                         subscription: sub,
-                        trailing: DateFormat.MMMd(s.localeName)
-                            .format(_vm.nextPayment(sub)),
+                        trailing: sub.isInstallment
+                            ? s.installmentProgress(
+                                _vm.paidInstallments(sub),
+                                sub.installments!,
+                              )
+                            : DateFormat.MMMd(s.localeName)
+                                  .format(_vm.nextPayment(sub)),
                         unused: _vm.isUnused(sub),
+                      ),
+                    ),
+                ],
+                if (_vm.ended.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  MonoLabel('${s.endedSection} · ${_vm.ended.length}'),
+                  const SizedBox(height: 12),
+                  for (final sub in _vm.ended)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: _SubscriptionCard(
+                        subscription: sub,
+                        trailing: s.ended,
                       ),
                     ),
                 ],
@@ -171,7 +189,8 @@ class _SubscriptionCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                formatMoney(sub.amountMinor, sub.currency, s.localeName),
+                '${sub.isVariable ? '≈' : ''}'
+                '${formatMoney(sub.amountMinor, sub.currency, s.localeName)}',
                 style: AppTheme.monoStyle(
                   context,
                   size: 15,

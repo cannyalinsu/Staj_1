@@ -9,6 +9,8 @@ import '../ui/features/edit/view_models/edit_view_model.dart';
 import '../ui/features/edit/views/edit_screen.dart';
 import '../ui/features/home/view_models/home_view_model.dart';
 import '../ui/features/home/views/home_screen.dart';
+import '../ui/features/prices/view_models/price_radar_view_model.dart';
+import '../ui/features/prices/views/price_radar_screen.dart';
 import '../ui/features/savings/view_models/savings_view_model.dart';
 import '../ui/features/savings/views/savings_screen.dart';
 import '../ui/features/settings/views/settings_screen.dart';
@@ -111,6 +113,12 @@ GoRouter createRouter() => GoRouter(
           subscriptions: context.read(),
           usage: context.read(),
         ),
+      ),
+    ),
+    GoRoute(
+      path: Routes.prices,
+      builder: (context, state) => PriceRadarScreen(
+        createViewModel: () => PriceRadarViewModel(repository: context.read()),
       ),
     ),
     GoRoute(

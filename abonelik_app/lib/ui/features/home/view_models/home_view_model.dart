@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/subscription_repository.dart';
 import '../../../../data/repositories/usage_repository.dart';
+import '../../../../domain/models/price_history.dart';
 import '../../../../domain/models/savings.dart';
 import '../../../../domain/models/subscription.dart';
 import '../../../../domain/models/usage_check.dart';
@@ -53,6 +54,23 @@ class HomeViewModel extends ChangeNotifier {
 
   /// Bu ay değer kontrolü yapılmamış abonelik sayısı.
   int get pendingChecks => _pendingChecks;
+
+  Map<int, List<AmountEntry>> _history = const {};
+  List<PriceTrend> _increases = const [];
+
+  /// Son 12 ayda zamlanan abonelikler, en çok zamlanan önce.
+  List<PriceTrend> get increases => _increases;
+
+  /// Zamların yıllık etkisi, para birimine göre (kuruş).
+  Map<String, double> get increaseCost {
+    final result = <String, double>{};
+    for (final t in _increases) {
+      final c = t.subscription.currency;
+      result[c] = (result[c] ?? 0) + t.extraPerYear;
+    }
+    return result;
+  }
+
   final Preferences _preferences;
   final DateTime Function() _clock;
 
@@ -108,10 +126,12 @@ class HomeViewModel extends ChangeNotifier {
 
   Future<void> load() async {
     final all = await _repository.getAll();
+    final history = await _repository.allAmountHistory();
     final now = _clock();
     final checked = await _usage.getForMonth(DateTime(now.year, now.month));
     if (_disposed) return;
     _all = all;
+    _history = history;
     _checkedThisMonth = {for (final c in checked) c.subscriptionId};
     _loading = false;
     _recompute();
@@ -134,13 +154,16 @@ class HomeViewModel extends ChangeNotifier {
     final remaining = <String, int>{};
     final yearly = <String, double>{};
     final alerts = <(Subscription, CancelDeadline)>[];
+    final increases = <PriceTrend>[];
 
     for (final s in _all.where((s) => s.isActive)) {
       final deadline = s.cancelDeadline(_today);
       if (deadline != null && deadline.daysLeft(_today) <= alertDays) {
         alerts.add((s, deadline));
       }
-      yearly[s.currency] = (yearly[s.currency] ?? 0) + s.yearlyCostMinor;
+      yearly[s.currency] = (yearly[s.currency] ?? 0) + s.costWithinYear(_today);
+      final trend = PriceTrend.of(s, _history[s.id] ?? const [], _today);
+      if (trend != null && trend.increased) increases.add(trend);
       for (final date in s.paymentsBetween(monthStart, monthEnd)) {
         month[s.currency] = (month[s.currency] ?? 0) + s.amountMinor;
         if (!date.isBefore(_today)) {
@@ -169,6 +192,8 @@ class HomeViewModel extends ChangeNotifier {
     });
     alerts.sort((a, b) => a.$2.date.compareTo(b.$2.date));
     _alerts = alerts;
+    increases.sort((a, b) => b.percent.compareTo(a.percent));
+    _increases = increases;
     _upcoming = upcoming;
     _upcomingTotals = upcomingTotals;
     _monthTotals = month;

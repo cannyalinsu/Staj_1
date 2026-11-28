@@ -64,11 +64,13 @@ class UsageCheck {
   }
 }
 
-/// Kira, fatura, sigorta gibi kullanıma bağlı olmayan ödemeler değer
+/// Kira, fatura, sigorta ve taksit gibi kullanıma bağlı olmayan ödemeler değer
 /// kontrolüne girmez.
 bool needsUsageCheck(Subscription s) =>
     s.isActive &&
     s.id != null &&
+    !s.isVariable &&
+    !s.isInstallment &&
     !const {
       SubscriptionCategory.housing,
       SubscriptionCategory.utilities,

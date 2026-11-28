@@ -18,7 +18,8 @@ class DatabaseService {
   /// Sürüm 2: subscriptions.cancelled_at (iptal edilenler, tasarruf)
   /// Sürüm 3: deneme, sözleşme bitişi, bildirim süresi, uzama, iptal bağlantısı
   /// Sürüm 4: usage_checks (aylık değer kontrolü)
-  static const version = 4;
+  /// Sürüm 5: subscriptions.is_variable, installments; amount_history
+  static const version = 5;
 
   final DatabaseFactory _factory;
   final String? _path;
@@ -68,11 +69,24 @@ class DatabaseService {
         commitment_end TEXT,
         notice_days INTEGER NOT NULL DEFAULT 0,
         renew_months INTEGER,
-        cancel_url TEXT NOT NULL DEFAULT ''
+        cancel_url TEXT NOT NULL DEFAULT '',
+        is_variable INTEGER NOT NULL DEFAULT 0,
+        installments INTEGER
       )
     ''');
     await _createUsageChecks(db);
+    await _createAmountHistory(db);
   }
+
+  /// Tutar geçmişi: fiyat değişiklikleri ve değişken fatura tutarları.
+  Future<void> _createAmountHistory(Database db) => db.execute('''
+    CREATE TABLE amount_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      subscription_id INTEGER NOT NULL,
+      amount_minor INTEGER NOT NULL,
+      date TEXT NOT NULL
+    )
+  ''');
 
   /// Her abonelik için ayda bir kayıt (aynı ay tekrar yazılırsa değişir).
   Future<void> _createUsageChecks(Database db) => db.execute('''
@@ -104,5 +118,20 @@ class DatabaseService {
       }
     }
     if (from < 4) await _createUsageChecks(db);
+    if (from < 5) {
+      await db.execute(
+        'ALTER TABLE subscriptions ADD COLUMN '
+        'is_variable INTEGER NOT NULL DEFAULT 0',
+      );
+      await db.execute(
+        'ALTER TABLE subscriptions ADD COLUMN installments INTEGER',
+      );
+      await _createAmountHistory(db);
+      // Mevcut aboneliklerin bugünkü tutarı, ilk ödemeden beri geçerli sayılır.
+      await db.execute(
+        'INSERT INTO amount_history (subscription_id, amount_minor, date) '
+        'SELECT id, amount_minor, start_date FROM subscriptions',
+      );
+    }
   }
 }

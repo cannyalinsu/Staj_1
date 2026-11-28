@@ -57,6 +57,8 @@ class Subscription {
     this.noticeDays = 0,
     this.renewMonths,
     this.cancelUrl = '',
+    this.isVariable = false,
+    this.installments,
   });
 
   final int? id;
@@ -99,6 +101,16 @@ class Subscription {
   /// Servisin iptal/hesap sayfası (boş olabilir).
   final String cancelUrl;
 
+  /// Tutarı her dönem değişen fatura (elektrik, su): [amountMinor] tahmindir,
+  /// gerçek tutarlar tutar geçmişine girilir.
+  final bool isVariable;
+
+  /// Taksitli alışverişte taksit sayısı; bu kadar ödemeden sonra biter.
+  /// Düzenli aboneliklerde `null`.
+  final int? installments;
+
+  bool get isInstallment => installments != null;
+
   bool get isActive => cancelledAt == null;
 
   double get amount => amountMinor / 100;
@@ -121,8 +133,8 @@ class Subscription {
     }
   }
 
-  /// [from] gününde ya da sonrasındaki ilk ödeme tarihi.
-  DateTime nextPayment(DateTime from) {
+  /// [from] gününde ya da sonrasındaki ilk ödemenin sırası (0 = ilk).
+  int _nextIndex(DateTime from) {
     final day = _day(from);
     var n = _estimateIndex(day);
     while (n > 0 && !occurrence(n - 1).isBefore(day)) {
@@ -131,21 +143,52 @@ class Subscription {
     while (occurrence(n).isBefore(day)) {
       n++;
     }
-    return occurrence(n);
+    return n;
+  }
+
+  /// [from] gününde ya da sonrasındaki ilk ödeme tarihi. Taksitler
+  /// bittiyse son taksitin tarihi; önce [hasEnded] bakılmalı.
+  DateTime nextPayment(DateTime from) {
+    final n = _nextIndex(from);
+    final last = installments;
+    return occurrence(last != null && n >= last ? last - 1 : n);
+  }
+
+  /// Taksitli alışverişin bütün taksitleri [from] gününden önce ödendi.
+  bool hasEnded(DateTime from) {
+    final last = installments;
+    return last != null && _nextIndex(from) >= last;
+  }
+
+  /// [from] gününden önce ödenmiş taksit sayısı (taksitli değilse 0).
+  int paidInstallments(DateTime from) {
+    final last = installments;
+    if (last == null) return 0;
+    final n = _nextIndex(from);
+    return n > last ? last : n;
   }
 
   /// [start] (dahil) ile [end] (hariç) arasındaki ödeme tarihleri.
   List<DateTime> paymentsBetween(DateTime start, DateTime end) {
     final result = <DateTime>[];
-    var date = nextPayment(start);
     final limit = _day(end);
-    var n = 0;
-    while (date.isBefore(limit) && n < 400) {
+    final last = installments;
+    final first = _nextIndex(start);
+    for (var n = first; n < first + 400; n++) {
+      if (last != null && n >= last) break;
+      final date = occurrence(n);
+      if (!date.isBefore(limit)) break;
       result.add(date);
-      date = _nextAfter(date);
-      n++;
     }
     return result;
+  }
+
+  /// [from] gününden itibaren bir yılda ödenecek tutar (kuruş). Taksitlerde
+  /// kalan taksitler kadar; diğerlerinde [yearlyCostMinor].
+  double costWithinYear(DateTime from) {
+    if (installments == null) return yearlyCostMinor;
+    final end = DateTime(from.year + 1, from.month, from.day);
+    return (paymentsBetween(from, end).length * amountMinor).toDouble();
   }
 
   /// Aylık ortalama maliyet (kuruş). Yıllık 120 € → aylık 10 €.
@@ -193,9 +236,6 @@ class Subscription {
     return best;
   }
 
-  DateTime _nextAfter(DateTime date) =>
-      nextPayment(DateTime(date.year, date.month, date.day + 1));
-
   /// Döngü sayısını kabaca tahmin eder; döngüler bunu düzeltir.
   int _estimateIndex(DateTime day) {
     final s = _day(startDate);
@@ -238,6 +278,8 @@ class Subscription {
     int? noticeDays,
     int? Function()? renewMonths,
     String? cancelUrl,
+    bool? isVariable,
+    int? Function()? installments,
   }) {
     return Subscription(
       id: id ?? this.id,
@@ -261,6 +303,8 @@ class Subscription {
       noticeDays: noticeDays ?? this.noticeDays,
       renewMonths: renewMonths != null ? renewMonths() : this.renewMonths,
       cancelUrl: cancelUrl ?? this.cancelUrl,
+      isVariable: isVariable ?? this.isVariable,
+      installments: installments != null ? installments() : this.installments,
     );
   }
 
@@ -282,6 +326,8 @@ class Subscription {
     'notice_days': noticeDays,
     'renew_months': renewMonths,
     'cancel_url': cancelUrl,
+    'is_variable': isVariable ? 1 : 0,
+    'installments': installments,
   };
 
   factory Subscription.fromMap(Map<String, Object?> map) {
@@ -312,6 +358,8 @@ class Subscription {
       noticeDays: map['notice_days'] as int? ?? 0,
       renewMonths: map['renew_months'] as int?,
       cancelUrl: map['cancel_url'] as String? ?? '',
+      isVariable: map['is_variable'] == 1,
+      installments: map['installments'] as int?,
     );
   }
 

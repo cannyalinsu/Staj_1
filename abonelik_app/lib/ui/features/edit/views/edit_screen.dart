@@ -267,6 +267,20 @@ class _EditScreenState extends State<EditScreen> {
     );
   }
 
+  /// Değişken faturanın gerçek tutarını ve dönemini sorar, kaydeder.
+  Future<void> _enterBill() async {
+    final s = AppStrings.of(context);
+    final result = await showModalBottomSheet<(int, DateTime)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _BillForm(strings: s, currency: _vm.currency),
+    );
+    if (result == null) return;
+    await _vm.recordBill(result.$1, result.$2);
+    if (mounted) _amount.text = _vm.amountText;
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -432,6 +446,11 @@ class _EditScreenState extends State<EditScreen> {
             ],
           ),
         ),
+        if (_vm.isVariable)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: MonoLabel(s.estimated, size: 11, color: p.inkMuted),
+          ),
         const SizedBox(height: 18),
         TextField(
           controller: _name,
@@ -487,8 +506,51 @@ class _EditScreenState extends State<EditScreen> {
           const SizedBox(height: 14),
           _CustomCycle(vm: _vm, strings: s),
         ],
+        const SizedBox(height: 16),
+        _Toggle(
+          label: s.variableLabel,
+          value: _vm.isVariable,
+          onChanged: _vm.setVariable,
+        ),
+        _Toggle(
+          label: s.installmentLabel,
+          value: _vm.installments != null,
+          onChanged: (on) => _vm.setInstallments(on ? 12 : null),
+        ),
+        if (_vm.installments != null) ...[
+          const SizedBox(height: 10),
+          MonoLabel(s.installmentCount, size: 11, color: p.inkMuted),
+          const SizedBox(height: 8),
+          ChoiceGroup(
+            options: [
+              for (final n in const [2, 3, 6, 9, 12, 18, 24, 36])
+                ChoiceOption(
+                  label: '$n',
+                  selected: _vm.installments == n,
+                  onTap: () => _vm.setInstallments(n),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            [
+              s.installmentAmountHint,
+              if (parseMoney(_vm.amountText) case final per?)
+                s.installmentTotal(
+                  formatMoney(
+                    per * _vm.installments!,
+                    _vm.currency,
+                    s.localeName,
+                  ),
+                ),
+            ].join(' '),
+            style: text.bodySmall?.copyWith(color: p.inkMuted),
+          ),
+        ],
         _Label(_vm.isTrial ? s.trialEnds : s.firstPayment),
-        if (!_vm.isCancelled) ...[
+        if (!_vm.isCancelled &&
+            !_vm.isVariable &&
+            _vm.installments == null) ...[
           _Toggle(
             label: s.trialLabel,
             value: _vm.isTrial,
@@ -530,6 +592,10 @@ class _EditScreenState extends State<EditScreen> {
             ],
           ),
         ),
+        if (!_vm.isNew && (_vm.history.length > 1 || _vm.isVariable)) ...[
+          _Label(s.amountHistoryTitle),
+          _History(vm: _vm, onEnterBill: _enterBill),
+        ],
         if (!_vm.isCancelled) ...[
           _Label(s.reminder),
           ChoiceGroup(
@@ -795,6 +861,168 @@ class _Toggle extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Tutar geçmişi fişi: her satırda tarih, tutar ve bir öncekine göre fark.
+/// Değişken faturalarda "Fatura tutarı gir" düğmesi.
+class _History extends StatelessWidget {
+  const _History({required this.vm, required this.onEnterBill});
+
+  final EditViewModel vm;
+  final VoidCallback onEnterBill;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final p = SubPalette.of(context);
+    final history = vm.history;
+    final dateFormat = DateFormat.yMMMd(s.localeName);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (history.isNotEmpty)
+          ReceiptPaper(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, e) in history.indexed) ...[
+                  LeaderRow(
+                    left: dateFormat.format(e.date),
+                    right: formatMoney(
+                      e.amountMinor,
+                      vm.currency,
+                      s.localeName,
+                    ),
+                    bold: i == 0,
+                  ),
+                  if (i + 1 < history.length && history[i + 1].amountMinor > 0)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        s.percent(
+                          (e.amountMinor - history[i + 1].amountMinor) /
+                              history[i + 1].amountMinor *
+                              100,
+                        ),
+                        style: AppTheme.monoStyle(
+                          context,
+                          size: 11,
+                          color: e.amountMinor > history[i + 1].amountMinor
+                              ? p.stamp
+                              : p.inkMuted,
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        if (vm.isVariable) ...[
+          const SizedBox(height: 16),
+          BrutalButton(
+            label: s.enterBill,
+            icon: Icons.receipt_long_sharp,
+            color: p.paper,
+            height: 48,
+            onPressed: onEnterBill,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Fatura tutarı ve dönemi formu; (kuruş, tarih) döndürür.
+class _BillForm extends StatefulWidget {
+  const _BillForm({required this.strings, required this.currency});
+
+  final AppStrings strings;
+  final String currency;
+
+  @override
+  State<_BillForm> createState() => _BillFormState();
+}
+
+class _BillFormState extends State<_BillForm> {
+  final _amount = TextEditingController();
+  DateTime _date = DateTime.now();
+  bool _invalid = false;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) setState(() => _date = picked);
+  }
+
+  void _submit() {
+    final amount = parseMoney(_amount.text);
+    if (amount == null) {
+      setState(() => _invalid = true);
+      return;
+    }
+    Navigator.pop(context, (amount, DateUtils.dateOnly(_date)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.strings;
+    final p = SubPalette.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        24,
+        24 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MonoLabel(s.enterBill),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _amount,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: widget.currency,
+              errorText: _invalid ? s.amountRequired : null,
+            ),
+          ),
+          const SizedBox(height: 12),
+          BrutalBox(
+            onTap: _pickDate,
+            semanticLabel: s.billDate,
+            child: Row(
+              children: [
+                Icon(Icons.event_sharp, color: p.ink),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '${s.billDate}: '
+                    '${DateFormat.yMMMd(s.localeName).format(_date)}',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          BrutalButton(label: s.save, onPressed: _submit),
+        ],
       ),
     );
   }

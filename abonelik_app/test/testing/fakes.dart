@@ -5,6 +5,7 @@ import 'package:subtrack/data/repositories/subscription_repository.dart';
 import 'package:subtrack/data/repositories/usage_repository.dart';
 import 'package:subtrack/data/services/reminder_service.dart';
 import 'package:subtrack/data/services/settings_service.dart';
+import 'package:subtrack/domain/models/price_history.dart';
 import 'package:subtrack/domain/models/subscription.dart';
 import 'package:subtrack/domain/models/usage_check.dart';
 
@@ -37,6 +38,22 @@ class FakeSubscriptionRepository extends SubscriptionRepository {
 
   @override
   Future<void> resyncReminders() async {}
+
+  final history = <int, List<AmountEntry>>{};
+
+  @override
+  Future<List<AmountEntry>> amountHistory(int id) async => history[id] ?? [];
+
+  @override
+  Future<Map<int, List<AmountEntry>>> allAmountHistory() async => history;
+
+  @override
+  Future<void> recordAmount(int id, int amountMinor, DateTime date) async {
+    (history[id] ??= []).add(AmountEntry(date: date, amountMinor: amountMinor));
+    final latest = AmountEntry.normalize(history[id]!).last;
+    items[id] = items[id]!.copyWith(amountMinor: latest.amountMinor);
+    notifyListeners();
+  }
 }
 
 class FakeReminderService implements ReminderService {
