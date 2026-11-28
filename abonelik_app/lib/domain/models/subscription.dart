@@ -51,6 +51,7 @@ class Subscription {
     this.colorIndex = 0,
     this.remindDaysBefore,
     this.note = '',
+    this.cancelledAt,
   });
 
   final int? id;
@@ -72,6 +73,12 @@ class Subscription {
   /// Ödemeden kaç gün önce bildirim gelsin; `null` ise bildirim yok.
   final int? remindDaysBefore;
   final String note;
+
+  /// Kullanıcı iptal ettiğini işaretlediyse o gün; aktifse `null`.
+  /// İptal edilenler ödeme listesinden çıkar, tasarrufa sayılır.
+  final DateTime? cancelledAt;
+
+  bool get isActive => cancelledAt == null;
 
   double get amount => amountMinor / 100;
 
@@ -172,6 +179,7 @@ class Subscription {
     int? colorIndex,
     int? Function()? remindDaysBefore,
     String? note,
+    DateTime? Function()? cancelledAt,
   }) {
     return Subscription(
       id: id ?? this.id,
@@ -187,6 +195,7 @@ class Subscription {
           ? remindDaysBefore()
           : this.remindDaysBefore,
       note: note ?? this.note,
+      cancelledAt: cancelledAt != null ? cancelledAt() : this.cancelledAt,
     );
   }
 
@@ -202,6 +211,7 @@ class Subscription {
     'color': colorIndex,
     'remind_days': remindDaysBefore,
     'note': note,
+    'cancelled_at': cancelledAt == null ? null : _dateKey(cancelledAt!),
   };
 
   factory Subscription.fromMap(Map<String, Object?> map) {
@@ -220,6 +230,10 @@ class Subscription {
       colorIndex: map['color'] as int,
       remindDaysBefore: map['remind_days'] as int?,
       note: map['note'] as String? ?? '',
+      cancelledAt: switch (map['cancelled_at']) {
+        final String s => DateTime.parse(s),
+        _ => null,
+      },
     );
   }
 

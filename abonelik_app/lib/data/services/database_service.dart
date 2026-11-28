@@ -15,7 +15,8 @@ class DatabaseService {
   /// eski sürümden geçiş adımı eklenir.
   ///
   /// Sürüm 1: subscriptions
-  static const version = 1;
+  /// Sürüm 2: subscriptions.cancelled_at (iptal edilenler, tasarruf)
+  static const version = 2;
 
   final DatabaseFactory _factory;
   final String? _path;
@@ -59,12 +60,17 @@ class DatabaseService {
         category TEXT NOT NULL,
         color INTEGER NOT NULL,
         remind_days INTEGER,
-        note TEXT NOT NULL DEFAULT ''
+        note TEXT NOT NULL DEFAULT '',
+        cancelled_at TEXT
       )
     ''');
   }
 
   Future<void> _onUpgrade(Database db, int from, int to) async {
-    // Sürüm 2'de buraya geçiş adımları eklenecek.
+    if (from < 2) {
+      await db.execute(
+        'ALTER TABLE subscriptions ADD COLUMN cancelled_at TEXT',
+      );
+    }
   }
 }

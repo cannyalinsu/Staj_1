@@ -63,6 +63,11 @@ class EditViewModel extends ChangeNotifier {
   int? _remindDaysBefore = 1;
   int? get remindDaysBefore => _remindDaysBefore;
 
+  DateTime? _cancelledAt;
+
+  /// Kullanıcı bu aboneliği iptal ettiğini işaretlemiş mi.
+  bool get isCancelled => _cancelledAt != null;
+
   /// Kayıt denendi mi (hata mesajları ancak o zaman görünür).
   bool _submitted = false;
   bool _saving = false;
@@ -114,6 +119,7 @@ class EditViewModel extends ChangeNotifier {
         _category = s.category;
         _colorIndex = s.colorIndex;
         _remindDaysBefore = s.remindDaysBefore;
+        _cancelledAt = s.cancelledAt;
       }
     } else {
       // Yeni kayıtta renk sırayla dağılsın ki liste renkli olsun.
@@ -204,7 +210,26 @@ class EditViewModel extends ChangeNotifier {
     colorIndex: _colorIndex,
     remindDaysBefore: _remindDaysBefore,
     note: note.trim(),
+    cancelledAt: _cancelledAt,
   );
+
+  /// İptal edildi olarak işaretleyip kaydeder (bugünün tarihiyle).
+  Future<bool> markCancelled() {
+    final now = _clock();
+    return _saveWithCancelled(DateTime(now.year, now.month, now.day));
+  }
+
+  /// İptal işaretini kaldırıp kaydeder.
+  Future<bool> reactivate() => _saveWithCancelled(null);
+
+  /// Kayıt geçersizse iptal durumu eski haline döner.
+  Future<bool> _saveWithCancelled(DateTime? value) async {
+    final previous = _cancelledAt;
+    _cancelledAt = value;
+    final ok = await save();
+    if (!ok) _cancelledAt = previous;
+    return ok;
+  }
 
   /// Geçerliyse kaydeder ve `true` döner; değilse hataları gösterir.
   Future<bool> save() async {

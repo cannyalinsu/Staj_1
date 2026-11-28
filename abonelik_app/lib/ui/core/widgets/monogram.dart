@@ -5,14 +5,15 @@ import '../../../l10n/app_strings.dart';
 import '../themes/app_theme.dart';
 import 'category_icon.dart';
 
-/// Aboneliğin renkli karosu: adın ilk harfi, ad boşsa kategori ikonu.
+/// Aboneliğin renkli kare karosu: adın ilk harfi, ad boşsa kategori ikonu.
 class Monogram extends StatelessWidget {
   const Monogram({
     super.key,
     required this.name,
     required this.colorIndex,
     required this.category,
-    this.size = 44,
+    this.size = 48,
+    this.faded = false,
   });
 
   final String name;
@@ -20,34 +21,45 @@ class Monogram extends StatelessWidget {
   final SubscriptionCategory category;
   final double size;
 
+  /// İptal edilenlerde renk sönük gösterilir.
+  final bool faded;
+
   @override
   Widget build(BuildContext context) {
-    final color = SubPalette.of(context).tile(colorIndex);
-    final onColor = SubPalette.onTile(color);
+    final p = SubPalette.of(context);
     final trimmed = name.trim();
     final letter = trimmed.isEmpty
         ? null
         : AppStrings.of(context)
               .upper(String.fromCharCode(trimmed.runes.first));
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(size * 0.3),
-      ),
-      child: letter == null
-          ? Icon(categoryIcon(category), color: onColor, size: size * 0.5)
-          : Text(
-              letter,
-              style: TextStyle(
-                color: onColor,
-                fontSize: size * 0.45,
-                fontWeight: FontWeight.w800,
-                height: 1,
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: faded ? p.ground : p.tile(colorIndex),
+          border: Border.all(color: p.edge, width: Brutal.border),
+        ),
+        child: letter == null
+            ? Icon(
+                categoryIcon(category),
+                color: faded ? p.inkMuted : SubPalette.onColor,
+                size: size * 0.5,
+              )
+            : Text(
+                letter,
+                style: AppTheme.weight(
+                  TextStyle(
+                    fontFamily: AppTheme.sans,
+                    color: faded ? p.inkMuted : SubPalette.onColor,
+                    fontSize: size * 0.5,
+                    height: 1,
+                  ),
+                  FontWeight.w700,
+                ),
               ),
-            ),
+      ),
     );
   }
 }

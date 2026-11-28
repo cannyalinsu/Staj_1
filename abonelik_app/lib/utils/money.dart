@@ -47,3 +47,12 @@ String editableMoney(int amountMinor, String locale) {
   )..turnOffGrouping();
   return format.format(amountMinor / 100);
 }
+
+/// Para biriminin sembolü; kodla aynıysa (CHF) boş.
+String currencySymbol(String code, String locale) {
+  final symbol = NumberFormat.simpleCurrency(
+    locale: locale,
+    name: code,
+  ).currencySymbol;
+  return symbol == code ? '' : symbol;
+}

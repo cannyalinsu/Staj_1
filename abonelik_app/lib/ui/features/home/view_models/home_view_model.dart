@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/subscription_repository.dart';
+import '../../../../domain/models/savings.dart';
 import '../../../../domain/models/subscription.dart';
 import '../../../core/view_models/preferences.dart';
 
@@ -17,22 +18,7 @@ class UpcomingPayment {
   final int daysLeft;
 }
 
-enum UpcomingSection { thisWeek, thisMonth, later }
-
-/// Ayın bir günü için şerit işareti.
-class DayMark {
-  const DayMark({required this.day, required this.amountMinor, this.count = 0});
-
-  final int day;
-
-  /// O gün ana para biriminde ödenecek toplam (kuruş).
-  final double amountMinor;
-
-  /// O gün ödenecek abonelik sayısı (her para biriminde).
-  final int count;
-}
-
-/// Ana ekran: bu ayın toplamı, ay şeridi ve yaklaşan ödemeler.
+/// Özet sekmesi: kurtarılan para, bu ayın toplamı ve 30 günlük ödeme fişi.
 class HomeViewModel extends ChangeNotifier {
   HomeViewModel({
     required this._repository,
@@ -44,64 +30,67 @@ class HomeViewModel extends ChangeNotifier {
     load();
   }
 
+  /// Fişte gösterilen gün sayısı.
+  static const upcomingDays = 30;
+
   final SubscriptionRepository _repository;
   final Preferences _preferences;
   final DateTime Function() _clock;
 
-  List<Subscription> _subscriptions = const [];
+  List<Subscription> _all = const [];
   bool _disposed = false;
   bool _loading = true;
   bool get loading => _loading;
-  bool get isEmpty => _subscriptions.isEmpty;
-  int get count => _subscriptions.length;
+
+  /// Hiç kayıt yok (aktif ya da iptal).
+  bool get isEmpty => _all.isEmpty;
+  int get activeCount => _all.where((s) => s.isActive).length;
 
   String get mainCurrency => _preferences.mainCurrency;
 
   late DateTime _today;
   DateTime get today => _today;
 
+  SavingsSummary _savings = SavingsSummary(const []);
+  SavingsSummary get savings => _savings;
+
   List<UpcomingPayment> _upcoming = const [];
+
+  /// Önümüzdeki [upcomingDays] gündeki ödemeler (haftalıklar birden çok kez).
   List<UpcomingPayment> get upcoming => _upcoming;
+
+  Map<String, int> _upcomingTotals = const {};
+  Map<String, int> get upcomingTotals => _upcomingTotals;
 
   Map<String, int> _monthTotals = const {};
   Map<String, int> _remainingTotals = const {};
   Map<String, double> _yearlyTotals = const {};
-  List<DayMark> _days = const [];
-
-  /// Bu ayın tüm ödemeleri, para birimine göre (kuruş).
-  Map<String, int> get monthTotals => _monthTotals;
-
-  /// Bu ay bugünden sonra kalan ödemeler.
-  Map<String, int> get remainingTotals => _remainingTotals;
-
-  /// Yıllık maliyet, para birimine göre.
-  Map<String, double> get yearlyTotals => _yearlyTotals;
-
-  /// Ayın her günü için işaret (1'den ayın son gününe).
-  List<DayMark> get days => _days;
 
   int get monthTotalMain => _monthTotals[mainCurrency] ?? 0;
   int get remainingMain => _remainingTotals[mainCurrency] ?? 0;
   double get yearlyMain => _yearlyTotals[mainCurrency] ?? 0;
 
-  /// Ana para birimi dışındaki aylık toplamlar.
+  /// Ana para birimi dışındaki bu ayki toplamlar.
   Map<String, int> get otherMonthTotals => {
     for (final e in _monthTotals.entries)
       if (e.key != mainCurrency) e.key: e.value,
   };
 
-  UpcomingSection sectionOf(UpcomingPayment p) {
-    if (p.daysLeft < 7) return UpcomingSection.thisWeek;
-    if (p.date.month == _today.month && p.date.year == _today.year) {
-      return UpcomingSection.thisMonth;
-    }
-    return UpcomingSection.later;
+  double get savingsYearlyMain => _savings.yearlyIn(mainCurrency);
+
+  /// Kahraman rakamın para birimi: ana birimde kazanç varsa o, yoksa en
+  /// büyük kazancın birimi (ör. ana birim USD ama iptaller TL ise TL).
+  String get savingsCurrency {
+    if (savingsYearlyMain > 0 || _savings.isEmpty) return mainCurrency;
+    return _savings.yearly.entries
+        .reduce((a, b) => a.value >= b.value ? a : b)
+        .key;
   }
 
   Future<void> load() async {
     final all = await _repository.getAll();
     if (_disposed) return;
-    _subscriptions = all;
+    _all = all;
     _loading = false;
     _recompute();
   }
@@ -111,34 +100,36 @@ class HomeViewModel extends ChangeNotifier {
     _today = DateTime(now.year, now.month, now.day);
     final monthStart = DateTime(_today.year, _today.month);
     final monthEnd = DateTime(_today.year, _today.month + 1);
-    final daysInMonth = monthEnd.subtract(const Duration(days: 1)).day;
+    final horizon = DateTime(
+      _today.year,
+      _today.month,
+      _today.day + upcomingDays,
+    );
 
     final upcoming = <UpcomingPayment>[];
+    final upcomingTotals = <String, int>{};
     final month = <String, int>{};
     final remaining = <String, int>{};
     final yearly = <String, double>{};
-    final dayAmounts = List<double>.filled(daysInMonth, 0);
-    final dayCounts = List<int>.filled(daysInMonth, 0);
 
-    for (final s in _subscriptions) {
-      final next = s.nextPayment(_today);
-      upcoming.add(
-        UpcomingPayment(
-          subscription: s,
-          date: next,
-          daysLeft: _daysBetween(_today, next),
-        ),
-      );
+    for (final s in _all.where((s) => s.isActive)) {
       yearly[s.currency] = (yearly[s.currency] ?? 0) + s.yearlyCostMinor;
       for (final date in s.paymentsBetween(monthStart, monthEnd)) {
         month[s.currency] = (month[s.currency] ?? 0) + s.amountMinor;
         if (!date.isBefore(_today)) {
           remaining[s.currency] = (remaining[s.currency] ?? 0) + s.amountMinor;
         }
-        dayCounts[date.day - 1]++;
-        if (s.currency == mainCurrency) {
-          dayAmounts[date.day - 1] += s.amountMinor;
-        }
+      }
+      for (final date in s.paymentsBetween(_today, horizon)) {
+        upcoming.add(
+          UpcomingPayment(
+            subscription: s,
+            date: date,
+            daysLeft: _daysBetween(_today, date),
+          ),
+        );
+        upcomingTotals[s.currency] =
+            (upcomingTotals[s.currency] ?? 0) + s.amountMinor;
       }
     }
 
@@ -150,13 +141,11 @@ class HomeViewModel extends ChangeNotifier {
       );
     });
     _upcoming = upcoming;
+    _upcomingTotals = upcomingTotals;
     _monthTotals = month;
     _remainingTotals = remaining;
     _yearlyTotals = yearly;
-    _days = [
-      for (var i = 0; i < daysInMonth; i++)
-        DayMark(day: i + 1, amountMinor: dayAmounts[i], count: dayCounts[i]),
-    ];
+    _savings = SavingsSummary(_all);
     notifyListeners();
   }
 

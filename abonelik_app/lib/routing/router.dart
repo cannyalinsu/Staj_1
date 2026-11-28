@@ -7,22 +7,64 @@ import '../ui/features/edit/view_models/edit_view_model.dart';
 import '../ui/features/edit/views/edit_screen.dart';
 import '../ui/features/home/view_models/home_view_model.dart';
 import '../ui/features/home/views/home_screen.dart';
+import '../ui/features/savings/view_models/savings_view_model.dart';
+import '../ui/features/savings/views/savings_screen.dart';
 import '../ui/features/settings/views/settings_screen.dart';
+import '../ui/features/shell/app_shell.dart';
+import '../ui/features/subscriptions/view_models/subscriptions_view_model.dart';
+import '../ui/features/subscriptions/views/subscriptions_screen.dart';
 import 'routes.dart';
 
 /// Hangi adreste hangi ekranın açılacağını tanımlar.
 /// ViewModel'ler burada oluşturulup repository'ler içine verilir.
+/// Üç sekme alt menülü iskeletin içinde; düzenleme ve ayarlar onun üstünde
+/// tam ekran açılır.
 GoRouter createRouter() => GoRouter(
   initialLocation: Routes.home,
   routes: [
-    GoRoute(
-      path: Routes.home,
-      builder: (context, state) => HomeScreen(
-        createViewModel: () => HomeViewModel(
-          repository: context.read(),
-          preferences: context.read(),
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, shell) => AppShell(shell: shell),
+      branches: [
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: Routes.home,
+              builder: (context, state) => HomeScreen(
+                createViewModel: () => HomeViewModel(
+                  repository: context.read(),
+                  preferences: context.read(),
+                ),
+              ),
+            ),
+          ],
         ),
-      ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: Routes.subscriptions,
+              builder: (context, state) => SubscriptionsScreen(
+                createViewModel: () => SubscriptionsViewModel(
+                  repository: context.read(),
+                  preferences: context.read(),
+                ),
+              ),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: Routes.savings,
+              builder: (context, state) => SavingsScreen(
+                createViewModel: () => SavingsViewModel(
+                  repository: context.read(),
+                  preferences: context.read(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     ),
     GoRoute(
       path: Routes.newSubscription,

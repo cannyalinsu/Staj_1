@@ -89,7 +89,7 @@ class LocalReminderService implements ReminderService {
     if (android == null || id == null) return;
     await cancel(id);
     final daysBefore = subscription.remindDaysBefore;
-    if (daysBefore == null) return;
+    if (daysBefore == null || !subscription.isActive) return;
 
     final strings = _strings();
     final now = DateTime.now();

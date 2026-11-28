@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +22,14 @@ import 'ui/core/view_models/preferences.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting();
+
+  // Yazı tiplerinin (OFL) lisansları "Lisanslar" sayfasında görünsün.
+  LicenseRegistry.addLicense(() async* {
+    for (final font in ['SpaceGrotesk', 'JetBrainsMono']) {
+      final text = await rootBundle.loadString('assets/licenses/OFL-.txt');
+      yield LicenseEntryWithLineBreaks([font], text);
+    }
+  });
 
   final database = DatabaseService();
   await database.open();

@@ -100,4 +100,22 @@ Future<void> seedIfEmpty(SubscriptionRepository repository) async {
       ),
     );
   }
+  // Tasarruf sekmesi boş görünmesin: iki iptal edilmiş abonelik.
+  final cancelled = [
+    ('Disney+', 14999, SubscriptionCategory.streaming, 12),
+    ('Amazon Prime', 6990, SubscriptionCategory.other, 30),
+  ];
+  for (final (name, amount, category, daysAgo) in cancelled) {
+    await repository.save(
+      Subscription(
+        name: name,
+        amountMinor: amount,
+        currency: 'TRY',
+        startDate: day(3, 8),
+        category: category,
+        colorIndex: color++,
+        cancelledAt: DateTime(now.year, now.month, now.day - daysAgo),
+      ),
+    );
+  }
 }

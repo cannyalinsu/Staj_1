@@ -28,7 +28,7 @@ void main() {
     return vm;
   }
 
-  test('bu ayın toplamı, kalanı ve sıralama', () async {
+  test('bu ayın toplamı, kalanı ve 30 günlük fiş', () async {
     await repo.save(
       sub(name: 'Miete', amount: 80000, start: DateTime(2026, 1, 1)),
     );
@@ -57,19 +57,39 @@ void main() {
     expect(vm.monthTotalMain, 80000 + 1099 + 4 * 500);
     expect(vm.remainingMain, 1099);
     expect(vm.otherMonthTotals, {'USD': 999});
-    expect(vm.days[0].amountMinor, 80000);
-    expect(vm.days[27].count, 1); // Netflix (USD) bugün.
 
+    // 28 Kas – 27 Ara: Netflix 28 Kas, Spotify 30 Kas, kira 1 Ara,
+    // spor 1/8/15/22 Ara.
     expect(vm.upcoming.map((p) => p.subscription.name), [
       'Netflix',
       'Spotify',
       'Gym',
       'Miete',
+      'Gym',
+      'Gym',
+      'Gym',
     ]);
     expect(vm.upcoming.first.daysLeft, 0);
-    expect(vm.sectionOf(vm.upcoming[1]), UpcomingSection.thisWeek);
-    // Kira ve spor 1 Aralık: 3 gün sonra, yine "bu hafta".
-    expect(vm.sectionOf(vm.upcoming.last), UpcomingSection.thisWeek);
+    expect(vm.upcomingTotals, {'EUR': 1099 + 80000 + 4 * 500, 'USD': 999});
+    vm.dispose();
+  });
+
+  test('iptal edilenler toplamlara girmez, tasarrufa sayılır', () async {
+    await repo.save(sub(amount: 1000, start: DateTime(2026, 11, 2)));
+    await repo.save(
+      sub(
+        name: 'Gym',
+        amount: 3000,
+        start: DateTime(2026, 1, 10),
+      ).copyWith(cancelledAt: () => DateTime(2026, 11, 20)),
+    );
+    final vm = await create();
+    expect(vm.monthTotalMain, 1000);
+    expect(vm.activeCount, 1);
+    expect(vm.savings.count, 1);
+    expect(vm.savingsYearlyMain, 36000);
+    expect(vm.savings.monthlyIn('EUR'), 3000);
+    expect(vm.upcoming.every((p) => p.subscription.name != 'Gym'), isTrue);
     vm.dispose();
   });
 
@@ -78,9 +98,8 @@ void main() {
     expect(vm.isEmpty, isTrue);
     await repo.save(sub(start: DateTime(2026, 12, 5)));
     await pumpEventQueue();
-    expect(vm.count, 1);
+    expect(vm.activeCount, 1);
     expect(vm.upcoming.single.daysLeft, 7);
-    expect(vm.sectionOf(vm.upcoming.single), UpcomingSection.later);
     vm.dispose();
   });
 
