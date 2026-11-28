@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
 import '../ui/core/view_models/preferences.dart';
+import '../ui/features/cancel/view_models/cancel_assistant_view_model.dart';
+import '../ui/features/cancel/views/cancel_assistant_screen.dart';
 import '../ui/features/edit/view_models/edit_view_model.dart';
 import '../ui/features/edit/views/edit_screen.dart';
 import '../ui/features/home/view_models/home_view_model.dart';
@@ -84,6 +86,17 @@ GoRouter createRouter() => GoRouter(
           defaultCurrency: context.read<Preferences>().mainCurrency,
           locale: AppStrings.of(context).localeName,
           subscriptionId: int.tryParse(state.pathParameters['id'] ?? ''),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: Routes.cancelPath,
+      builder: (context, state) => CancelAssistantScreen(
+        createViewModel: () => CancelAssistantViewModel(
+          repository: context.read(),
+          links: context.read(),
+          letters: context.read(),
+          subscriptionId: int.tryParse(state.pathParameters['id'] ?? '') ?? -1,
         ),
       ),
     ),

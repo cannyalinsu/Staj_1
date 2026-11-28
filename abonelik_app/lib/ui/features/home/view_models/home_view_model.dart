@@ -33,6 +33,14 @@ class HomeViewModel extends ChangeNotifier {
   /// Fişte gösterilen gün sayısı.
   static const upcomingDays = 30;
 
+  /// Son iptal günü bu kadar gün içindeyse özet uyarı kartı gösterir.
+  static const alertDays = 30;
+
+  List<(Subscription, CancelDeadline)> _alerts = const [];
+
+  /// Yaklaşan son iptal günleri (deneme bitişi, sözleşme), en yakını önce.
+  List<(Subscription, CancelDeadline)> get alerts => _alerts;
+
   final SubscriptionRepository _repository;
   final Preferences _preferences;
   final DateTime Function() _clock;
@@ -111,8 +119,13 @@ class HomeViewModel extends ChangeNotifier {
     final month = <String, int>{};
     final remaining = <String, int>{};
     final yearly = <String, double>{};
+    final alerts = <(Subscription, CancelDeadline)>[];
 
     for (final s in _all.where((s) => s.isActive)) {
+      final deadline = s.cancelDeadline(_today);
+      if (deadline != null && deadline.daysLeft(_today) <= alertDays) {
+        alerts.add((s, deadline));
+      }
       yearly[s.currency] = (yearly[s.currency] ?? 0) + s.yearlyCostMinor;
       for (final date in s.paymentsBetween(monthStart, monthEnd)) {
         month[s.currency] = (month[s.currency] ?? 0) + s.amountMinor;
@@ -140,6 +153,8 @@ class HomeViewModel extends ChangeNotifier {
         b.subscription.name.toLowerCase(),
       );
     });
+    alerts.sort((a, b) => a.$2.date.compareTo(b.$2.date));
+    _alerts = alerts;
     _upcoming = upcoming;
     _upcomingTotals = upcomingTotals;
     _monthTotals = month;

@@ -109,6 +109,63 @@ abstract class AppStrings {
   String get savingsEmptyBody;
   String get goToSubscriptions;
 
+  // Son iptal günü, iptal asistanı, dilekçe, yedek
+  String deadlineTitle(String name);
+  String deadlineBodyTrial(String date);
+  String deadlineBodyContract(String date);
+  String get alertTrial;
+  String get alertContract;
+  String trialChargesOn(String date);
+  String contractRenewsOn(String date);
+  String contractEndsOn(String date);
+  String get daysShort;
+  String get quickAdd;
+  String get trialLabel;
+  String get trialEnds;
+  String get contractSection;
+  String get commitmentEnd;
+  String get noCommitment;
+  String get noticePeriod;
+  String get noticeNone;
+  String noticeDaysLabel(int days);
+  String noticeMonthsLabel(int months);
+  String get renewal;
+  String get renewNone;
+  String get renewMonthly;
+  String get renewYearly;
+  String get cancelUrlLabel;
+  String get remove;
+  String get howToCancel;
+  String get cancelAssistant;
+  String get stepsTitle;
+  List<String> get cancelSteps;
+  String get openCancelPage;
+  String get openPlay;
+  String get playHint;
+  String get letterTitle;
+  String get letterHint;
+  String get createLetter;
+  String get letterFullName;
+  String get letterCustomerNo;
+  String get letterAddress;
+  String get letterCreate;
+  String get notLegalAdvice;
+  String linkCheckedOn(String date);
+  String get linkOpenFailed;
+  String letterSubject(String name);
+  String get letterGreeting;
+  String letterBody(String name);
+  String letterCustomerLine(String number);
+  String get letterClosing;
+  String get backupSection;
+  String get backupExport;
+  String get backupImport;
+  String get backupHint;
+  String get importConfirmTitle;
+  String importConfirmBody(int count);
+  String importDone(int count);
+  String get importFailed;
+
   // Ayarlar
   String get theme;
   String get themeSystem;
@@ -350,6 +407,132 @@ class AppStringsTr extends AppStrings {
   String get goToSubscriptions => 'Aboneliklere git';
 
   @override
+  String deadlineTitle(String name) => '$name: son iptal günü yaklaşıyor';
+  @override
+  String deadlineBodyTrial(String date) =>
+      'Deneme $date tarihinde bitiyor. İstemiyorsan önce iptal et.';
+  @override
+  String deadlineBodyContract(String date) =>
+      'İptal için son gün $date. Kaçırırsan sözleşme uzar.';
+  @override
+  String get alertTrial => 'Deneme bitiyor';
+  @override
+  String get alertContract => 'Son iptal günü';
+  @override
+  String trialChargesOn(String date) => 'Ücret $date tarihinde başlıyor';
+  @override
+  String contractRenewsOn(String date) => 'Kaçırırsan $date tarihinde uzar';
+  @override
+  String contractEndsOn(String date) => 'Sözleşme $date tarihinde bitiyor';
+  @override
+  String get daysShort => 'gün';
+  @override
+  String get quickAdd => 'Hızlı ekle';
+  @override
+  String get trialLabel => 'Ücretsiz deneme sürümündeyim';
+  @override
+  String get trialEnds => 'Deneme bitişi (ilk ödeme)';
+  @override
+  String get contractSection => 'Taahhüt';
+  @override
+  String get commitmentEnd => 'Taahhüt bitişi';
+  @override
+  String get noCommitment => 'Taahhüt yok';
+  @override
+  String get noticePeriod => 'İptal bildirim süresi';
+  @override
+  String get noticeNone => 'Yok';
+  @override
+  String noticeDaysLabel(int days) => '$days gün';
+  @override
+  String noticeMonthsLabel(int months) => '$months ay';
+  @override
+  String get renewal => 'Süresinde iptal edilmezse';
+  @override
+  String get renewNone => 'Biter';
+  @override
+  String get renewMonthly => 'Aylık uzar';
+  @override
+  String get renewYearly => 'Yıllık uzar';
+  @override
+  String get cancelUrlLabel => 'İptal sayfası bağlantısı';
+  @override
+  String get remove => 'Kaldır';
+  @override
+  String get howToCancel => 'Nasıl iptal edilir?';
+  @override
+  String get cancelAssistant => 'İptal asistanı';
+  @override
+  String get stepsTitle => 'Adımlar';
+  @override
+  List<String> get cancelSteps => const [
+    'Servisin hesap sayfasını aç ve giriş yap.',
+    '“Abonelik”, “Üyelik” ya da “Plan” bölümüne git.',
+    'İptal et ve onay e-postasını sakla.',
+    'Sonra burada “İptal ettim” de; kazancın fişe yazılsın.',
+  ];
+  @override
+  String get openCancelPage => 'İptal sayfasını aç';
+  @override
+  String get openPlay => 'Google Play aboneliklerim';
+  @override
+  String get playHint => 'Google Play ile ödüyorsan iptal oradan yapılır.';
+  @override
+  String get letterTitle => 'İptal dilekçesi';
+  @override
+  String get letterHint =>
+      'Yazılı iptal isteyen servisler için hazır metin (PDF). '
+      'E-postayla ya da postayla kendin gönderirsin.';
+  @override
+  String get createLetter => 'Dilekçe oluştur';
+  @override
+  String get letterFullName => 'Ad soyad';
+  @override
+  String get letterCustomerNo => 'Müşteri / sözleşme no (varsa)';
+  @override
+  String get letterAddress => 'Adres (isteğe bağlı)';
+  @override
+  String get letterCreate => 'PDF oluştur ve paylaş';
+  @override
+  String get notLegalAdvice => 'Bu metin hukuki tavsiye değildir.';
+  @override
+  String linkCheckedOn(String date) => 'Bağlantılar son kontrol: $date';
+  @override
+  String get linkOpenFailed => 'Bağlantı açılamadı.';
+  @override
+  String letterSubject(String name) => 'Konu: $name aboneliğinin iptali';
+  @override
+  String get letterGreeting => 'Sayın yetkili,';
+  @override
+  String letterBody(String name) =>
+      'Adıma kayıtlı $name aboneliğimi / sözleşmemi en erken tarihte sona '
+      'erdirmek istiyorum. Bu tarihten sonra herhangi bir ücret '
+      'alınmamasını ve iptalin bitiş tarihiyle birlikte yazılı olarak '
+      'onaylanmasını rica ederim.';
+  @override
+  String letterCustomerLine(String number) => 'Müşteri / sözleşme no: $number';
+  @override
+  String get letterClosing => 'Saygılarımla,';
+  @override
+  String get backupSection => 'Yedek';
+  @override
+  String get backupExport => 'Yedeği dosyaya kaydet';
+  @override
+  String get backupImport => 'Yedekten geri yükle';
+  @override
+  String get backupHint =>
+      'Telefonun Google yedeği açıksa veriler ayrıca otomatik yedeklenir.';
+  @override
+  String get importConfirmTitle => 'Yedek geri yüklensin mi?';
+  @override
+  String importConfirmBody(int count) =>
+      '$count abonelik eklenecek. Mevcut kayıtlar silinmez.';
+  @override
+  String importDone(int count) => '$count abonelik geri yüklendi.';
+  @override
+  String get importFailed => 'Dosya okunamadı. Subtrack yedeği mi?';
+
+  @override
   String get theme => 'Tema';
   @override
   String get themeSystem => 'Sistem';
@@ -588,6 +771,135 @@ class AppStringsEn extends AppStrings {
   String get goToSubscriptions => 'Go to subscriptions';
 
   @override
+  String deadlineTitle(String name) => '$name: cancel deadline coming up';
+  @override
+  String deadlineBodyTrial(String date) =>
+      'Your trial ends on $date. Cancel before then if you don’t want it.';
+  @override
+  String deadlineBodyContract(String date) =>
+      'Last day to cancel is $date. Miss it and the contract renews.';
+  @override
+  String get alertTrial => 'Trial ending';
+  @override
+  String get alertContract => 'Cancel deadline';
+  @override
+  String trialChargesOn(String date) => 'You’ll be charged from $date';
+  @override
+  String contractRenewsOn(String date) => 'Miss it and it renews on $date';
+  @override
+  String contractEndsOn(String date) => 'Contract ends on $date';
+  @override
+  String get daysShort => 'days';
+  @override
+  String get quickAdd => 'Quick add';
+  @override
+  String get trialLabel => 'I’m on a free trial';
+  @override
+  String get trialEnds => 'Trial ends (first payment)';
+  @override
+  String get contractSection => 'Contract';
+  @override
+  String get commitmentEnd => 'Minimum term ends';
+  @override
+  String get noCommitment => 'No minimum term';
+  @override
+  String get noticePeriod => 'Notice period';
+  @override
+  String get noticeNone => 'None';
+  @override
+  String noticeDaysLabel(int days) => '$days days';
+  @override
+  String noticeMonthsLabel(int months) =>
+      months == 1 ? '1 month' : '$months months';
+  @override
+  String get renewal => 'If not cancelled in time';
+  @override
+  String get renewNone => 'Ends';
+  @override
+  String get renewMonthly => 'Renews monthly';
+  @override
+  String get renewYearly => 'Renews yearly';
+  @override
+  String get cancelUrlLabel => 'Cancellation page link';
+  @override
+  String get remove => 'Remove';
+  @override
+  String get howToCancel => 'How to cancel';
+  @override
+  String get cancelAssistant => 'Cancel assistant';
+  @override
+  String get stepsTitle => 'Steps';
+  @override
+  List<String> get cancelSteps => const [
+    'Open the service’s account page and sign in.',
+    'Go to “Subscription”, “Membership” or “Plan”.',
+    'Cancel and keep the confirmation email.',
+    'Then tap “I cancelled it” here so your savings get on the receipt.',
+  ];
+  @override
+  String get openCancelPage => 'Open cancellation page';
+  @override
+  String get openPlay => 'My Google Play subscriptions';
+  @override
+  String get playHint => 'If you pay through Google Play, cancel it there.';
+  @override
+  String get letterTitle => 'Cancellation letter';
+  @override
+  String get letterHint =>
+      'A ready-made text (PDF) for services that want cancellation in '
+      'writing. You send it yourself by email or post.';
+  @override
+  String get createLetter => 'Create letter';
+  @override
+  String get letterFullName => 'Full name';
+  @override
+  String get letterCustomerNo => 'Customer / contract no. (if any)';
+  @override
+  String get letterAddress => 'Address (optional)';
+  @override
+  String get letterCreate => 'Create PDF and share';
+  @override
+  String get notLegalAdvice => 'This text is not legal advice.';
+  @override
+  String linkCheckedOn(String date) => 'Links last checked: $date';
+  @override
+  String get linkOpenFailed => 'Couldn’t open the link.';
+  @override
+  String letterSubject(String name) =>
+      'Subject: Cancellation of my $name subscription';
+  @override
+  String get letterGreeting => 'Dear Sir or Madam,';
+  @override
+  String letterBody(String name) =>
+      'I hereby cancel my $name subscription / contract at the earliest '
+      'possible date. Please do not charge me after that date and confirm '
+      'the cancellation and its effective end date in writing.';
+  @override
+  String letterCustomerLine(String number) =>
+      'Customer / contract no.: $number';
+  @override
+  String get letterClosing => 'Kind regards,';
+  @override
+  String get backupSection => 'Backup';
+  @override
+  String get backupExport => 'Save backup to a file';
+  @override
+  String get backupImport => 'Restore from backup';
+  @override
+  String get backupHint =>
+      'If your phone’s Google backup is on, your data is also backed up '
+      'automatically.';
+  @override
+  String get importConfirmTitle => 'Restore backup?';
+  @override
+  String importConfirmBody(int count) =>
+      '$count subscriptions will be added. Existing ones are kept.';
+  @override
+  String importDone(int count) => '$count subscriptions restored.';
+  @override
+  String get importFailed => 'Couldn’t read the file. Is it a Subtrack backup?';
+
+  @override
   String get theme => 'Theme';
   @override
   String get themeSystem => 'System';
@@ -820,6 +1132,137 @@ class AppStringsDe extends AppStrings {
       '„Gekündigt“. Deine Ersparnis wird hier zum Beleg.';
   @override
   String get goToSubscriptions => 'Zu den Abos';
+
+  @override
+  String deadlineTitle(String name) => '$name: Kündigungsfrist läuft ab';
+  @override
+  String deadlineBodyTrial(String date) =>
+      'Dein Probeabo endet am $date. Kündige vorher, wenn du es nicht willst.';
+  @override
+  String deadlineBodyContract(String date) =>
+      'Letzter Kündigungstag ist der $date. Danach verlängert sich der Vertrag.';
+  @override
+  String get alertTrial => 'Probeabo endet';
+  @override
+  String get alertContract => 'Kündigungsfrist';
+  @override
+  String trialChargesOn(String date) => 'Kostenpflichtig ab $date';
+  @override
+  String contractRenewsOn(String date) => 'Sonst Verlängerung am $date';
+  @override
+  String contractEndsOn(String date) => 'Vertrag endet am $date';
+  @override
+  String get daysShort => 'Tage';
+  @override
+  String get quickAdd => 'Schnell hinzufügen';
+  @override
+  String get trialLabel => 'Ich bin im kostenlosen Probeabo';
+  @override
+  String get trialEnds => 'Probeabo endet (erste Zahlung)';
+  @override
+  String get contractSection => 'Vertrag';
+  @override
+  String get commitmentEnd => 'Mindestlaufzeit endet';
+  @override
+  String get noCommitment => 'Keine Mindestlaufzeit';
+  @override
+  String get noticePeriod => 'Kündigungsfrist';
+  @override
+  String get noticeNone => 'Keine';
+  @override
+  String noticeDaysLabel(int days) => '$days Tage';
+  @override
+  String noticeMonthsLabel(int months) =>
+      months == 1 ? '1 Monat' : '$months Monate';
+  @override
+  String get renewal => 'Ohne rechtzeitige Kündigung';
+  @override
+  String get renewNone => 'Endet';
+  @override
+  String get renewMonthly => 'Monatlich verlängert';
+  @override
+  String get renewYearly => 'Jährlich verlängert';
+  @override
+  String get cancelUrlLabel => 'Link zur Kündigungsseite';
+  @override
+  String get remove => 'Entfernen';
+  @override
+  String get howToCancel => 'Wie kündige ich?';
+  @override
+  String get cancelAssistant => 'Kündigungshilfe';
+  @override
+  String get stepsTitle => 'Schritte';
+  @override
+  List<String> get cancelSteps => const [
+    'Öffne die Kontoseite des Dienstes und melde dich an.',
+    'Gehe zu „Abo“, „Mitgliedschaft“ oder „Tarif“.',
+    'Kündige und bewahre die Bestätigungs-E-Mail auf.',
+    'Tippe danach hier auf „Gekündigt“, damit es auf deinem Sparbeleg landet.',
+  ];
+  @override
+  String get openCancelPage => 'Kündigungsseite öffnen';
+  @override
+  String get openPlay => 'Meine Google-Play-Abos';
+  @override
+  String get playHint => 'Zahlst du über Google Play, kündigst du dort.';
+  @override
+  String get letterTitle => 'Kündigungsschreiben';
+  @override
+  String get letterHint =>
+      'Fertiger Text (PDF) für Anbieter, die eine schriftliche Kündigung '
+      'wollen. Du verschickst ihn selbst per E-Mail oder Post.';
+  @override
+  String get createLetter => 'Schreiben erstellen';
+  @override
+  String get letterFullName => 'Vor- und Nachname';
+  @override
+  String get letterCustomerNo => 'Kunden- / Vertragsnummer (falls vorhanden)';
+  @override
+  String get letterAddress => 'Adresse (optional)';
+  @override
+  String get letterCreate => 'PDF erstellen und teilen';
+  @override
+  String get notLegalAdvice => 'Dieser Text ist keine Rechtsberatung.';
+  @override
+  String linkCheckedOn(String date) => 'Links zuletzt geprüft: $date';
+  @override
+  String get linkOpenFailed => 'Link konnte nicht geöffnet werden.';
+  @override
+  String letterSubject(String name) =>
+      'Betreff: Kündigung meines Abos bei $name';
+  @override
+  String get letterGreeting => 'Sehr geehrte Damen und Herren,';
+  @override
+  String letterBody(String name) =>
+      'hiermit kündige ich meinen Vertrag / mein Abonnement bei $name '
+      'fristgerecht zum nächstmöglichen Zeitpunkt. Bitte bestätigen Sie mir '
+      'die Kündigung sowie den Beendigungszeitpunkt schriftlich. Weiteren '
+      'Abbuchungen nach diesem Zeitpunkt widerspreche ich.';
+  @override
+  String letterCustomerLine(String number) =>
+      'Kunden- / Vertragsnummer: $number';
+  @override
+  String get letterClosing => 'Mit freundlichen Grüßen';
+  @override
+  String get backupSection => 'Sicherung';
+  @override
+  String get backupExport => 'Sicherung als Datei speichern';
+  @override
+  String get backupImport => 'Aus Sicherung wiederherstellen';
+  @override
+  String get backupHint =>
+      'Ist die Google-Sicherung deines Handys aktiv, werden deine Daten '
+      'zusätzlich automatisch gesichert.';
+  @override
+  String get importConfirmTitle => 'Sicherung wiederherstellen?';
+  @override
+  String importConfirmBody(int count) =>
+      '$count Abos werden hinzugefügt. Vorhandene bleiben erhalten.';
+  @override
+  String importDone(int count) => '$count Abos wiederhergestellt.';
+  @override
+  String get importFailed =>
+      'Datei konnte nicht gelesen werden. Ist es eine Subtrack-Sicherung?';
 
   @override
   String get theme => 'Design';

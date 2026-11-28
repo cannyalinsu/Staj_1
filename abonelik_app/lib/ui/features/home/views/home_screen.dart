@@ -7,6 +7,7 @@ import '../../../../routing/routes.dart';
 import '../../../../utils/money.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/brutal.dart';
+import '../../../core/widgets/deadline_card.dart';
 import '../../../core/widgets/top_bar.dart';
 import '../view_models/home_view_model.dart';
 
@@ -49,6 +50,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 20),
                   _Stats(vm: _vm),
                   const SizedBox(height: 24),
+                  for (final (sub, deadline) in _vm.alerts) ...[
+                    DeadlineCard(
+                      subscription: sub,
+                      deadline: deadline,
+                      today: _vm.today,
+                      onTap: () => context.push(Routes.cancel(sub.id!)),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
+                  if (_vm.alerts.isNotEmpty) const SizedBox(height: 6),
                   _UpcomingReceipt(vm: _vm),
                 ],
               ],

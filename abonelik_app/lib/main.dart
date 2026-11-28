@@ -13,7 +13,10 @@ import 'package:timezone/timezone.dart' as tz;
 import 'app.dart';
 import 'data/repositories/subscription_repository.dart';
 import 'data/repositories/subscription_repository_local.dart';
+import 'data/services/backup_service.dart';
 import 'data/services/database_service.dart';
+import 'data/services/letter_service.dart';
+import 'data/services/link_service.dart';
 import 'data/services/reminder_service.dart';
 import 'data/services/settings_service.dart';
 import 'dev/seed.dart';
@@ -73,6 +76,9 @@ Future<void> main() async {
         ChangeNotifierProvider<SubscriptionRepository>.value(value: repository),
         ChangeNotifierProvider.value(value: preferences),
         Provider<ReminderService>.value(value: reminders),
+        Provider<LinkService>(create: (_) => UrlLauncherLinkService()),
+        Provider(create: (_) => LetterService()),
+        Provider(create: (_) => BackupService(repository: repository)),
       ],
       child: SubtrackApp(
         openRequests: reminders.taps,

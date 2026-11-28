@@ -100,6 +100,31 @@ Future<void> seedIfEmpty(SubscriptionRepository repository) async {
       ),
     );
   }
+  // Son iptal günü kartları görünsün: taahhütlü spor salonu ve deneme.
+  for (final s in await repository.getAll()) {
+    if (s.name == 'Spor salonu') {
+      await repository.save(
+        s.copyWith(
+          commitmentEnd: () => DateTime(now.year, now.month, now.day + 34),
+          noticeDays: 30,
+          renewMonths: () => 12,
+        ),
+      );
+    }
+  }
+  await repository.save(
+    Subscription(
+      name: 'YouTube Premium',
+      amountMinor: 7999,
+      currency: 'TRY',
+      startDate: DateTime(now.year, now.month, now.day + 9),
+      category: SubscriptionCategory.streaming,
+      colorIndex: color++,
+      remindDaysBefore: 1,
+      isTrial: true,
+      cancelUrl: 'https://www.youtube.com/paid_memberships',
+    ),
+  );
   // Tasarruf sekmesi boş görünmesin: iki iptal edilmiş abonelik.
   final cancelled = [
     ('Disney+', 14999, SubscriptionCategory.streaming, 12),

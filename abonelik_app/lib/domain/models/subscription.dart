@@ -52,6 +52,11 @@ class Subscription {
     this.remindDaysBefore,
     this.note = '',
     this.cancelledAt,
+    this.isTrial = false,
+    this.commitmentEnd,
+    this.noticeDays = 0,
+    this.renewMonths,
+    this.cancelUrl = '',
   });
 
   final int? id;
@@ -77,6 +82,22 @@ class Subscription {
   /// Kullanıcı iptal ettiğini işaretlediyse o gün; aktifse `null`.
   /// İptal edilenler ödeme listesinden çıkar, tasarrufa sayılır.
   final DateTime? cancelledAt;
+
+  /// Ücretsiz deneme sürümünde: ilk ödeme ([startDate]) deneme bitince
+  /// yapılır; o güne kadar iptal edilmezse ücret başlar.
+  final bool isTrial;
+
+  /// Taahhütlü sözleşmenin bitiş günü (ör. spor salonu, telefon hattı).
+  final DateTime? commitmentEnd;
+
+  /// İptal bildirim süresi (gün): bitişten en az bu kadar önce iptal edilmeli.
+  final int noticeDays;
+
+  /// Süresinde iptal edilmezse sözleşme kaç ay uzar; `null` ise uzamaz.
+  final int? renewMonths;
+
+  /// Servisin iptal/hesap sayfası (boş olabilir).
+  final String cancelUrl;
 
   bool get isActive => cancelledAt == null;
 
@@ -140,6 +161,38 @@ class Subscription {
 
   double get yearlyCostMinor => monthlyCostMinor * 12;
 
+  /// [from] gününden sonraki en yakın "son iptal günü": deneme bitişi ya da
+  /// sözleşmenin bildirim süresi. Sözleşme uzuyorsa sonraki dönem sayılır.
+  /// İptal edilmişse ya da yaklaşan bir tarih yoksa `null`.
+  CancelDeadline? cancelDeadline(DateTime from) {
+    if (!isActive) return null;
+    final today = _day(from);
+    CancelDeadline? best;
+    void consider(CancelDeadline d) {
+      if (best == null || d.date.isBefore(best!.date)) best = d;
+    }
+
+    final first = _day(startDate);
+    if (isTrial && !first.isBefore(today)) {
+      consider(CancelDeadline(DeadlineKind.trial, first, first));
+    }
+    final end0 = commitmentEnd;
+    if (end0 != null) {
+      final base = _day(end0);
+      final renew = renewMonths;
+      for (var k = 0; k < 600; k++) {
+        if (k > 0 && (renew == null || renew <= 0)) break;
+        final end = _addMonths(base, k * (renew ?? 0));
+        final last = DateTime(end.year, end.month, end.day - noticeDays);
+        if (!last.isBefore(today)) {
+          consider(CancelDeadline(DeadlineKind.contract, last, end));
+          break;
+        }
+      }
+    }
+    return best;
+  }
+
   DateTime _nextAfter(DateTime date) =>
       nextPayment(DateTime(date.year, date.month, date.day + 1));
 
@@ -180,6 +233,11 @@ class Subscription {
     int? Function()? remindDaysBefore,
     String? note,
     DateTime? Function()? cancelledAt,
+    bool? isTrial,
+    DateTime? Function()? commitmentEnd,
+    int? noticeDays,
+    int? Function()? renewMonths,
+    String? cancelUrl,
   }) {
     return Subscription(
       id: id ?? this.id,
@@ -196,6 +254,13 @@ class Subscription {
           : this.remindDaysBefore,
       note: note ?? this.note,
       cancelledAt: cancelledAt != null ? cancelledAt() : this.cancelledAt,
+      isTrial: isTrial ?? this.isTrial,
+      commitmentEnd: commitmentEnd != null
+          ? commitmentEnd()
+          : this.commitmentEnd,
+      noticeDays: noticeDays ?? this.noticeDays,
+      renewMonths: renewMonths != null ? renewMonths() : this.renewMonths,
+      cancelUrl: cancelUrl ?? this.cancelUrl,
     );
   }
 
@@ -212,6 +277,11 @@ class Subscription {
     'remind_days': remindDaysBefore,
     'note': note,
     'cancelled_at': cancelledAt == null ? null : _dateKey(cancelledAt!),
+    'is_trial': isTrial ? 1 : 0,
+    'commitment_end': commitmentEnd == null ? null : _dateKey(commitmentEnd!),
+    'notice_days': noticeDays,
+    'renew_months': renewMonths,
+    'cancel_url': cancelUrl,
   };
 
   factory Subscription.fromMap(Map<String, Object?> map) {
@@ -234,6 +304,14 @@ class Subscription {
         final String s => DateTime.parse(s),
         _ => null,
       },
+      isTrial: map['is_trial'] == 1,
+      commitmentEnd: switch (map['commitment_end']) {
+        final String s => DateTime.parse(s),
+        _ => null,
+      },
+      noticeDays: map['notice_days'] as int? ?? 0,
+      renewMonths: map['renew_months'] as int?,
+      cancelUrl: map['cancel_url'] as String? ?? '',
     );
   }
 
@@ -241,4 +319,26 @@ class Subscription {
       '${d.year.toString().padLeft(4, '0')}-'
       '${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';
+}
+
+enum DeadlineKind { trial, contract }
+
+/// Bir aboneliğin "son iptal günü".
+class CancelDeadline {
+  const CancelDeadline(this.kind, this.date, this.endsOn);
+
+  final DeadlineKind kind;
+
+  /// Bu güne kadar (dahil) iptal edilmeli.
+  final DateTime date;
+
+  /// Deneme ya da sözleşme bu gün biter (ücret başlar / sözleşme uzar).
+  final DateTime endsOn;
+
+  /// [today]'den kaç gün sonra (bugün = 0).
+  int daysLeft(DateTime today) => DateTime.utc(
+    date.year,
+    date.month,
+    date.day,
+  ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
 }

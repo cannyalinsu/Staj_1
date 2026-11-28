@@ -6,6 +6,8 @@ abstract final class Routes {
   static const newSubscription = '/new';
   static const editPath = '/edit/:id';
   static const settings = '/settings';
+  static const cancelPath = '/cancel/:id';
 
   static String edit(int id) => '/edit/$id';
+  static String cancel(int id) => '/cancel/$id';
 }

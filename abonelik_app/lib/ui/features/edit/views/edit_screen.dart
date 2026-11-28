@@ -3,9 +3,11 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../data/catalog/popular_services.dart';
 import '../../../../data/services/reminder_service.dart';
 import '../../../../domain/models/subscription.dart';
 import '../../../../l10n/app_strings.dart';
+import '../../../../routing/routes.dart';
 import '../../../../utils/money.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/brutal.dart';
@@ -27,6 +29,7 @@ class _EditScreenState extends State<EditScreen> {
   final _name = TextEditingController();
   final _amount = TextEditingController();
   final _note = TextEditingController();
+  final _cancelUrl = TextEditingController();
   bool _filled = false;
 
   @override
@@ -42,6 +45,7 @@ class _EditScreenState extends State<EditScreen> {
     _name.text = _vm.initialName;
     _amount.text = _vm.initialAmount;
     _note.text = _vm.initialNote;
+    _cancelUrl.text = _vm.initialCancelUrl;
   }
 
   @override
@@ -51,6 +55,7 @@ class _EditScreenState extends State<EditScreen> {
     _name.dispose();
     _amount.dispose();
     _note.dispose();
+    _cancelUrl.dispose();
     super.dispose();
   }
 
@@ -158,6 +163,110 @@ class _EditScreenState extends State<EditScreen> {
     if (picked != null) _vm.setCurrency(picked);
   }
 
+  void _applyService(PopularService service) {
+    _vm.applyService(service);
+    _name.text = service.name;
+    _cancelUrl.text = service.cancelUrl;
+    setState(() {});
+  }
+
+  Future<void> _pickCommitment() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate:
+          _vm.commitmentEnd ?? DateTime(now.year + 1, now.month, now.day),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) _vm.setCommitmentEnd(picked);
+  }
+
+  /// Taahhüt bitişi, bildirim süresi, uzama ve iptal bağlantısı.
+  Widget _contract(BuildContext context, AppStrings s, DateFormat dateFormat) {
+    final p = SubPalette.of(context);
+    final end = _vm.commitmentEnd;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BrutalBox(
+          onTap: _pickCommitment,
+          semanticLabel: s.commitmentEnd,
+          padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+          child: Row(
+            children: [
+              Icon(Icons.gavel_sharp, color: p.ink),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  end == null
+                      ? s.noCommitment
+                      : '${s.commitmentEnd}: ${dateFormat.format(end)}',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              if (end != null)
+                IconButton(
+                  tooltip: s.remove,
+                  icon: const Icon(Icons.close_sharp),
+                  onPressed: () => _vm.setCommitmentEnd(null),
+                )
+              else
+                const SizedBox(height: 48),
+            ],
+          ),
+        ),
+        if (end != null) ...[
+          const SizedBox(height: 16),
+          MonoLabel(s.noticePeriod, size: 11, color: p.inkMuted),
+          const SizedBox(height: 8),
+          ChoiceGroup(
+            options: [
+              for (final (days, label) in [
+                (0, s.noticeNone),
+                (14, s.noticeDaysLabel(14)),
+                (30, s.noticeMonthsLabel(1)),
+                (90, s.noticeMonthsLabel(3)),
+              ])
+                ChoiceOption(
+                  label: label,
+                  selected: _vm.noticeDays == days,
+                  onTap: () => _vm.setNoticeDays(days),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          MonoLabel(s.renewal, size: 11, color: p.inkMuted),
+          const SizedBox(height: 8),
+          ChoiceGroup(
+            options: [
+              for (final (months, label) in [
+                (null, s.renewNone),
+                (1, s.renewMonthly),
+                (12, s.renewYearly),
+              ])
+                ChoiceOption(
+                  label: label,
+                  selected: _vm.renewMonths == months,
+                  onTap: () => _vm.setRenewMonths(months),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 16),
+        TextField(
+          controller: _cancelUrl,
+          onChanged: _vm.setCancelUrl,
+          keyboardType: TextInputType.url,
+          decoration: InputDecoration(
+            labelText: s.cancelUrlLabel,
+            hintText: 'https://',
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -259,6 +368,12 @@ class _EditScreenState extends State<EditScreen> {
               child: Stamp(s.stampCancelled.replaceAll('\n', ' '), size: 15),
             ),
           ),
+        if (_vm.isNew) ...[
+          MonoLabel(s.quickAdd),
+          const SizedBox(height: 10),
+          _QuickAdd(onPick: _applyService),
+          const SizedBox(height: 22),
+        ],
         // Tutar: ekranın en büyük öğesi.
         BrutalBox(
           padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
@@ -342,6 +457,16 @@ class _EditScreenState extends State<EditScreen> {
             ),
           ),
         ),
+        if (!_vm.isNew && !_vm.isCancelled) ...[
+          const SizedBox(height: 18),
+          BrutalButton(
+            label: s.howToCancel,
+            icon: Icons.help_outline_sharp,
+            color: p.paper,
+            height: 48,
+            onPressed: () => context.push(Routes.cancel(_vm.subscriptionId!)),
+          ),
+        ],
         _Label(s.cycle),
         ChoiceGroup(
           options: [
@@ -362,7 +487,15 @@ class _EditScreenState extends State<EditScreen> {
           const SizedBox(height: 14),
           _CustomCycle(vm: _vm, strings: s),
         ],
-        _Label(s.firstPayment),
+        _Label(_vm.isTrial ? s.trialEnds : s.firstPayment),
+        if (!_vm.isCancelled) ...[
+          _Toggle(
+            label: s.trialLabel,
+            value: _vm.isTrial,
+            onChanged: _vm.setTrial,
+          ),
+          const SizedBox(height: 14),
+        ],
         BrutalBox(
           onTap: _pickDate,
           semanticLabel: s.firstPayment,
@@ -413,6 +546,10 @@ class _EditScreenState extends State<EditScreen> {
                 ),
             ],
           ),
+        ],
+        if (!_vm.isCancelled) ...[
+          _Label(s.contractSection),
+          _contract(context, s, dateFormat),
         ],
         _Label(s.category),
         ChoiceGroup(
@@ -555,6 +692,108 @@ class _ColorSwatch extends StatelessWidget {
           child: selected
               ? const Icon(Icons.check_sharp, color: SubPalette.onColor)
               : null,
+        ),
+      ),
+    );
+  }
+}
+
+/// Yeni abonelikte popüler servisler şeridi: dokununca ad, kategori, renk ve
+/// iptal bağlantısı dolar; tutarı kullanıcı yazar.
+class _QuickAdd extends StatelessWidget {
+  const _QuickAdd({required this.onPick});
+
+  final ValueChanged<PopularService> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = SubPalette.of(context);
+    final text = Theme.of(context).textTheme.labelLarge;
+    return SizedBox(
+      height: 52,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        itemCount: popularServices.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, i) {
+          final service = popularServices[i];
+          return Semantics(
+            button: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onPick(service),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
+                decoration: BoxDecoration(
+                  color: p.paper,
+                  border: Border.all(color: p.edge, width: Brutal.border),
+                ),
+                child: Row(
+                  children: [
+                    Monogram(
+                      name: service.name,
+                      colorIndex: service.colorIndex,
+                      category: service.category,
+                      size: 32,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(service.name, style: text),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Brütalist onay kutusu satırı.
+class _Toggle extends StatelessWidget {
+  const _Toggle({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = SubPalette.of(context);
+    return Semantics(
+      checked: value,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onChanged(!value),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: value ? p.ink : p.paper,
+                  border: Border.all(color: p.edge, width: Brutal.border),
+                ),
+                child: value
+                    ? Icon(Icons.check_sharp, size: 20, color: p.accent)
+                    : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

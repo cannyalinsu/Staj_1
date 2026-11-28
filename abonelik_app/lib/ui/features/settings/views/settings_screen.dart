@@ -1,6 +1,11 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../../../../data/services/backup_service.dart';
 import '../../../../data/services/reminder_service.dart';
 import '../../../../domain/models/subscription.dart';
 import '../../../../l10n/app_strings.dart';
@@ -22,6 +27,57 @@ class SettingsScreen extends StatelessWidget {
     if (!granted) {
       messenger.showSnackBar(SnackBar(content: Text(s.notificationsDenied)));
     }
+  }
+
+  Future<void> _export(BuildContext context) async {
+    final path = await context.read<BackupService>().exportToFile(
+      DateTime.now(),
+    );
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile(path)], subject: 'Subtrack'),
+    );
+  }
+
+  /// Yedek dosyasını seçtirir, kaç kayıt ekleneceğini sorar ve ekler.
+  Future<void> _import(BuildContext context) async {
+    final s = AppStrings.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final backup = context.read<BackupService>();
+    final picked = await FilePicker.pickFiles();
+    if (picked.isEmpty) return;
+    final bytes = <int>[];
+    await for (final chunk in picked.first.readAsByteStream()) {
+      bytes.addAll(chunk);
+    }
+    final List<Subscription> items;
+    try {
+      items = backup.decode(utf8.decode(bytes));
+    } catch (_) {
+      // Bozuk ya da başka bir JSON: kayıt eklenmez.
+      messenger.showSnackBar(SnackBar(content: Text(s.importFailed)));
+      return;
+    }
+    if (!context.mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.importConfirmTitle),
+        content: Text(s.importConfirmBody(items.length)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(s.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(s.backupImport),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final count = await backup.restore(items);
+    messenger.showSnackBar(SnackBar(content: Text(s.importDone(count))));
   }
 
   @override
@@ -94,6 +150,25 @@ class SettingsScreen extends StatelessWidget {
             icon: Icons.notifications_none_sharp,
             color: p.paper,
             onPressed: () => _askPermission(context),
+          ),
+          label(s.backupSection),
+          BrutalButton(
+            label: s.backupExport,
+            icon: Icons.save_alt_sharp,
+            color: p.paper,
+            onPressed: () => _export(context),
+          ),
+          const SizedBox(height: 16),
+          BrutalButton(
+            label: s.backupImport,
+            icon: Icons.restore_sharp,
+            color: p.paper,
+            onPressed: () => _import(context),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            s.backupHint,
+            style: text.bodySmall?.copyWith(color: p.inkMuted),
           ),
         ],
       ),

@@ -39,6 +39,12 @@ class LocalReminderService implements ReminderService {
   static const _ahead = 3;
   static const _hour = 10;
 
+  /// Son iptal günü bildirimi bu yuvada (ödemeler 0..2).
+  static const _deadlineSlot = 3;
+
+  /// Son iptal gününden kaç gün önce uyarılır.
+  static const _deadlineLead = 3;
+
   final AppStrings Function() _strings;
   final _taps = StreamController<int>.broadcast();
   AndroidFlutterLocalNotificationsPlugin? _android;
@@ -88,11 +94,20 @@ class LocalReminderService implements ReminderService {
     final id = subscription.id;
     if (android == null || id == null) return;
     await cancel(id);
-    final daysBefore = subscription.remindDaysBefore;
-    if (daysBefore == null || !subscription.isActive) return;
+    if (!subscription.isActive) return;
 
     final strings = _strings();
     final now = DateTime.now();
+    final details = AndroidNotificationDetails(
+      _channelId,
+      strings.reminderChannel,
+      importance: Importance.high,
+      priority: Priority.high,
+    );
+    await _scheduleDeadline(android, subscription, strings, now, details);
+
+    final daysBefore = subscription.remindDaysBefore;
+    if (daysBefore == null) return;
     final amount = formatMoney(
       subscription.amountMinor,
       subscription.currency,
@@ -116,12 +131,7 @@ class LocalReminderService implements ReminderService {
               : strings.reminderBodyOn(amount, dateFormat.format(due)),
           scheduledDate: tz.TZDateTime.from(at, tz.local),
           payload: '$id',
-          notificationDetails: AndroidNotificationDetails(
-            _channelId,
-            strings.reminderChannel,
-            importance: Importance.high,
-            priority: Priority.high,
-          ),
+          notificationDetails: details,
           scheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         );
         slot++;
@@ -132,11 +142,40 @@ class LocalReminderService implements ReminderService {
     }
   }
 
+  /// Deneme bitişi ya da sözleşme iptal süresi için tek bildirim: son günden
+  /// [_deadlineLead] gün önce; o geçtiyse son gün sabahı.
+  Future<void> _scheduleDeadline(
+    AndroidFlutterLocalNotificationsPlugin android,
+    Subscription subscription,
+    AppStrings strings,
+    DateTime now,
+    AndroidNotificationDetails details,
+  ) async {
+    final deadline = subscription.cancelDeadline(now);
+    if (deadline == null) return;
+    final d = deadline.date;
+    var at = DateTime(d.year, d.month, d.day - _deadlineLead, _hour);
+    if (!at.isAfter(now)) at = DateTime(d.year, d.month, d.day, _hour);
+    if (!at.isAfter(now)) return;
+    final date = DateFormat.MMMMd(strings.localeName).format(d);
+    await android.zonedSchedule(
+      id: subscription.id! * 4 + _deadlineSlot,
+      title: strings.deadlineTitle(subscription.name),
+      body: deadline.kind == DeadlineKind.trial
+          ? strings.deadlineBodyTrial(date)
+          : strings.deadlineBodyContract(date),
+      scheduledDate: tz.TZDateTime.from(at, tz.local),
+      payload: '${subscription.id}',
+      notificationDetails: details,
+      scheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    );
+  }
+
   @override
   Future<void> cancel(int subscriptionId) async {
     final android = _android;
     if (android == null) return;
-    for (var slot = 0; slot < _ahead; slot++) {
+    for (var slot = 0; slot <= _deadlineSlot; slot++) {
       await android.cancel(id: subscriptionId * 4 + slot);
     }
   }

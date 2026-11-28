@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/catalog/popular_services.dart';
 import '../../../../data/repositories/subscription_repository.dart';
 import '../../../../domain/models/subscription.dart';
 import '../../../../utils/money.dart';
@@ -65,6 +66,21 @@ class EditViewModel extends ChangeNotifier {
 
   DateTime? _cancelledAt;
 
+  bool _isTrial = false;
+  bool get isTrial => _isTrial;
+
+  DateTime? _commitmentEnd;
+  DateTime? get commitmentEnd => _commitmentEnd;
+
+  int _noticeDays = 0;
+  int get noticeDays => _noticeDays;
+
+  int? _renewMonths;
+  int? get renewMonths => _renewMonths;
+
+  String cancelUrl = '';
+  String initialCancelUrl = '';
+
   /// Kullanıcı bu aboneliği iptal ettiğini işaretlemiş mi.
   bool get isCancelled => _cancelledAt != null;
 
@@ -120,6 +136,11 @@ class EditViewModel extends ChangeNotifier {
         _colorIndex = s.colorIndex;
         _remindDaysBefore = s.remindDaysBefore;
         _cancelledAt = s.cancelledAt;
+        _isTrial = s.isTrial;
+        _commitmentEnd = s.commitmentEnd;
+        _noticeDays = s.noticeDays;
+        _renewMonths = s.renewMonths;
+        cancelUrl = initialCancelUrl = s.cancelUrl;
       }
     } else {
       // Yeni kayıtta renk sırayla dağılsın ki liste renkli olsun.
@@ -198,6 +219,45 @@ class EditViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Deneme sürümünde: ilk ödeme tarihi deneme bitişidir.
+  void setTrial(bool value) {
+    _isTrial = value;
+    notifyListeners();
+  }
+
+  /// Sözleşme bitişi; `null` taahhüdü kaldırır.
+  void setCommitmentEnd(DateTime? value) {
+    _commitmentEnd = value == null
+        ? null
+        : DateTime(value.year, value.month, value.day);
+    notifyListeners();
+  }
+
+  void setNoticeDays(int value) {
+    _noticeDays = value;
+    notifyListeners();
+  }
+
+  void setRenewMonths(int? value) {
+    _renewMonths = value;
+    notifyListeners();
+  }
+
+  void setCancelUrl(String value) => cancelUrl = value;
+
+  /// Hızlı ekleme: bilinen servisin adı, kategorisi, rengi, döngüsü ve iptal
+  /// bağlantısı doldurulur. Ekranın alanları da güncellenmeli.
+  void applyService(PopularService service) {
+    name = service.name;
+    _category = service.category;
+    _colorIndex = service.colorIndex;
+    _cycleUnit = service.cycleUnit;
+    _cycleCount = 1;
+    _customCycle = false;
+    cancelUrl = service.cancelUrl;
+    notifyListeners();
+  }
+
   Subscription _draft({required int amountMinor}) => Subscription(
     id: subscriptionId,
     name: name.trim(),
@@ -211,6 +271,11 @@ class EditViewModel extends ChangeNotifier {
     remindDaysBefore: _remindDaysBefore,
     note: note.trim(),
     cancelledAt: _cancelledAt,
+    isTrial: _isTrial,
+    commitmentEnd: _commitmentEnd,
+    noticeDays: _commitmentEnd == null ? 0 : _noticeDays,
+    renewMonths: _commitmentEnd == null ? null : _renewMonths,
+    cancelUrl: cancelUrl.trim(),
   );
 
   /// İptal edildi olarak işaretleyip kaydeder (bugünün tarihiyle).

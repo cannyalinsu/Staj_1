@@ -16,7 +16,8 @@ class DatabaseService {
   ///
   /// Sürüm 1: subscriptions
   /// Sürüm 2: subscriptions.cancelled_at (iptal edilenler, tasarruf)
-  static const version = 2;
+  /// Sürüm 3: deneme, sözleşme bitişi, bildirim süresi, uzama, iptal bağlantısı
+  static const version = 3;
 
   final DatabaseFactory _factory;
   final String? _path;
@@ -61,7 +62,12 @@ class DatabaseService {
         color INTEGER NOT NULL,
         remind_days INTEGER,
         note TEXT NOT NULL DEFAULT '',
-        cancelled_at TEXT
+        cancelled_at TEXT,
+        is_trial INTEGER NOT NULL DEFAULT 0,
+        commitment_end TEXT,
+        notice_days INTEGER NOT NULL DEFAULT 0,
+        renew_months INTEGER,
+        cancel_url TEXT NOT NULL DEFAULT ''
       )
     ''');
   }
@@ -71,6 +77,17 @@ class DatabaseService {
       await db.execute(
         'ALTER TABLE subscriptions ADD COLUMN cancelled_at TEXT',
       );
+    }
+    if (from < 3) {
+      for (final column in const [
+        'is_trial INTEGER NOT NULL DEFAULT 0',
+        'commitment_end TEXT',
+        'notice_days INTEGER NOT NULL DEFAULT 0',
+        'renew_months INTEGER',
+        "cancel_url TEXT NOT NULL DEFAULT ''",
+      ]) {
+        await db.execute('ALTER TABLE subscriptions ADD COLUMN $column');
+      }
     }
   }
 }
