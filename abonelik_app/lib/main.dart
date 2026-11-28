@@ -13,6 +13,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'app.dart';
 import 'data/repositories/subscription_repository.dart';
 import 'data/repositories/subscription_repository_local.dart';
+import 'data/repositories/usage_repository.dart';
 import 'data/services/backup_service.dart';
 import 'data/services/database_service.dart';
 import 'data/services/letter_service.dart';
@@ -20,6 +21,7 @@ import 'data/services/link_service.dart';
 import 'data/services/reminder_service.dart';
 import 'data/services/settings_service.dart';
 import 'dev/seed.dart';
+import 'domain/models/usage_check.dart';
 import 'ui/core/view_models/preferences.dart';
 
 Future<void> main() async {
@@ -61,19 +63,31 @@ Future<void> main() async {
 
   // Geçen ödemelerin yerine sonrakiler zamanlansın; dil değişince de
   // bildirim metinleri yeni dilde yeniden kurulsun.
+  final usage = UsageRepositoryLocal(database: database);
+
+  // Geçen ödemelerin yerine sonrakiler zamanlansın; dil değişince de
+  // bildirim metinleri yeni dilde yeniden kurulsun. Aylık değer kontrolü
+  // hatırlatması, kontrol edilecek abonelik varsa kurulur.
   if (seedEnabled) await seedIfEmpty(repository);
-  unawaited(repository.resyncReminders());
+  Future<void> resync() async {
+    await repository.resyncReminders();
+    final all = await repository.getAll();
+    await reminders.scheduleValueCheck(enabled: all.any(needsUsageCheck));
+  }
+
+  unawaited(resync());
   var locale = preferences.locale;
   preferences.addListener(() {
     if (preferences.locale == locale) return;
     locale = preferences.locale;
-    unawaited(repository.resyncReminders());
+    unawaited(resync());
   });
 
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<SubscriptionRepository>.value(value: repository),
+        ChangeNotifierProvider<UsageRepository>.value(value: usage),
         ChangeNotifierProvider.value(value: preferences),
         Provider<ReminderService>.value(value: reminders),
         Provider<LinkService>(create: (_) => UrlLauncherLinkService()),

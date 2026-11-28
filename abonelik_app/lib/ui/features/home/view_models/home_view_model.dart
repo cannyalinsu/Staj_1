@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/subscription_repository.dart';
+import '../../../../data/repositories/usage_repository.dart';
 import '../../../../domain/models/savings.dart';
 import '../../../../domain/models/subscription.dart';
+import '../../../../domain/models/usage_check.dart';
 import '../../../core/view_models/preferences.dart';
 
 /// Yaklaşan bir ödeme.
@@ -23,9 +25,11 @@ class HomeViewModel extends ChangeNotifier {
   HomeViewModel({
     required this._repository,
     required this._preferences,
+    required this._usage,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now {
     _repository.addListener(load);
+    _usage.addListener(load);
     _preferences.addListener(_recompute);
     load();
   }
@@ -42,6 +46,13 @@ class HomeViewModel extends ChangeNotifier {
   List<(Subscription, CancelDeadline)> get alerts => _alerts;
 
   final SubscriptionRepository _repository;
+  final UsageRepository _usage;
+  Set<int> _checkedThisMonth = const {};
+
+  int _pendingChecks = 0;
+
+  /// Bu ay değer kontrolü yapılmamış abonelik sayısı.
+  int get pendingChecks => _pendingChecks;
   final Preferences _preferences;
   final DateTime Function() _clock;
 
@@ -97,8 +108,11 @@ class HomeViewModel extends ChangeNotifier {
 
   Future<void> load() async {
     final all = await _repository.getAll();
+    final now = _clock();
+    final checked = await _usage.getForMonth(DateTime(now.year, now.month));
     if (_disposed) return;
     _all = all;
+    _checkedThisMonth = {for (final c in checked) c.subscriptionId};
     _loading = false;
     _recompute();
   }
@@ -161,6 +175,9 @@ class HomeViewModel extends ChangeNotifier {
     _remainingTotals = remaining;
     _yearlyTotals = yearly;
     _savings = SavingsSummary(_all);
+    _pendingChecks = _all
+        .where((s) => needsUsageCheck(s) && !_checkedThisMonth.contains(s.id))
+        .length;
     notifyListeners();
   }
 
@@ -175,6 +192,7 @@ class HomeViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _repository.removeListener(load);
+    _usage.removeListener(load);
     _preferences.removeListener(_recompute);
     super.dispose();
   }

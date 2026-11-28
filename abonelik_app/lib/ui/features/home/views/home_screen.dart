@@ -60,6 +60,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 18),
                   ],
                   if (_vm.alerts.isNotEmpty) const SizedBox(height: 6),
+                  if (_vm.pendingChecks > 0) ...[
+                    _ValueCheckCard(
+                      pending: _vm.pendingChecks,
+                      month: _vm.today,
+                    ),
+                    const SizedBox(height: 24),
+                  ],
                   _UpcomingReceipt(vm: _vm),
                 ],
               ],
@@ -358,6 +365,71 @@ class _EmptyHero extends StatelessWidget {
           onPressed: () => context.push(Routes.newSubscription),
         ),
       ],
+    );
+  }
+}
+
+/// Siyah "değer kontrolü" kartı: bu ay kararı bekleyen abonelikler.
+class _ValueCheckCard extends StatelessWidget {
+  const _ValueCheckCard({required this.pending, required this.month});
+
+  final int pending;
+  final DateTime month;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final p = SubPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    final monthName = DateFormat.MMMM(s.localeName).format(month);
+    // Koyu temada kart açık renk olur; yazı ve çubuklar zemin rengine döner.
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final fg = dark ? p.ground : p.paper;
+    final signal = dark ? p.ground : p.accent;
+    return BrutalBox(
+      color: p.ink,
+      shadowColor: p.accent,
+      onTap: () => context.push(Routes.valueCheck),
+      semanticLabel: '${s.valueCheck}: ${s.pendingDecisions(pending)}',
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          for (var i = 0; i < 3; i++) ...[
+            Container(
+              width: 10,
+              height: 36,
+              decoration: BoxDecoration(
+                color: i < 2 ? signal : null,
+                border: Border.all(color: signal, width: 2),
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MonoLabel(
+                  '$monthName · ${s.valueCheck}',
+                  size: 11,
+                  color: signal,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  s.pendingDecisions(pending),
+                  style: text.titleMedium?.copyWith(color: fg),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '${s.start} →',
+            style: text.titleMedium?.copyWith(color: signal),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -75,6 +75,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                         subscription: sub,
                         trailing: DateFormat.MMMd(s.localeName)
                             .format(_vm.nextPayment(sub)),
+                        unused: _vm.isUnused(sub),
                       ),
                     ),
                 ],
@@ -104,7 +105,14 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 }
 
 class _SubscriptionCard extends StatelessWidget {
-  const _SubscriptionCard({required this.subscription, required this.trailing});
+  const _SubscriptionCard({
+    required this.subscription,
+    required this.trailing,
+    this.unused = false,
+  });
+
+  /// Son değer kontrolünde hiç kullanılmadı denmiş: turuncu etiket.
+  final bool unused;
 
   final Subscription subscription;
 
@@ -171,14 +179,31 @@ class _SubscriptionCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                s.upper(trailing),
-                style: AppTheme.monoStyle(
-                  context,
-                  size: 11,
-                  color: cancelled ? p.stamp : p.inkMuted,
+              if (unused)
+                Container(
+                  color: p.warn,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Text(
+                    s.upper(s.unusedBadge),
+                    style: AppTheme.monoStyle(
+                      context,
+                      size: 10,
+                      color: SubPalette.onColor,
+                    ),
+                  ),
+                )
+              else
+                Text(
+                  s.upper(trailing),
+                  style: AppTheme.monoStyle(
+                    context,
+                    size: 11,
+                    color: cancelled ? p.stamp : p.inkMuted,
+                  ),
                 ),
-              ),
             ],
           ),
         ],

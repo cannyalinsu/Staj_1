@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:subtrack/data/repositories/subscription_repository.dart';
+import 'package:subtrack/data/repositories/usage_repository.dart';
 import 'package:subtrack/data/services/reminder_service.dart';
 import 'package:subtrack/data/services/settings_service.dart';
 import 'package:subtrack/domain/models/subscription.dart';
+import 'package:subtrack/domain/models/usage_check.dart';
 
 /// Bellekte çalışan sahte depo.
 class FakeSubscriptionRepository extends SubscriptionRepository {
@@ -60,6 +62,12 @@ class FakeReminderService implements ReminderService {
   @override
   Future<void> cancel(int subscriptionId) async =>
       cancelled.add(subscriptionId);
+
+  bool? valueCheckEnabled;
+
+  @override
+  Future<void> scheduleValueCheck({required bool enabled}) async =>
+      valueCheckEnabled = enabled;
 }
 
 /// Bellekte çalışan ayar deposu.
@@ -106,3 +114,31 @@ Subscription sub({
   cycleCount: count,
   startDate: start,
 );
+
+/// Bellekte çalışan değer kontrolü deposu.
+class FakeUsageRepository extends UsageRepository {
+  final checks = <UsageCheck>[];
+
+  @override
+  Future<List<UsageCheck>> getForMonth(DateTime month) async => [
+    for (final c in checks)
+      if (UsageCheck.monthKey(c.month) == UsageCheck.monthKey(month)) c,
+  ];
+
+  @override
+  Future<Map<int, UsageCheck>> latestBySubscription() async {
+    final sorted = [...checks]..sort((a, b) => a.month.compareTo(b.month));
+    return {for (final c in sorted) c.subscriptionId: c};
+  }
+
+  @override
+  Future<void> save(UsageCheck check) async {
+    checks.removeWhere(
+      (c) =>
+          c.subscriptionId == check.subscriptionId &&
+          UsageCheck.monthKey(c.month) == UsageCheck.monthKey(check.month),
+    );
+    checks.add(check);
+    notifyListeners();
+  }
+}

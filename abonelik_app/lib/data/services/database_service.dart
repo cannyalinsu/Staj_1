@@ -17,7 +17,8 @@ class DatabaseService {
   /// Sürüm 1: subscriptions
   /// Sürüm 2: subscriptions.cancelled_at (iptal edilenler, tasarruf)
   /// Sürüm 3: deneme, sözleşme bitişi, bildirim süresi, uzama, iptal bağlantısı
-  static const version = 3;
+  /// Sürüm 4: usage_checks (aylık değer kontrolü)
+  static const version = 4;
 
   final DatabaseFactory _factory;
   final String? _path;
@@ -70,7 +71,20 @@ class DatabaseService {
         cancel_url TEXT NOT NULL DEFAULT ''
       )
     ''');
+    await _createUsageChecks(db);
   }
+
+  /// Her abonelik için ayda bir kayıt (aynı ay tekrar yazılırsa değişir).
+  Future<void> _createUsageChecks(Database db) => db.execute('''
+    CREATE TABLE usage_checks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      subscription_id INTEGER NOT NULL,
+      month TEXT NOT NULL,
+      bucket TEXT NOT NULL,
+      decision TEXT NOT NULL,
+      UNIQUE (subscription_id, month)
+    )
+  ''');
 
   Future<void> _onUpgrade(Database db, int from, int to) async {
     if (from < 2) {
@@ -89,5 +103,6 @@ class DatabaseService {
         await db.execute('ALTER TABLE subscriptions ADD COLUMN $column');
       }
     }
+    if (from < 4) await _createUsageChecks(db);
   }
 }

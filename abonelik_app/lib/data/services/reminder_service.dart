@@ -25,6 +25,13 @@ abstract class ReminderService {
   Future<void> sync(Subscription subscription);
 
   Future<void> cancel(int subscriptionId);
+
+  /// Aylık değer kontrolü hatırlatması (her ayın 25'i akşamı). [enabled]
+  /// yanlışsa iptal edilir.
+  Future<void> scheduleValueCheck({required bool enabled});
+
+  /// Değer kontrolü bildiriminin [taps] akışındaki değeri.
+  static const valueCheckTap = -1;
 }
 
 /// [ReminderService]'in flutter_local_notifications ile çalışan hali.
@@ -167,6 +174,32 @@ class LocalReminderService implements ReminderService {
       scheduledDate: tz.TZDateTime.from(at, tz.local),
       payload: '${subscription.id}',
       notificationDetails: details,
+      scheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    );
+  }
+
+  static const _valueCheckId = 2000000000;
+
+  @override
+  Future<void> scheduleValueCheck({required bool enabled}) async {
+    final android = _android;
+    if (android == null) return;
+    await android.cancel(id: _valueCheckId);
+    if (!enabled) return;
+    final strings = _strings();
+    final now = DateTime.now();
+    var at = DateTime(now.year, now.month, 25, 19);
+    if (!at.isAfter(now)) at = DateTime(now.year, now.month + 1, 25, 19);
+    await android.zonedSchedule(
+      id: _valueCheckId,
+      title: strings.valueCheckNotifTitle,
+      body: strings.valueCheckNotifBody,
+      scheduledDate: tz.TZDateTime.from(at, tz.local),
+      payload: '${ReminderService.valueCheckTap}',
+      notificationDetails: AndroidNotificationDetails(
+        _channelId,
+        strings.reminderChannel,
+      ),
       scheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     );
   }

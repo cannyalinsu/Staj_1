@@ -60,6 +60,12 @@ class SubscriptionRepositoryLocal extends SubscriptionRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    // Değer kontrolü kayıtları da gitsin.
+    await _database.db.delete(
+      'usage_checks',
+      where: 'subscription_id = ?',
+      whereArgs: [id],
+    );
     await _reminders.cancel(id);
     notifyListeners();
   }

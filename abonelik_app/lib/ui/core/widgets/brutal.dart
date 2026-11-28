@@ -96,11 +96,15 @@ class BrutalButton extends StatelessWidget {
     this.icon,
     this.color,
     this.height = 56,
+    this.vertical = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
+
+  /// Dar düğmelerde ikon yazının üstünde.
+  final bool vertical;
 
   /// Dolgu; verilmezse limon.
   final Color? color;
@@ -122,20 +126,24 @@ class BrutalButton extends StatelessWidget {
         semanticLabel: label,
         child: SizedBox(
           height: height,
-          child: Row(
+          child: Flex(
+            direction: vertical ? Axis.vertical : Axis.horizontal,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (icon != null) ...[
                 Icon(icon, color: fg, size: 20),
-                const SizedBox(width: 8),
+                SizedBox(width: vertical ? 0 : 8, height: vertical ? 2 : 0),
               ],
               Flexible(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(color: fg),
+                  style:
+                      (vertical
+                              ? Theme.of(context).textTheme.labelLarge
+                              : Theme.of(context).textTheme.titleMedium)
+                          ?.copyWith(color: fg),
                 ),
               ),
             ],

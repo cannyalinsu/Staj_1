@@ -9,10 +9,12 @@ import 'testing/fakes.dart';
 void main() {
   late FakeSubscriptionRepository repo;
   late Preferences prefs;
+  late FakeUsageRepository usage;
   final today = DateTime(2026, 11, 28);
 
   setUp(() async {
     repo = FakeSubscriptionRepository();
+    usage = FakeUsageRepository();
     final settings = FakeSettingsService()..values['currency'] = 'EUR';
     prefs = Preferences(settings: settings, deviceLocale: const Locale('de'));
     await prefs.load();
@@ -22,6 +24,7 @@ void main() {
     final vm = HomeViewModel(
       repository: repo,
       preferences: prefs,
+      usage: usage,
       clock: () => today,
     );
     await pumpEventQueue();

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/models/subscription.dart';
+import '../domain/models/usage_check.dart';
 
 /// Uygulamanın tüm metinleri. Her dil bu sınıfı uygular; derleyici eksik
 /// çeviriyi yakalar.
@@ -165,6 +166,26 @@ abstract class AppStrings {
   String importConfirmBody(int count);
   String importDone(int count);
   String get importFailed;
+
+  // Değer kontrolü
+  String get valueCheck;
+  String pendingDecisions(int count);
+  String get start;
+  String get worthIt;
+  String usageQuestion(SubscriptionCategory category);
+  String get verdictPrompt;
+  String verdictUnused(String amount);
+  String verdictPerUse(String amount);
+  String decisionLabel(UsageDecision decision);
+  String decisionShort(UsageDecision decision);
+  String get checkDone;
+  String get couldSaveYearly;
+  String get cancelNow;
+  String get checkDoneHint;
+  String get unusedBadge;
+  String get valueCheckNotifTitle;
+  String get valueCheckNotifBody;
+  String get close;
 
   // Ayarlar
   String get theme;
@@ -531,6 +552,62 @@ class AppStringsTr extends AppStrings {
   String importDone(int count) => '$count abonelik geri yüklendi.';
   @override
   String get importFailed => 'Dosya okunamadı. Subtrack yedeği mi?';
+
+  @override
+  String get valueCheck => 'Değer kontrolü';
+  @override
+  String pendingDecisions(int count) => '$count abonelik kararını bekliyor';
+  @override
+  String get start => 'Başla';
+  @override
+  String get worthIt => 'Değiyor mu?';
+  @override
+  String usageQuestion(SubscriptionCategory category) => switch (category) {
+    SubscriptionCategory.streaming => 'Bu ay kaç kez izledin?',
+    SubscriptionCategory.music => 'Bu ay kaç gün dinledin?',
+    SubscriptionCategory.fitness => 'Bu ay kaç kez gittin?',
+    SubscriptionCategory.gaming => 'Bu ay kaç kez oynadın?',
+    SubscriptionCategory.news ||
+    SubscriptionCategory.education => 'Bu ay kaç kez açtın?',
+    _ => 'Bu ay kaç kez kullandın?',
+  };
+  @override
+  String get verdictPrompt =>
+      'Bir seçenek işaretle; kullanım başına maliyeti hesaplayalım.';
+  @override
+  String verdictUnused(String amount) => 'Hiç kullanmadın: $amount boşa gitti.';
+  @override
+  String verdictPerUse(String amount) => 'Kullanım başına ≈ $amount';
+  @override
+  String decisionLabel(UsageDecision decision) => switch (decision) {
+    UsageDecision.cancel => 'İptal et',
+    UsageDecision.later => 'Düşüneyim',
+    UsageDecision.keep => 'Kalsın',
+  };
+  @override
+  String decisionShort(UsageDecision decision) => switch (decision) {
+    UsageDecision.cancel => 'İptal',
+    UsageDecision.later => 'Düşün',
+    UsageDecision.keep => 'Kalsın',
+  };
+  @override
+  String get checkDone => 'Kontrol bitti';
+  @override
+  String get couldSaveYearly => 'Yılda kurtarabileceğin';
+  @override
+  String get cancelNow => 'Şimdi iptal et';
+  @override
+  String get checkDoneHint =>
+      'İptal etmeye karar verdiklerin için asistan seni adım adım götürür.';
+  @override
+  String get unusedBadge => 'Kullanılmadı';
+  @override
+  String get valueCheckNotifTitle => 'Değer kontrolü zamanı';
+  @override
+  String get valueCheckNotifBody =>
+      'Abonelikler bu ay değdi mi? Bir dakikanı al.';
+  @override
+  String get close => 'Kapat';
 
   @override
   String get theme => 'Tema';
@@ -900,6 +977,64 @@ class AppStringsEn extends AppStrings {
   String get importFailed => 'Couldn’t read the file. Is it a Subtrack backup?';
 
   @override
+  String get valueCheck => 'Value check';
+  @override
+  String pendingDecisions(int count) => count == 1
+      ? '1 subscription awaits your verdict'
+      : '$count subscriptions await your verdict';
+  @override
+  String get start => 'Start';
+  @override
+  String get worthIt => 'Worth it?';
+  @override
+  String usageQuestion(SubscriptionCategory category) => switch (category) {
+    SubscriptionCategory.streaming => 'How often did you watch this month?',
+    SubscriptionCategory.music => 'On how many days did you listen?',
+    SubscriptionCategory.fitness => 'How often did you go this month?',
+    SubscriptionCategory.gaming => 'How often did you play this month?',
+    SubscriptionCategory.news ||
+    SubscriptionCategory.education => 'How often did you open it?',
+    _ => 'How often did you use it this month?',
+  };
+  @override
+  String get verdictPrompt => 'Pick one and we’ll work out the cost per use.';
+  @override
+  String verdictUnused(String amount) =>
+      'You didn’t use it: $amount went to waste.';
+  @override
+  String verdictPerUse(String amount) => 'About $amount per use';
+  @override
+  String decisionLabel(UsageDecision decision) => switch (decision) {
+    UsageDecision.cancel => 'Cancel',
+    UsageDecision.later => 'Not sure',
+    UsageDecision.keep => 'Keep',
+  };
+  @override
+  String decisionShort(UsageDecision decision) => switch (decision) {
+    UsageDecision.cancel => 'Cancel',
+    UsageDecision.later => 'Maybe',
+    UsageDecision.keep => 'Keep',
+  };
+  @override
+  String get checkDone => 'Check complete';
+  @override
+  String get couldSaveYearly => 'You could save per year';
+  @override
+  String get cancelNow => 'Cancel now';
+  @override
+  String get checkDoneHint =>
+      'The assistant walks you through cancelling the ones you chose.';
+  @override
+  String get unusedBadge => 'Unused';
+  @override
+  String get valueCheckNotifTitle => 'Time for your value check';
+  @override
+  String get valueCheckNotifBody =>
+      'Were your subscriptions worth it this month? Take a minute.';
+  @override
+  String get close => 'Close';
+
+  @override
   String get theme => 'Theme';
   @override
   String get themeSystem => 'System';
@@ -1263,6 +1398,65 @@ class AppStringsDe extends AppStrings {
   @override
   String get importFailed =>
       'Datei konnte nicht gelesen werden. Ist es eine Subtrack-Sicherung?';
+
+  @override
+  String get valueCheck => 'Wertcheck';
+  @override
+  String pendingDecisions(int count) => count == 1
+      ? '1 Abo wartet auf deine Entscheidung'
+      : '$count Abos warten auf deine Entscheidung';
+  @override
+  String get start => 'Los';
+  @override
+  String get worthIt => 'Lohnt es sich?';
+  @override
+  String usageQuestion(SubscriptionCategory category) => switch (category) {
+    SubscriptionCategory.streaming => 'Wie oft hast du diesen Monat geschaut?',
+    SubscriptionCategory.music => 'An wie vielen Tagen hast du gehört?',
+    SubscriptionCategory.fitness => 'Wie oft warst du diesen Monat dort?',
+    SubscriptionCategory.gaming => 'Wie oft hast du diesen Monat gespielt?',
+    SubscriptionCategory.news ||
+    SubscriptionCategory.education => 'Wie oft hast du es geöffnet?',
+    _ => 'Wie oft hast du es diesen Monat genutzt?',
+  };
+  @override
+  String get verdictPrompt =>
+      'Wähle eine Option – wir rechnen die Kosten pro Nutzung aus.';
+  @override
+  String verdictUnused(String amount) =>
+      'Nicht genutzt: $amount waren umsonst.';
+  @override
+  String verdictPerUse(String amount) => 'Etwa $amount pro Nutzung';
+  @override
+  String decisionLabel(UsageDecision decision) => switch (decision) {
+    UsageDecision.cancel => 'Kündigen',
+    UsageDecision.later => 'Unsicher',
+    UsageDecision.keep => 'Behalten',
+  };
+  @override
+  String decisionShort(UsageDecision decision) => switch (decision) {
+    UsageDecision.cancel => 'Kündigen',
+    UsageDecision.later => 'Später',
+    UsageDecision.keep => 'Behalten',
+  };
+  @override
+  String get checkDone => 'Check abgeschlossen';
+  @override
+  String get couldSaveYearly => 'Mögliche Ersparnis pro Jahr';
+  @override
+  String get cancelNow => 'Jetzt kündigen';
+  @override
+  String get checkDoneHint =>
+      'Die Kündigungshilfe führt dich Schritt für Schritt durch die gewählten Abos.';
+  @override
+  String get unusedBadge => 'Ungenutzt';
+  @override
+  String get valueCheckNotifTitle => 'Zeit für deinen Wertcheck';
+  @override
+  String get valueCheckNotifBody =>
+      'Haben sich deine Abos diesen Monat gelohnt? Nimm dir eine Minute.';
+  @override
+  String get close => 'Schließen';
 
   @override
   String get theme => 'Design';

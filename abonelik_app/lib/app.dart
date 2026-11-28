@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'data/services/reminder_service.dart';
 import 'l10n/app_strings.dart';
 import 'routing/router.dart';
 import 'routing/routes.dart';
@@ -39,7 +40,9 @@ class _SubtrackAppState extends State<SubtrackApp> {
     }
   }
 
-  void _open(int id) => _router.push(Routes.edit(id));
+  void _open(int id) => _router.push(
+    id == ReminderService.valueCheckTap ? Routes.valueCheck : Routes.edit(id),
+  );
 
   @override
   void dispose() {

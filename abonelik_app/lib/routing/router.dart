@@ -15,6 +15,8 @@ import '../ui/features/settings/views/settings_screen.dart';
 import '../ui/features/shell/app_shell.dart';
 import '../ui/features/subscriptions/view_models/subscriptions_view_model.dart';
 import '../ui/features/subscriptions/views/subscriptions_screen.dart';
+import '../ui/features/value_check/view_models/value_check_view_model.dart';
+import '../ui/features/value_check/views/value_check_screen.dart';
 import 'routes.dart';
 
 /// Hangi adreste hangi ekranın açılacağını tanımlar.
@@ -34,6 +36,7 @@ GoRouter createRouter() => GoRouter(
               builder: (context, state) => HomeScreen(
                 createViewModel: () => HomeViewModel(
                   repository: context.read(),
+                  usage: context.read(),
                   preferences: context.read(),
                 ),
               ),
@@ -47,6 +50,7 @@ GoRouter createRouter() => GoRouter(
               builder: (context, state) => SubscriptionsScreen(
                 createViewModel: () => SubscriptionsViewModel(
                   repository: context.read(),
+                  usage: context.read(),
                   preferences: context.read(),
                 ),
               ),
@@ -97,6 +101,15 @@ GoRouter createRouter() => GoRouter(
           links: context.read(),
           letters: context.read(),
           subscriptionId: int.tryParse(state.pathParameters['id'] ?? '') ?? -1,
+        ),
+      ),
+    ),
+    GoRoute(
+      path: Routes.valueCheck,
+      builder: (context, state) => ValueCheckScreen(
+        createViewModel: () => ValueCheckViewModel(
+          subscriptions: context.read(),
+          usage: context.read(),
         ),
       ),
     ),
