@@ -102,10 +102,11 @@ public class QteManager : MonoBehaviour
     {
         float s = Screen.height / 1000f;
         var style = new GUIStyle(GUI.skin.label) { fontSize = (int)(48 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+        style.normal.textColor = new Color(0.9f, 0.84f, 0.7f);
 
         for (int i = 0; i < maxHealth; i++)
         {
-            GUI.color = i < health ? new Color(0.85f, 0.35f, 0.1f) : new Color(0.25f, 0.2f, 0.18f);
+            GUI.color = i < health ? new Color(0.7f, 0.14f, 0.1f) : new Color(0.22f, 0.12f, 0.11f);
             GUI.DrawTexture(new Rect((20 + i * 70) * s, 20 * s, 60 * s, 18 * s), Texture2D.whiteTexture);
         }
         GUI.color = Color.white;

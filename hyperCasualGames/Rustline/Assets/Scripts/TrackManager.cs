@@ -9,6 +9,8 @@ public class TrackManager : MonoBehaviour
     [SerializeField] int segmentCount = 8;
     [SerializeField] Material groundMaterial;
     [SerializeField] Material lineMaterial;
+    [SerializeField] Material edgeMaterial;
+    [SerializeField] Material sideMaterial;
 
     readonly Queue<Transform> segments = new();
     float nextZ;
@@ -45,6 +47,11 @@ public class TrackManager : MonoBehaviour
         ground.transform.localScale = new Vector3(width, 1f, segmentLength);
         if (groundMaterial) ground.GetComponent<Renderer>().sharedMaterial = groundMaterial;
 
+        // Yan zemin ve kenar çerçevesi
+        Block(root, "Side", new Vector3(0, -0.7f, segmentLength / 2f), new Vector3(60f, 1f, segmentLength), sideMaterial);
+        for (int s = -1; s <= 1; s += 2)
+            Block(root, "Edge", new Vector3(s * (width / 2f + 0.3f), 0.1f, segmentLength / 2f), new Vector3(0.6f, 0.6f, segmentLength), edgeMaterial);
+
         // Şerit çizgileri
         for (int s = -1; s <= 1; s += 2)
         {
@@ -57,5 +64,16 @@ public class TrackManager : MonoBehaviour
             if (lineMaterial) line.GetComponent<Renderer>().sharedMaterial = lineMaterial;
         }
         return root;
+    }
+
+    static void Block(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = name;
+        Destroy(go.GetComponent<Collider>());
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = pos;
+        go.transform.localScale = scale;
+        if (mat) go.GetComponent<Renderer>().sharedMaterial = mat;
     }
 }
