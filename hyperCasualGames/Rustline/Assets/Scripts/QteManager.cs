@@ -32,7 +32,18 @@ public class QteManager : MonoBehaviour
 
     [SerializeField] int maxHealth = 3;
 
+    [Header("Kombo: son 3 vuruş (K = kafa, G = gövde)")]
+    [SerializeField] ComboReward[] combos = ComboReward.Defaults();
+    [SerializeField] int fullHealthScrap = 10; // can doluyken iyileşme hurdaya döner
+
     const float DamageFlash = 0.35f;
+    const string ScrapKey = "hurda";
+
+    readonly System.Collections.Generic.List<bool> chain = new(); // true = kafa
+    int scrap;
+    bool shield;
+    string comboText = "";
+    float comboUntil;
 
     Creature active;
     float nextSpawnZ;
@@ -160,8 +171,15 @@ public class QteManager : MonoBehaviour
         streak++;
         speedLevel = Mathf.Min(maxStreakSpeed, speedLevel + speedPerStreak);
         player.SetStreakMultiplier(speedLevel);
-        if (head) player.Boost(2f, 1.5f);
+        player.Boost(head ? 2f : 1.75f, 1.5f);
         Show(head ? "KAFA!" : "GÖVDE");
+
+        chain.Add(head);
+        if (chain.Count == 3)
+        {
+            ApplyCombo();
+            chain.Clear();
+        }
 
         var feel = GameFeel.I;
         if (feel == null) return;
@@ -185,13 +203,25 @@ public class QteManager : MonoBehaviour
     {
         Destroy(active.gameObject);
         active = null;
+        chain.Clear();
+        var feel = GameFeel.I;
+
+        // Kalkan ıskayı tamamen affeder (can, seri ve hız korunur).
+        if (shield)
+        {
+            shield = false;
+            Show("KALKAN!");
+            if (feel != null) feel.Shake(0.2f, 0.2f);
+            GameFeel.Vibrate(40);
+            return;
+        }
+
         health = Mathf.Max(0, health - 1);
         streak = 0; // tepki süresi rahatlar (nefes)
         speedLevel = Mathf.Max(1f, speedLevel - missSpeedPenalty);
         player.SetStreakMultiplier(speedLevel);
         Show("ISKA  −1");
         damageUntil = Time.unscaledTime + DamageFlash;
-        var feel = GameFeel.I;
         if (feel != null) feel.Shake(0.5f, 0.35f);
         GameFeel.Vibrate(120);
         if (health <= 0)
@@ -202,6 +232,35 @@ public class QteManager : MonoBehaviour
             if (feel != null) feel.SlowMo(0.3f, 0.5f);
             StartCoroutine(RestartAfter(1f));
         }
+    }
+
+    void ApplyCombo()
+    {
+        var key = "";
+        foreach (bool h in chain) key += h ? "K" : "G";
+        ComboReward reward = null;
+        foreach (var c in combos)
+            if (c.pattern == key) { reward = c; break; }
+        if (reward == null) return;
+
+        int bonusScrap = reward.scrap;
+        if (reward.heal > 0)
+        {
+            if (health >= maxHealth) bonusScrap += fullHealthScrap;
+            health = Mathf.Min(maxHealth, health + reward.heal);
+        }
+        if (bonusScrap > 0)
+        {
+            scrap += bonusScrap;
+            PlayerPrefs.SetInt(ScrapKey, PlayerPrefs.GetInt(ScrapKey) + bonusScrap);
+        }
+        runTime = Mathf.Max(0f, runTime - reward.timeBonus);
+        if (reward.shield) shield = true;
+        if (reward.adrenaline > 0f) player.Boost(2f, reward.adrenaline);
+
+        comboText = reward.name + "\n" + reward.Describe();
+        comboUntil = Time.time + 1.4f;
+        GameFeel.Vibrate(60);
     }
 
     // Ağır çekimden etkilenmesin diye gerçek zamanla bekler.
@@ -236,6 +295,20 @@ public class QteManager : MonoBehaviour
             GUI.DrawTexture(new Rect((20 + i * 70) * s, 20 * s, 60 * s, 18 * s), Texture2D.whiteTexture);
         }
         GUI.color = Color.white;
+        var left = new GUIStyle(small) { alignment = TextAnchor.UpperLeft, fontSize = (int)(30 * s) };
+        GUI.Label(new Rect(20 * s, 45 * s, 400 * s, 40 * s), "HURDA " + scrap + (shield ? "   KALKAN" : ""), left);
+
+        // Kombo yuvaları: kırmızı = kafa, krem = gövde, koyu = boş
+        float slot = 34 * s, gap = 10 * s, sx = (Screen.width - (slot * 3 + gap * 2)) / 2f;
+        for (int i = 0; i < 3; i++)
+        {
+            GUI.color = i < chain.Count ? (chain[i] ? red : cream) : dark;
+            GUI.DrawTexture(new Rect(sx + i * (slot + gap), 20 * s, slot, slot), Texture2D.whiteTexture);
+        }
+        GUI.color = Color.white;
+        if (Time.time < comboUntil)
+            GUI.Label(new Rect(0, Screen.height * 0.16f, Screen.width, 140 * s), comboText, style);
+
         GUI.Label(new Rect(0, 10 * s, Screen.width - 20 * s, 60 * s), runTime.ToString("0.0") + " sn", small);
         if (streak >= 2)
             GUI.Label(new Rect(0, 60 * s, Screen.width - 20 * s, 60 * s), "SERİ x" + streak, small);
