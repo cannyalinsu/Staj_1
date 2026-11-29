@@ -1,0 +1,29 @@
+Abonelikler sessizce birikir. Bir ücretsiz deneme unutulur, kullanmadığın bir üyelik her ay kesilmeye devam eder, fiyatlar fark ettirmeden artar. Subtrack sadece hatırlatmaz; neye ödediğini denetler ve kullanmadığını iptal etmen için yol gösterir.
+
+AYLIK DEĞER KONTROLÜ
+Her ay kısa bir soru: "Bu ay kaç kez kullandın?" Subtrack kullanım başına maliyeti hesaplar ve tek dokunuşla karar verirsin: kalsın, düşüneyim ya da iptal et. Hiç kullanmadığın abonelikler listede işaretlenir.
+
+İPTAL ASİSTANI
+Adım adım iptal yolu, bilinen servislerde doğrudan iptal sayfası, Google Play ile ödenenler için Play abonelikler sayfası. Yazılı iptal isteyen servisler için hazır dilekçe (PDF). Subtrack hiçbir şeyi senin yerine iptal etmez ve hiçbir hesabına erişmez; sadece yolu kısaltır.
+
+TASARRUF FİŞİ
+İptal ettiğin her abonelik tasarruf fişine yazılır. Yılda ne kadar kazandığını tek bakışta gör, fişi paylaş.
+
+SON İPTAL GÜNÜ
+Ücretsiz deneme bitmeden ve taahhütlü sözleşmelerde ihbar süresi dolmadan önce uyarı alırsın. Otomatik yenilenen sözleşmeye bir yıl daha bağlanma.
+
+ZAM RADARI
+Bir aboneliğin fiyatı arttığında Subtrack bunu kaydeder ve zamların sana yıllık maliyetini gösterir.
+
+HER ŞEY TEK YERDE
+• Abonelikler, faturalar (tutarı değişen elektrik, su, doğal gaz gibi) ve taksitli alışverişler
+• Bu ay kalan ödeme, yıllık toplam ve önümüzdeki 30 gün
+• Ödeme günü bildirimleri
+• 12 para birimi, Türkçe, İngilizce ve Almanca
+• Açık ve koyu tema
+
+GİZLİLİK
+Hesap yok, banka bağlantısı yok, SMS ya da e-posta okuma yok. Verilerin sadece telefonunda durur; reklam ve takip yok.
+
+ÜCRETSİZ VE PRO
+Ücretsiz sürümde 7 aboneliğe kadar takip, özet, bildirimler ve aylık değer kontrolü var. Subtrack Pro sınırsız abonelik, iptal dilekçesi, zam radarı ayrıntıları, yedekleme, ana ekran widget'ı ve fiş paylaşmayı açar. Pro yıllık abonelik ya da tek seferlik ömür boyu satın alma olarak sunulur.

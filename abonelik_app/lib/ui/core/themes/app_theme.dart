@@ -28,6 +28,8 @@ abstract final class AppTheme {
   }) => weight(
     TextStyle(
       fontFamily: mono,
+      // ₺ gibi fontta olmayan karakterler sistem fontundan gelir.
+      fontFamilyFallback: const ['Roboto'],
       fontSize: size,
       color: color ?? SubPalette.of(context).ink,
       letterSpacing: 0.4,

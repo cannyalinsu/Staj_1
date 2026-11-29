@@ -1,20 +1,47 @@
 import '../data/repositories/subscription_repository.dart';
 import '../domain/models/subscription.dart';
+import '../ui/core/view_models/preferences.dart';
 
-/// `--dart-define=SEED=true` ile çalıştırılınca, depo boşsa örnek
-/// abonelikler ekler (deneme ve mağaza ekran görüntüleri için).
-const seedEnabled = bool.fromEnvironment('SEED');
+/// `--dart-define=SEED=tr|en|de` ile çalıştırılınca, depo boşsa o dilde ve
+/// para biriminde örnek abonelikler ekler (deneme ve mağaza ekran
+/// görüntüleri için). `SEED=true` Türkçe demektir.
+const _seed = String.fromEnvironment('SEED');
+const seedEnabled = _seed != '';
 
-Future<void> seedIfEmpty(SubscriptionRepository repository) async {
+Future<void> seedIfEmpty(
+  SubscriptionRepository repository,
+  Preferences preferences,
+) async {
   if ((await repository.getAll()).isNotEmpty) return;
+  final lang = switch (_seed) {
+    'en' || 'de' => _seed,
+    _ => 'tr',
+  };
+  final tr = lang == 'tr';
+  final cur = tr ? 'TRY' : 'EUR';
+  await preferences.setLanguage(lang);
+  await preferences.setMainCurrency(cur);
+
+  String t(String inTr, String inEn, String inDe) => switch (lang) {
+    'en' => inEn,
+    'de' => inDe,
+    _ => inTr,
+  };
+  int m(int inTry, int inEur) => tr ? inTry : inEur;
+
   final now = DateTime.now();
   DateTime day(int d, [int monthsAgo = 2]) =>
       DateTime(now.year, now.month - monthsAgo, d);
+  DateTime ago(int months, int d) => DateTime(now.year, now.month - months, d);
+
+  final rent = t('Kira', 'Rent', 'Miete');
+  final gym = t('Spor salonu', 'Gym', 'Fitnessstudio');
+  final power = t('Elektrik', 'Electricity', 'Strom');
   final samples = [
     (
       'Netflix',
-      22999,
-      'TRY',
+      m(22999, 1399),
+      cur,
       CycleUnit.month,
       day(now.day),
       SubscriptionCategory.streaming,
@@ -22,17 +49,17 @@ Future<void> seedIfEmpty(SubscriptionRepository repository) async {
     ),
     (
       'Spotify',
-      9999,
-      'TRY',
+      m(9999, 1199),
+      cur,
       CycleUnit.month,
       day(now.day + 2),
       SubscriptionCategory.music,
       1,
     ),
     (
-      'Kira',
-      2500000,
-      'TRY',
+      rent,
+      m(2500000, 95000),
+      cur,
       CycleUnit.month,
       day(5),
       SubscriptionCategory.housing,
@@ -40,8 +67,8 @@ Future<void> seedIfEmpty(SubscriptionRepository repository) async {
     ),
     (
       'iCloud+',
-      4999,
-      'TRY',
+      m(4999, 299),
+      cur,
       CycleUnit.month,
       day(14),
       SubscriptionCategory.cloud,
@@ -57,18 +84,18 @@ Future<void> seedIfEmpty(SubscriptionRepository repository) async {
       1,
     ),
     (
-      'Spor salonu',
-      150000,
-      'TRY',
+      gym,
+      m(150000, 3990),
+      cur,
       CycleUnit.month,
       day(10),
       SubscriptionCategory.fitness,
       null,
     ),
     (
-      'Elektrik',
-      85000,
-      'TRY',
+      power,
+      m(85000, 7500),
+      cur,
       CycleUnit.month,
       day(22),
       SubscriptionCategory.utilities,
@@ -76,8 +103,8 @@ Future<void> seedIfEmpty(SubscriptionRepository repository) async {
     ),
     (
       'Duolingo',
-      59999,
-      'TRY',
+      m(59999, 8399),
+      cur,
       CycleUnit.year,
       day(15, 5),
       SubscriptionCategory.education,
@@ -100,38 +127,24 @@ Future<void> seedIfEmpty(SubscriptionRepository repository) async {
       ),
     );
   }
-  // Zam radarı ve fatura geçmişi görünsün.
-  DateTime ago(int months, int d) => DateTime(now.year, now.month - months, d);
+  // Zam radarı, fatura geçmişi ve son iptal günü kartları görünsün.
   for (final s in await repository.getAll()) {
     final id = s.id!;
-    switch (s.name) {
-      case 'Netflix':
-        await repository.recordAmount(id, 18999, s.startDate);
-        await repository.recordAmount(id, 22999, ago(1, 1));
-      case 'Spotify':
-        await repository.recordAmount(id, 5999, s.startDate);
-        await repository.recordAmount(id, 9999, ago(1, 1));
-      case 'Elektrik':
-        await repository.save(s.copyWith(isVariable: true));
-        await repository.recordAmount(id, 72000, ago(2, 22));
-        await repository.recordAmount(id, 91000, ago(1, 22));
-        await repository.recordAmount(id, 85000, ago(0, 1));
-    }
-  }
-  await repository.save(
-    Subscription(
-      name: 'Telefon',
-      amountMinor: 250000,
-      currency: 'TRY',
-      startDate: ago(4, 8),
-      category: SubscriptionCategory.phone,
-      colorIndex: color++,
-      installments: 12,
-    ),
-  );
-  // Son iptal günü kartları görünsün: taahhütlü spor salonu ve deneme.
-  for (final s in await repository.getAll()) {
-    if (s.name == 'Spor salonu') {
+    if (s.name == 'Netflix') {
+      await repository.save(
+        s.copyWith(cancelUrl: 'https://www.netflix.com/cancelplan'),
+      );
+      await repository.recordAmount(id, m(18999, 1299), s.startDate);
+      await repository.recordAmount(id, m(22999, 1399), ago(1, 1));
+    } else if (s.name == 'Spotify') {
+      await repository.recordAmount(id, m(5999, 1099), s.startDate);
+      await repository.recordAmount(id, m(9999, 1199), ago(1, 1));
+    } else if (s.name == power) {
+      await repository.save(s.copyWith(isVariable: true));
+      await repository.recordAmount(id, m(72000, 6800), ago(2, 22));
+      await repository.recordAmount(id, m(91000, 8200), ago(1, 22));
+      await repository.recordAmount(id, m(85000, 7500), ago(0, 1));
+    } else if (s.name == gym) {
       await repository.save(
         s.copyWith(
           commitmentEnd: () => DateTime(now.year, now.month, now.day + 34),
@@ -143,9 +156,20 @@ Future<void> seedIfEmpty(SubscriptionRepository repository) async {
   }
   await repository.save(
     Subscription(
+      name: t('Telefon', 'Phone', 'Handy'),
+      amountMinor: m(250000, 4999),
+      currency: cur,
+      startDate: ago(4, 8),
+      category: SubscriptionCategory.phone,
+      colorIndex: color++,
+      installments: 12,
+    ),
+  );
+  await repository.save(
+    Subscription(
       name: 'YouTube Premium',
-      amountMinor: 7999,
-      currency: 'TRY',
+      amountMinor: m(7999, 1299),
+      currency: cur,
       startDate: DateTime(now.year, now.month, now.day + 9),
       category: SubscriptionCategory.streaming,
       colorIndex: color++,
@@ -156,15 +180,15 @@ Future<void> seedIfEmpty(SubscriptionRepository repository) async {
   );
   // Tasarruf sekmesi boş görünmesin: iki iptal edilmiş abonelik.
   final cancelled = [
-    ('Disney+', 14999, SubscriptionCategory.streaming, 12),
-    ('Amazon Prime', 6990, SubscriptionCategory.other, 30),
+    ('Disney+', m(14999, 999), SubscriptionCategory.streaming, 12),
+    ('Amazon Prime', m(6990, 899), SubscriptionCategory.other, 30),
   ];
   for (final (name, amount, category, daysAgo) in cancelled) {
     await repository.save(
       Subscription(
         name: name,
         amountMinor: amount,
-        currency: 'TRY',
+        currency: cur,
         startDate: day(3, 8),
         category: category,
         colorIndex: color++,

@@ -76,14 +76,12 @@ Future<void> main() async {
     reminders: reminders,
   );
 
-  // Geçen ödemelerin yerine sonrakiler zamanlansın; dil değişince de
-  // bildirim metinleri yeni dilde yeniden kurulsun.
   final usage = UsageRepositoryLocal(database: database);
 
   // Geçen ödemelerin yerine sonrakiler zamanlansın; dil değişince de
   // bildirim metinleri yeni dilde yeniden kurulsun. Aylık değer kontrolü
   // hatırlatması, kontrol edilecek abonelik varsa kurulur.
-  if (seedEnabled) await seedIfEmpty(repository);
+  if (seedEnabled) await seedIfEmpty(repository, preferences);
   Future<void> resync() async {
     await repository.resyncReminders();
     final all = await repository.getAll();

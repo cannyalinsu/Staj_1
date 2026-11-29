@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tek renkli (temalı) ikon: fişin çerçevesi ve satırları. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineJoin="miter"
+        android:pathData="M35,26H71V74l-3,3.5l-3,-3.5l-3,3.5l-3,-3.5l-3,3.5l-3,-3.5l-3,3.5l-3,-3.5l-3,3.5l-3,-3.5l-3,3.5l-3,-3.5Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M41,32h16v4.5h-16z M41,41.5h12v2.5h-12z M59,41.5h6v2.5h-6z M41,47h9v2.5h-9z M60,47h5v2.5h-5z M41,53h3v1.5h-3z M46.25,53h3v1.5h-3z M51.5,53h3v1.5h-3z M56.75,53h3v1.5h-3z M62,53h3v1.5h-3z M41,59h8v3h-8z M53,58h12v5h-12z M41,66h1.5v5h-1.5z M44,66h1v5h-1z M46.5,66h2v5h-2z M50,66h1v5h-1z M52.5,66h1.5v5h-1.5z M55.5,66h1v5h-1z M58,66h2v5h-2z M61.5,66h1v5h-1z M63.5,66h1.5v5h-1.5z" />
+</vector>
