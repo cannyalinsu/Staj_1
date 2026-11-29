@@ -4,18 +4,22 @@ using UnityEngine;
 // Türler (her birinin ayrı silueti, rengi ve bekleme hareketi var):
 //   Normal    — Sürüngen (kıpraşır) / Asılı (sallanır): dört yönden biri.
 //   Swarm     — Sürü: küçük dikenli; zıplar; QteManager sırayla çağırır.
-//   Giant     — Dev: yeri sarsarak tepinir; 3 parlayan zayıf nokta sırayla vurulur (bacak → gövde → kafa), sonra parçalanır.
+//   Flyer     — Gözcü: dalıp oyuncunun önünde birlikte uçar; 3 sn içinde 3 nokta (sol kanat → sağ kanat → göz)
+//               vurulmazsa gözünden tek ışınla öldürür. Kanatlar kopar, son vuruşta parçalanır.
 //   Feint     — Aldatıcı: soğuk renkli, titreyip görünüp kaybolur; sahte atılış yapar, karşı taraftan gelir.
 //   Thrower   — Fırlatıcı: yol dışında kolunu savurur, elindeki kızgın perçini atar; perçin vurulur.
 public class Creature : MonoBehaviour
 {
     public enum State { Lurking, Feinting, Leaping, Dead, Done }
-    public enum Approach { Left, Right, Top, Bottom, Front }
-    public enum Type { Normal, Swarm, Giant, Feint, Thrower }
+    public enum Approach { Left, Right, Top, Bottom, Air }
+    public enum Type { Normal, Swarm, Flyer, Feint, Thrower }
 
     [SerializeField] Transform head;
-    [SerializeField] Transform[] weakPoints;     // Dev: aşağıdan yukarı sırayla vurulan noktalar
-    [SerializeField] Material weakDimMaterial;   // Dev: sırası gelmemiş noktalar sönük görünür
+    [SerializeField] Transform[] weakPoints;     // Gözcü: sırayla vurulan noktalar
+    [SerializeField] Transform[] breakParts;     // Gözcü: nokta vurulunca kopan parça (kanat); boşsa yalnız nokta söner
+    [SerializeField] Material weakDimMaterial;   // sırası gelmemiş noktalar sönük görünür
+    [SerializeField] float hoverAhead = 8f;      // Gözcü: oyuncunun ne kadar önünde uçar
+    [SerializeField] float hoverHeight = 3.2f;
     [SerializeField] Transform arm;              // Fırlatıcı: savrulan kol
     [SerializeField] Transform handRivet;        // Fırlatıcı: atılmadan önce elde parlayan perçin
     [SerializeField] float bodyHeight;           // gövde vuruşunda nişan yüksekliği (pivot'tan)
@@ -26,7 +30,7 @@ public class Creature : MonoBehaviour
     [SerializeField] float warnLeadTime = 2.1f;  // atılıştan kaç sn önce ışık yanmaya başlar (hızdan bağımsız)
     [SerializeField] float warnIntensity = 3.5f;
     [SerializeField] float warnRange = 9f;
-    [SerializeField] float warnScale = 1f;       // Dev'de daha büyük/güçlü
+    [SerializeField] float warnScale = 1f;       // Gözcü'de daha büyük/güçlü
     [SerializeField] Color warnOverride = Color.clear; // boş değilse bölge rengi yerine bu (Aldatıcı: soğuk renk)
 
     public State Current { get; private set; } = State.Lurking;
@@ -35,8 +39,8 @@ public class Creature : MonoBehaviour
     /// 0 → atılış başı, 1 → çarpma anı.
     public float Progress { get; private set; }
     public int Side => Kind == Approach.Left ? -1 : Kind == Approach.Right ? 1 : 0;
-    public bool IsMultiHit => Variant == Type.Giant && weakPoints != null && weakPoints.Length > 0;
-    /// Dev'de sırada başka nokta varsa true: bu vuruş öldürmez.
+    public bool IsMultiHit => Variant == Type.Flyer && weakPoints != null && weakPoints.Length > 0;
+    /// Gözcü'de sırada başka nokta varsa true: bu vuruş öldürmez.
     public bool HasMorePoints => IsMultiHit && pointIndex < weakPoints.Length - 1;
     public int PointIndex => pointIndex;
 
@@ -50,7 +54,7 @@ public class Creature : MonoBehaviour
     float leapStart;
     float leapDuration = 1f;
     float idleSeed;
-    float nextRumble;
+    LineRenderer aim;   // Gözcü: gözden oyuncuya nişan lazeri
     bool waitForCall;
     bool feinted;
     int pointIndex;
@@ -100,7 +104,31 @@ public class Creature : MonoBehaviour
             for (int i = 0; i < weakPoints.Length; i++) pointScales[i] = weakPoints[i].localScale;
             HighlightPoints();
         }
+
+        if (Variant == Type.Flyer)
+        {
+            aim = new GameObject("Aim").AddComponent<LineRenderer>();
+            aim.transform.SetParent(transform, false);
+            aim.material = new Material(Shader.Find("Sprites/Default"));
+            aim.positionCount = 2;
+            aim.enabled = false;
+        }
     }
+
+    // Nişan lazeri süre azaldıkça kalınlaşır ve beyazlaşır; son anda titrer.
+    void UpdateAim()
+    {
+        if (!aim) return;
+        aim.enabled = Current == State.Leaping && (Progress < 0.8f || Random.value > 0.3f);
+        if (!aim.enabled) return;
+        aim.SetPosition(0, EyePosition);
+        aim.SetPosition(1, player.position + Vector3.up * 0.5f);
+        aim.widthMultiplier = Mathf.Lerp(0.04f, 0.14f, Progress * Progress);
+        var c = Color.Lerp(new Color(1f, 0.15f, 0.08f, 0.5f), new Color(1f, 0.95f, 0.85f, 1f), Progress);
+        aim.startColor = aim.endColor = c;
+    }
+
+    public Vector3 EyePosition => head ? head.position : transform.position;
 
     // Yalnız sıradaki nokta parlar; sonrakiler sönük bekler.
     void HighlightPoints()
@@ -149,6 +177,7 @@ public class Creature : MonoBehaviour
     {
         UpdateWarnLight();
         PulseWeakPoint();
+        UpdateAim();
         switch (Current)
         {
             case State.Lurking:
@@ -165,7 +194,6 @@ public class Creature : MonoBehaviour
             case State.Leaping:
                 Progress = Mathf.Clamp01((Time.time - leapStart) / leapDuration);
                 Leap(player.position.z);
-                if (Variant == Type.Giant) Rumble(0.1f, 0.3f);
                 if (Progress >= 1f) Current = State.Done;
                 break;
             case State.Dead:
@@ -190,9 +218,9 @@ public class Creature : MonoBehaviour
                 transform.position = lurkBase + Vector3.up * Mathf.Sin(t * 2f) * 0.15f;
                 SetVisible(Random.value > 0.15f);
                 break;
-            case Type.Giant: // ağır tepinme, yaklaştıkça yer sarsılır
-                transform.position = lurkBase + Vector3.up * Mathf.Abs(Mathf.Sin(t * 3f)) * 0.2f;
-                if (WarnFactor() > 0.3f) Rumble(0.05f, 0.55f);
+            case Type.Flyer: // yüksekte süzülür, kanat çırpar gibi yalpalar
+                transform.position = lurkBase + Vector3.up * Mathf.Sin(t * 3f) * 0.4f;
+                transform.rotation = Quaternion.Euler(0f, 180f, Mathf.Sin(t * 6f) * 10f);
                 break;
             case Type.Thrower: // kolunu savurur
                 if (arm) arm.localRotation = Quaternion.Euler(Mathf.Sin(t * 5f) * 45f, 0f, 0f);
@@ -207,12 +235,6 @@ public class Creature : MonoBehaviour
         }
     }
 
-    void Rumble(float strength, float interval)
-    {
-        if (Time.time < nextRumble || GameFeel.I == null) return;
-        GameFeel.I.Shake(strength, 0.15f);
-        nextRumble = Time.time + interval;
-    }
 
     void SetVisible(bool visible)
     {
@@ -272,12 +294,20 @@ public class Creature : MonoBehaviour
                 // Yukarıdan sallanarak kafa hizasına iner.
                 transform.position = Along(0f, 1.9f, 1.2f, Progress * Progress, playerZ);
                 return;
-            case Approach.Front:
-                // Dev: önden yerde koşarak saldırır.
-                p = Along(0f, start.y, 3f, Progress, playerZ);
+            case Approach.Air:
+            {
+                // Gözcü: ilk 0,5 sn'de dalıp oyuncunun önüne geçer, sonra salınarak onunla birlikte uçar.
+                float elapsed = Time.time - leapStart;
+                float dive = Mathf.SmoothStep(0f, 1f, elapsed / 0.5f);
+                var hover = new Vector3(Mathf.Sin(elapsed * 1.6f) * 2.2f, hoverHeight + Mathf.Sin(elapsed * 3.1f) * 0.3f, 0f);
+                p = new Vector3(
+                    Mathf.Lerp(start.x, hover.x, dive),
+                    Mathf.Lerp(start.y, hover.y, dive),
+                    playerZ + Mathf.Lerp(startAhead, hoverAhead, dive));
                 transform.position = p;
-                transform.LookAt(new Vector3(player.position.x, p.y, playerZ));
+                transform.LookAt(player.position + Vector3.up * 0.5f);
                 return;
+            }
             case Approach.Bottom:
                 // Delikten fırlar, bel hizasına doğru yay çizer.
                 p = Along(0f, 0.6f, 1.5f, Progress, playerZ);
@@ -319,19 +349,15 @@ public class Creature : MonoBehaviour
         weakPoints[pointIndex].localScale = pointScales[pointIndex] * pulse;
     }
 
-    /// Dev: nokta kırılır, geri sendeler, bir üstteki nokta parlar ve yeni pencereyle tekrar saldırır.
-    public void HitWeakPoint(float newWindow)
+    /// Gözcü: nokta vurulur, ona bağlı parça (kanat) kopup düşer, sıradaki nokta parlar.
+    /// 3 sn'lik süre sıfırlanmaz: üç vuruş da aynı süreye sığmalı.
+    public void HitWeakPoint()
     {
-        if (weakPoints[pointIndex]) weakPoints[pointIndex].gameObject.SetActive(false);
+        var part = breakParts != null && pointIndex < breakParts.Length ? breakParts[pointIndex] : null;
+        if (part) Debris.Launch(part, transform.position, 6f);
+        else if (weakPoints[pointIndex]) weakPoints[pointIndex].gameObject.SetActive(false);
         pointIndex++;
         HighlightPoints();
-        transform.position += Vector3.forward * 5f;
-        start = transform.position;
-        startAhead = start.z - player.position.z;
-        leapStart = Time.time;
-        leapDuration = newWindow;
-        Progress = 0f;
-        Current = State.Leaping;
     }
 
     float WarnFactor()
@@ -364,14 +390,11 @@ public class Creature : MonoBehaviour
     public void Shatter(float force = 9f)
     {
         var origin = transform.position + Vector3.up * bodyHeight;
+        // İç içe parçalar dahil görünen her parça ayrı savrulur (dünya ölçeği korunur).
         var parts = new System.Collections.Generic.List<Transform>();
-        foreach (Transform child in transform)
-            if (child.GetComponent<Renderer>() && child.gameObject.activeSelf) parts.Add(child);
-        foreach (var p in parts)
-        {
-            p.localScale = Vector3.Scale(p.localScale, transform.localScale);
-            Debris.Launch(p, origin, force);
-        }
+        foreach (var r in GetComponentsInChildren<Renderer>())
+            if (r.transform != transform && r.gameObject.activeInHierarchy && !(r is LineRenderer)) parts.Add(r.transform);
+        foreach (var p in parts) Debris.Launch(p, origin, force);
         if (warn) warn.intensity = 0f;
         Destroy(gameObject);
     }

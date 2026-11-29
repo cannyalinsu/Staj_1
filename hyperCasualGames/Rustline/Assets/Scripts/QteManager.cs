@@ -14,13 +14,13 @@ public class QteManager : MonoBehaviour
     [SerializeField] Creature topPrefab;
     [SerializeField] Creature bottomPrefab;
     [SerializeField] Creature swarmPrefab;    // Sürü üyesi (küçültülür)
-    [SerializeField] Creature giantPrefab;    // Dev
+    [SerializeField] Creature flyerPrefab;    // Gözcü (uçan)
     [SerializeField] Creature feintPrefab;    // Aldatıcı
     [SerializeField] Creature throwerPrefab;  // Fırlatıcı
     [SerializeField] int swarmSize = 3;
     [SerializeField] float swarmMaxWindow = 0.6f;  // sürü üyeleri hızlı gelir
-    [SerializeField] float giantExtraWindow = 0.3f; // Dev'in ilk saldırısı biraz yavaş
-    [SerializeField, Range(0.1f, 1f)] float multiHitSlowMo = 0.45f; // Sürü/Dev sırasında zaman hızı
+    [SerializeField] float flyerTime = 3f;    // Gözcü: 3 vuruş için toplam süre, bitince ışın
+    [SerializeField, Range(0.1f, 1f)] float multiHitSlowMo = 0.45f; // Sürü sırasında zaman hızı
     [SerializeField] Material holeMaterial;
     [SerializeField] float firstSpawnZ = 80f;
     [SerializeField] Vector2 spawnGap = new(60f, 100f); // başlangıç hızındaki aralık (birim)
@@ -73,6 +73,8 @@ public class QteManager : MonoBehaviour
     float damageUntil;
     LineRenderer tracer;
     float tracerUntil;
+    LineRenderer beamLine;
+    float beamUntil;
     bool dead;
 
     float CurrentWindow => Mathf.Max(minWindow, baseWindow - windowStep * streak);
@@ -86,10 +88,17 @@ public class QteManager : MonoBehaviour
         tracer.material = new Material(Shader.Find("Sprites/Default"));
         tracer.startColor = tracer.endColor = new Color(1f, 0.7f, 0.2f);
         tracer.enabled = false;
+
+        beamLine = new GameObject("Beam").AddComponent<LineRenderer>();
+        beamLine.widthMultiplier = 0.35f;
+        beamLine.material = tracer.material;
+        beamLine.startColor = beamLine.endColor = new Color(1f, 0.95f, 0.85f);
+        beamLine.enabled = false;
     }
 
     void Update()
     {
+        if (beamLine.enabled && Time.unscaledTime > beamUntil) beamLine.enabled = false;
         if (dead) return;
         runTime += Time.deltaTime;
 
@@ -116,7 +125,7 @@ public class QteManager : MonoBehaviour
         var feel = GameFeel.I;
         if (feel == null) return;
         bool multi = active != null && active.Current == Creature.State.Leaping
-            && (active.Variant == Creature.Type.Swarm || active.Variant == Creature.Type.Giant);
+            && active.Variant == Creature.Type.Swarm; // Gözcü'de yok: gerilimi süre verir
         if (multi) feel.BeginHold(multiHitSlowMo);
         else if (feel.Holding) feel.EndHold();
     }
@@ -142,7 +151,7 @@ public class QteManager : MonoBehaviour
             case 4: return Creature.Type.Swarm;
             case 6: return Creature.Type.Feint;
             case 8: return Creature.Type.Thrower;
-            case 10: return Creature.Type.Giant;
+            case 10: return Creature.Type.Flyer;
         }
         if (spawnCount < 10) return Creature.Type.Normal;
         float r = Random.value;
@@ -150,7 +159,7 @@ public class QteManager : MonoBehaviour
         if (r < 0.59f) return Creature.Type.Swarm;
         if (r < 0.73f) return Creature.Type.Feint;
         if (r < 0.87f) return Creature.Type.Thrower;
-        return Creature.Type.Giant;
+        return Creature.Type.Flyer;
     }
 
     static Creature.Approach RandomSide() => Random.value < 0.5f ? Creature.Approach.Left : Creature.Approach.Right;
@@ -179,8 +188,9 @@ public class QteManager : MonoBehaviour
                     if (i == 0) active = c; else swarmQueue.Enqueue(c);
                 }
                 break;
-            case Creature.Type.Giant:
-                active = Make(giantPrefab, new Vector3(0f, 0f, nextSpawnZ), Creature.Approach.Front, CurrentWindow + giantExtraWindow, type);
+            case Creature.Type.Flyer:
+                // Yüksekte süzülerek bekler, yaklaşınca dalıp oyuncunun önüne geçer.
+                active = Make(flyerPrefab, new Vector3(0f, 9f, nextSpawnZ), Creature.Approach.Air, flyerTime, type);
                 break;
             case Creature.Type.Feint:
                 var fs = RandomSide();
@@ -236,7 +246,7 @@ public class QteManager : MonoBehaviour
             case Creature.Type.Swarm: introTitle = "SÜRÜ"; introHint = "üç kez, hızlı vur"; break;
             case Creature.Type.Feint: introTitle = "ALDATICI"; introHint = "titrerken dokunma"; break;
             case Creature.Type.Thrower: introTitle = "FIRLATICI"; introHint = "perçini havada vur"; break;
-            case Creature.Type.Giant: introTitle = "DEV"; introHint = "aşağıdan yukarı: bacak, gövde, kafa"; break;
+            case Creature.Type.Flyer: introTitle = "GÖZCÜ"; introHint = "ışın atmadan 3 kez vur"; break;
         }
         introUntil = Time.time + 2.2f;
     }
@@ -264,14 +274,14 @@ public class QteManager : MonoBehaviour
     void Hit(bool head)
     {
         var c = active;
-        bool giant = c.IsMultiHit;
-        bool morePoints = c.HasMorePoints; // Dev'de sırada başka nokta varsa bu vuruş öldürmez
+        bool flyer = c.IsMultiHit;
+        bool morePoints = c.HasMorePoints; // Gözcü'de sırada başka nokta varsa bu vuruş öldürmez
         int point = c.PointIndex;
 
         if (!morePoints) Dodge(c);
 
-        // Dev'de dokunuş sıradaki parlayan noktayı vurur (nişan gerekmez, tek parmak).
-        var target = giant ? c.WeakPointPosition : head ? c.HeadPosition : c.BodyPosition;
+        // Gözcü'de dokunuş sıradaki parlayan noktayı vurur (nişan gerekmez, tek parmak).
+        var target = flyer ? c.WeakPointPosition : head ? c.HeadPosition : c.BodyPosition;
         tracer.SetPosition(0, player.transform.position + Vector3.up * 0.5f);
         tracer.SetPosition(1, target);
         tracer.enabled = true;
@@ -280,11 +290,11 @@ public class QteManager : MonoBehaviour
 
         if (morePoints)
         {
-            c.HitWeakPoint(CurrentWindow); // sendeler, bir üstteki nokta parlar, tekrar saldırır
+            c.HitWeakPoint(); // kanat kopar, sıradaki nokta parlar; süre işlemeye devam eder
         }
         else
         {
-            if (giant) c.Shatter(); else c.Kill();
+            if (flyer) c.Shatter(); else c.Kill();
             active = null;
             NextInSwarm();
         }
@@ -292,7 +302,7 @@ public class QteManager : MonoBehaviour
         streak++;
         // Geçici hızlanma yok: her vuruş kendi hızına kalıcı eklenir (kafa > gövde).
         AddSpeed(head ? headSpeedGain : bodySpeedGain);
-        if (giant) Show(point == 0 ? "BACAK!" : point == 1 ? "GÖVDE!" : "PARÇALANDI!");
+        if (flyer) Show(point < 2 ? "KANAT!" : "PARÇALANDI!");
         else Show(head ? "KAFA!" : "GÖVDE");
 
         chain.Add(head);
@@ -318,7 +328,7 @@ public class QteManager : MonoBehaviour
             feel.Shake(0.12f, 0.12f);
             GameFeel.Vibrate(20);
         }
-        if (giant && !morePoints) // Dev parçalandı
+        if (flyer && !morePoints) // Gözcü parçalandı
         {
             feel.Burst(target, chunkColor, 40, 24);
             feel.Shake(0.45f, 0.3f);
@@ -333,10 +343,7 @@ public class QteManager : MonoBehaviour
         {
             case Creature.Approach.Top: player.Slide(dodgeTime); break;
             case Creature.Approach.Bottom: player.Jump(dodgeTime); break;
-            case Creature.Approach.Front:
-                player.SetLane(Random.value < 0.5f ? -1 : 1); // Dev'in yanından geç
-                returnAt = Time.time + dodgeTime;
-                break;
+            case Creature.Approach.Air: break; // Gözcü havada vurulur, kaçmaya gerek yok
             default:
                 player.SetLane(-c.Side);
                 returnAt = Time.time + dodgeTime;
@@ -346,6 +353,8 @@ public class QteManager : MonoBehaviour
 
     void Miss()
     {
+        bool beam = active.Variant == Creature.Type.Flyer;
+        if (beam) FireBeam(active.EyePosition);
         Destroy(active.gameObject);
         active = null;
         chain.Clear();
@@ -363,7 +372,8 @@ public class QteManager : MonoBehaviour
             return;
         }
 
-        health = Mathf.Max(0, health - 1);
+        // Gözcü'nün ışını tek atışta öldürür (kalkan varsa yukarıda affedildi).
+        health = beam ? 0 : Mathf.Max(0, health - 1);
         streak = 0; // tepki süresi rahatlar (nefes)
         AddSpeed(-missSpeedPenalty);
         Show("ISKA  −1");
@@ -378,6 +388,17 @@ public class QteManager : MonoBehaviour
             if (feel != null) feel.SlowMo(0.3f, 0.5f);
             StartCoroutine(RestartAfter(1f));
         }
+    }
+
+    // Gözcü'nün öldürücü ışını: gözden oyuncuya kalın, akkor bir çizgi.
+    void FireBeam(Vector3 from)
+    {
+        beamLine.SetPosition(0, from);
+        beamLine.SetPosition(1, player.transform.position + Vector3.up * 0.5f);
+        beamLine.enabled = true;
+        beamUntil = Time.unscaledTime + 0.35f;
+        var feel = GameFeel.I;
+        if (feel != null) { feel.MuzzleFlash(player.transform.position + Vector3.up); feel.Shake(0.6f, 0.4f); }
     }
 
     float SpeedRatio => player.Speed / player.StartSpeed;
