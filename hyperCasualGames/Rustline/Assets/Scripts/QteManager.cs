@@ -19,7 +19,8 @@ public class QteManager : MonoBehaviour
     [SerializeField] Creature throwerPrefab;  // Fırlatıcı
     [SerializeField] int swarmSize = 3;
     [SerializeField] float swarmMaxWindow = 0.6f;  // sürü üyeleri hızlı gelir
-    [SerializeField] float giantExtraWindow = 0.3f; // Dev'in ilk (zırh) saldırısı biraz yavaş
+    [SerializeField] float giantExtraWindow = 0.3f; // Dev'in ilk saldırısı biraz yavaş
+    [SerializeField, Range(0.1f, 1f)] float multiHitSlowMo = 0.45f; // Sürü/Dev sırasında zaman hızı
     [SerializeField] Material holeMaterial;
     [SerializeField] float firstSpawnZ = 80f;
     [SerializeField] Vector2 spawnGap = new(60f, 100f); // başlangıç hızındaki aralık (birim)
@@ -101,12 +102,24 @@ public class QteManager : MonoBehaviour
             else { lockUntil = Time.unscaledTime + earlyTapLock; Show("ERKEN"); }
         }
         if (active != null && active.Current == Creature.State.Done) Miss();
+        UpdateMultiHitSlowMo();
 
         if (returnAt > 0f && Time.time >= returnAt) { player.SetLane(0); returnAt = -1f; }
         if (tracer.enabled && Time.time > tracerUntil) tracer.enabled = false;
     }
 
     static bool Tapped() => Input.GetMouseButtonDown(0);
+
+    // Art arda vuruş isteyen düşmanlarda (Sürü, Dev) saldırı sürerken ağır çekim; tek vuruşlularda yok.
+    void UpdateMultiHitSlowMo()
+    {
+        var feel = GameFeel.I;
+        if (feel == null) return;
+        bool multi = active != null && active.Current == Creature.State.Leaping
+            && (active.Variant == Creature.Type.Swarm || active.Variant == Creature.Type.Giant);
+        if (multi) feel.BeginHold(multiHitSlowMo);
+        else if (feel.Holding) feel.EndHold();
+    }
 
     // Tanıt → geliştir: önce yanlar, sonra üst, sonra alt; ardından karışık.
     Creature.Approach PickApproach()
@@ -223,7 +236,7 @@ public class QteManager : MonoBehaviour
             case Creature.Type.Swarm: introTitle = "SÜRÜ"; introHint = "üç kez, hızlı vur"; break;
             case Creature.Type.Feint: introTitle = "ALDATICI"; introHint = "titrerken dokunma"; break;
             case Creature.Type.Thrower: introTitle = "FIRLATICI"; introHint = "perçini havada vur"; break;
-            case Creature.Type.Giant: introTitle = "DEV"; introHint = "önce zırh, sonra kafa"; break;
+            case Creature.Type.Giant: introTitle = "DEV"; introHint = "aşağıdan yukarı: bacak, gövde, kafa"; break;
         }
         introUntil = Time.time + 2.2f;
     }
@@ -251,25 +264,27 @@ public class QteManager : MonoBehaviour
     void Hit(bool head)
     {
         var c = active;
-        bool armorHit = c.Armored; // Dev'in zırhına vuruş gövde sayılır
-        if (armorHit) head = false;
+        bool giant = c.IsMultiHit;
+        bool morePoints = c.HasMorePoints; // Dev'de sırada başka nokta varsa bu vuruş öldürmez
+        int point = c.PointIndex;
 
-        if (!armorHit) Dodge(c);
+        if (!morePoints) Dodge(c);
 
-        var target = armorHit ? c.transform.position + Vector3.up * 1.4f : head ? c.HeadPosition : c.BodyPosition;
+        // Dev'de dokunuş sıradaki parlayan noktayı vurur (nişan gerekmez, tek parmak).
+        var target = giant ? c.WeakPointPosition : head ? c.HeadPosition : c.BodyPosition;
         tracer.SetPosition(0, player.transform.position + Vector3.up * 0.5f);
         tracer.SetPosition(1, target);
         tracer.enabled = true;
         tracerUntil = Time.time + 0.08f;
         var chunkColor = c.GetComponentInChildren<Renderer>().sharedMaterial.color;
 
-        if (armorHit)
+        if (morePoints)
         {
-            c.BreakArmor(CurrentWindow); // Dev sendeler, kafa açıkta tekrar saldırır
+            c.HitWeakPoint(CurrentWindow); // sendeler, bir üstteki nokta parlar, tekrar saldırır
         }
         else
         {
-            c.Kill();
+            if (giant) c.Shatter(); else c.Kill();
             active = null;
             NextInSwarm();
         }
@@ -277,7 +292,8 @@ public class QteManager : MonoBehaviour
         streak++;
         // Geçici hızlanma yok: her vuruş kendi hızına kalıcı eklenir (kafa > gövde).
         AddSpeed(head ? headSpeedGain : bodySpeedGain);
-        Show(armorHit ? "ZIRH!" : head ? "KAFA!" : "GÖVDE");
+        if (giant) Show(point == 0 ? "BACAK!" : point == 1 ? "GÖVDE!" : "PARÇALANDI!");
+        else Show(head ? "KAFA!" : "GÖVDE");
 
         chain.Add(head);
         if (chain.Count == 3)
@@ -301,6 +317,12 @@ public class QteManager : MonoBehaviour
             feel.Burst(target, chunkColor, 16, 8);
             feel.Shake(0.12f, 0.12f);
             GameFeel.Vibrate(20);
+        }
+        if (giant && !morePoints) // Dev parçalandı
+        {
+            feel.Burst(target, chunkColor, 40, 24);
+            feel.Shake(0.45f, 0.3f);
+            GameFeel.Vibrate(90);
         }
     }
 

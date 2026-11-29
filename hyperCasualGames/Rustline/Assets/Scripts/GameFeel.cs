@@ -44,7 +44,18 @@ public class GameFeel : MonoBehaviour
     {
         if (flash.intensity > 0f)
             flash.intensity = Mathf.MoveTowards(flash.intensity, 0f, 60f * Time.unscaledDeltaTime);
+        // Süreli ağır çekim: hedefe yumuşakça girip çıkar (kısa ağır çekim çalışırken o öncelikli).
+        if (slowMo == null)
+            Time.timeScale = Mathf.MoveTowards(Time.timeScale, holdTarget, holdEase * Time.unscaledDeltaTime);
     }
+
+    float holdTarget = 1f;
+    const float holdEase = 5f; // 1/sn: ~0,1 sn'de girer/çıkar
+
+    /// Çok vuruşlu düşmanlarda (Sürü, Dev) ağır çekimi başlatır; EndHold çağrılana kadar sürer.
+    public void BeginHold(float scale) => holdTarget = scale;
+    public void EndHold() => holdTarget = 1f;
+    public bool Holding => holdTarget < 1f;
 
     public void Shake(float strength, float duration)
     {
@@ -67,7 +78,7 @@ public class GameFeel : MonoBehaviour
             Time.timeScale = Mathf.Lerp(scale, 1f, t / 0.12f);
             yield return null;
         }
-        Time.timeScale = 1f;
+        Time.timeScale = holdTarget;
         slowMo = null;
     }
 

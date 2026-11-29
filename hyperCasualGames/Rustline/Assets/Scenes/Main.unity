@@ -159,6 +159,7 @@ MonoBehaviour:
   swarmSize: 3
   swarmMaxWindow: 0.6
   giantExtraWindow: 0.3
+  multiHitSlowMo: 0.45
   holeMaterial: {fileID: 2100000, guid: 053cc5fb97bc8e149a070f732e691d8b, type: 2}
   firstSpawnZ: 80
   spawnGap: {x: 60, y: 100}

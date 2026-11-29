@@ -4,7 +4,7 @@ using UnityEngine;
 // Türler (her birinin ayrı silueti, rengi ve bekleme hareketi var):
 //   Normal    — Sürüngen (kıpraşır) / Asılı (sallanır): dört yönden biri.
 //   Swarm     — Sürü: küçük dikenli; zıplar; QteManager sırayla çağırır.
-//   Giant     — Dev: yeri sarsarak tepinir; ilk vuruş zırhı kırar, ikinci vuruş öldürür.
+//   Giant     — Dev: yeri sarsarak tepinir; 3 parlayan zayıf nokta sırayla vurulur (bacak → gövde → kafa), sonra parçalanır.
 //   Feint     — Aldatıcı: soğuk renkli, titreyip görünüp kaybolur; sahte atılış yapar, karşı taraftan gelir.
 //   Thrower   — Fırlatıcı: yol dışında kolunu savurur, elindeki kızgın perçini atar; perçin vurulur.
 public class Creature : MonoBehaviour
@@ -14,7 +14,8 @@ public class Creature : MonoBehaviour
     public enum Type { Normal, Swarm, Giant, Feint, Thrower }
 
     [SerializeField] Transform head;
-    [SerializeField] Transform armor;            // Dev: ilk vuruşta kırılan zırh
+    [SerializeField] Transform[] weakPoints;     // Dev: aşağıdan yukarı sırayla vurulan noktalar
+    [SerializeField] Material weakDimMaterial;   // Dev: sırası gelmemiş noktalar sönük görünür
     [SerializeField] Transform arm;              // Fırlatıcı: savrulan kol
     [SerializeField] Transform handRivet;        // Fırlatıcı: atılmadan önce elde parlayan perçin
     [SerializeField] float bodyHeight;           // gövde vuruşunda nişan yüksekliği (pivot'tan)
@@ -34,7 +35,10 @@ public class Creature : MonoBehaviour
     /// 0 → atılış başı, 1 → çarpma anı.
     public float Progress { get; private set; }
     public int Side => Kind == Approach.Left ? -1 : Kind == Approach.Right ? 1 : 0;
-    public bool Armored => armorIntact;
+    public bool IsMultiHit => Variant == Type.Giant && weakPoints != null && weakPoints.Length > 0;
+    /// Dev'de sırada başka nokta varsa true: bu vuruş öldürmez.
+    public bool HasMorePoints => IsMultiHit && pointIndex < weakPoints.Length - 1;
+    public int PointIndex => pointIndex;
 
     Transform player;
     RunnerPlayer runner;
@@ -47,7 +51,8 @@ public class Creature : MonoBehaviour
     float nextRumble;
     bool waitForCall;
     bool feinted;
-    bool armorIntact;
+    int pointIndex;
+    Vector3[] pointScales;
     Transform projectile;
     Renderer[] renderers;
     Light warn;
@@ -60,7 +65,6 @@ public class Creature : MonoBehaviour
         Variant = type;
         leapDuration = window;
         this.waitForCall = waitForCall;
-        armorIntact = type == Type.Giant && armor;
         lurkBase = transform.position;
         idleSeed = Random.value * 10f;
         renderers = GetComponentsInChildren<Renderer>();
@@ -87,7 +91,28 @@ public class Creature : MonoBehaviour
             if (head && head.TryGetComponent<Renderer>(out var hr)) hr.sharedMaterial = hm;
             if (handRivet && handRivet.TryGetComponent<Renderer>(out var rr)) rr.sharedMaterial = hm;
         }
+
+        if (IsMultiHit)
+        {
+            pointScales = new Vector3[weakPoints.Length];
+            for (int i = 0; i < weakPoints.Length; i++) pointScales[i] = weakPoints[i].localScale;
+            HighlightPoints();
+        }
     }
+
+    // Yalnız sıradaki nokta parlar; sonrakiler sönük bekler.
+    void HighlightPoints()
+    {
+        for (int i = 0; i < weakPoints.Length; i++)
+        {
+            if (!weakPoints[i] || !weakPoints[i].TryGetComponent<Renderer>(out var r)) continue;
+            bool current = i == pointIndex;
+            if (current && ZoneManager.HeadMaterial) r.sharedMaterial = ZoneManager.HeadMaterial;
+            else if (!current && weakDimMaterial) r.sharedMaterial = weakDimMaterial;
+        }
+    }
+
+    public Vector3 WeakPointPosition => IsMultiHit && weakPoints[pointIndex] ? weakPoints[pointIndex].position : BodyPosition;
 
     Color WarnColor => warnOverride.a > 0f ? warnOverride : ZoneManager.WarnColor;
 
@@ -115,6 +140,7 @@ public class Creature : MonoBehaviour
     void Update()
     {
         UpdateWarnLight();
+        PulseWeakPoint();
         switch (Current)
         {
             case State.Lurking:
@@ -260,12 +286,21 @@ public class Creature : MonoBehaviour
         projectile = go.transform;
     }
 
-    /// Dev: zırh kırılır, geri sendeler ve yeni bir pencereyle tekrar saldırır.
-    public void BreakArmor(float newWindow)
+    // Sıradaki zayıf nokta nabız gibi atar: nereye vurulacağı hep belli.
+    void PulseWeakPoint()
     {
-        armorIntact = false;
-        if (armor) Destroy(armor.gameObject);
-        transform.position += Vector3.forward * 8f;
+        if (!IsMultiHit || Current == State.Dead || !weakPoints[pointIndex]) return;
+        float pulse = 1f + Mathf.Sin(Time.unscaledTime * 14f) * 0.2f;
+        weakPoints[pointIndex].localScale = pointScales[pointIndex] * pulse;
+    }
+
+    /// Dev: nokta kırılır, geri sendeler, bir üstteki nokta parlar ve yeni pencereyle tekrar saldırır.
+    public void HitWeakPoint(float newWindow)
+    {
+        if (weakPoints[pointIndex]) weakPoints[pointIndex].gameObject.SetActive(false);
+        pointIndex++;
+        HighlightPoints();
+        transform.position += Vector3.forward * 5f;
         start = transform.position;
         leapStart = Time.time;
         leapDuration = newWindow;
@@ -299,6 +334,22 @@ public class Creature : MonoBehaviour
         warn.transform.position = new Vector3(p.x, Mathf.Clamp(p.y, 0.8f, 3f), p.z);
     }
 
+    /// Dev'in sonu: tüm parçalar savrulur.
+    public void Shatter(float force = 9f)
+    {
+        var origin = transform.position + Vector3.up * bodyHeight;
+        var parts = new System.Collections.Generic.List<Transform>();
+        foreach (Transform child in transform)
+            if (child.GetComponent<Renderer>() && child.gameObject.activeSelf) parts.Add(child);
+        foreach (var p in parts)
+        {
+            p.localScale = Vector3.Scale(p.localScale, transform.localScale);
+            Debris.Launch(p, origin, force);
+        }
+        if (warn) warn.intensity = 0f;
+        Destroy(gameObject);
+    }
+
     public void Kill()
     {
         Current = State.Dead;
@@ -311,6 +362,6 @@ public class Creature : MonoBehaviour
         if (projectile) Destroy(projectile.gameObject);
     }
 
-    public Vector3 HeadPosition => projectile ? projectile.position : head ? head.position : transform.position + Vector3.up;
+    public Vector3 HeadPosition => projectile ? projectile.position : IsMultiHit ? WeakPointPosition : head ? head.position : transform.position + Vector3.up;
     public Vector3 BodyPosition => projectile ? projectile.position : transform.position + Vector3.up * bodyHeight;
 }
