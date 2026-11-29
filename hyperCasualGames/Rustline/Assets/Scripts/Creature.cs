@@ -10,6 +10,11 @@ public class Creature : MonoBehaviour
     [SerializeField] Transform head;
     [SerializeField] float triggerDistance = 14f;
 
+    [Header("Uyarı ışığı")]
+    [SerializeField] float warnDistance = 35f;   // bu mesafeden itibaren ışık yavaşça yanar
+    [SerializeField] float warnIntensity = 3.5f;
+    [SerializeField] float warnRange = 9f;
+
     public State Current { get; private set; } = State.Lurking;
     public Approach Kind { get; private set; }
     /// 0 → atılış başı, 1 → çarpma anı.
@@ -20,16 +25,25 @@ public class Creature : MonoBehaviour
     Vector3 start;
     float leapStart;
     float leapDuration = 1f;
+    Light warn;
 
     public void Init(Transform target, Approach kind, float window)
     {
         player = target;
         Kind = kind;
         leapDuration = window;
+
+        warn = new GameObject("WarnLight").AddComponent<Light>();
+        warn.transform.SetParent(transform, false);
+        warn.type = LightType.Point;
+        warn.color = new Color(1f, 0.15f, 0.08f);
+        warn.range = warnRange;
+        warn.intensity = 0f;
     }
 
     void Update()
     {
+        UpdateWarnLight();
         switch (Current)
         {
             case State.Lurking:
@@ -77,6 +91,22 @@ public class Creature : MonoBehaviour
         }
         transform.position = p;
         transform.LookAt(new Vector3(end.x, p.y, end.z));
+    }
+
+    // QTE'nin geldiğini ve yönünü hafif kırmızı ışıkla belli eder.
+    void UpdateWarnLight()
+    {
+        if (!warn) return;
+        float target = 0f;
+        if (Current == State.Lurking)
+            target = Mathf.InverseLerp(warnDistance, triggerDistance, transform.position.z - player.position.z) * warnIntensity;
+        else if (Current == State.Leaping)
+            target = warnIntensity;
+        warn.intensity = Mathf.MoveTowards(warn.intensity, target, warnIntensity * 6f * Time.deltaTime);
+
+        // Yerin altı/üstünde kalınca yolu aydınlatabilmesi için yüksekliği sınırla.
+        var p = transform.position;
+        warn.transform.position = new Vector3(p.x, Mathf.Clamp(p.y, 0.8f, 3f), p.z);
     }
 
     public void Kill() => Current = State.Dead;

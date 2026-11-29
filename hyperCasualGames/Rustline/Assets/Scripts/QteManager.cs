@@ -28,6 +28,7 @@ public class QteManager : MonoBehaviour
     [Header("Seri")]
     [SerializeField] float speedPerStreak = 0.08f;
     [SerializeField] float maxStreakSpeed = 1.8f;
+    [SerializeField] float missSpeedPenalty = 0.1f; // ıskada hızdan düşülen (sıfırlamaz)
 
     [SerializeField] int maxHealth = 3;
 
@@ -38,6 +39,7 @@ public class QteManager : MonoBehaviour
     float returnAt = -1f;
     int health;
     int streak;
+    float speedLevel = 1f; // seriden ayrı tutulur: ıska seriyi sıfırlar ama hızı az düşürür
     int spawnCount;
     float runTime;
     float lockUntil;
@@ -156,24 +158,24 @@ public class QteManager : MonoBehaviour
         active = null;
 
         streak++;
-        player.SetStreakMultiplier(Mathf.Min(maxStreakSpeed, 1f + speedPerStreak * streak));
+        speedLevel = Mathf.Min(maxStreakSpeed, speedLevel + speedPerStreak);
+        player.SetStreakMultiplier(speedLevel);
         if (head) player.Boost(2f, 1.5f);
         Show(head ? "KAFA!" : "GÖVDE");
 
         var feel = GameFeel.I;
         if (feel == null) return;
         feel.MuzzleFlash(player.transform.position + Vector3.up * 0.8f);
+        // Akış bölünmesin diye vuruşta ağır çekim yok; his sarsıntı + parçacıkla verilir.
         if (head)
         {
             feel.Burst(target, chunkColor, 30, 14);
-            feel.SlowMo(0.15f, 0.18f); // kafa: kısa ağır çekim
             feel.Shake(0.25f, 0.2f);
             GameFeel.Vibrate(40);
         }
         else
         {
             feel.Burst(target, chunkColor, 16, 8);
-            feel.SlowMo(0.05f, 0.05f); // gövde: anlık donma
             feel.Shake(0.12f, 0.12f);
             GameFeel.Vibrate(20);
         }
@@ -184,8 +186,9 @@ public class QteManager : MonoBehaviour
         Destroy(active.gameObject);
         active = null;
         health = Mathf.Max(0, health - 1);
-        streak = 0;
-        player.SetStreakMultiplier(1f);
+        streak = 0; // tepki süresi rahatlar (nefes)
+        speedLevel = Mathf.Max(1f, speedLevel - missSpeedPenalty);
+        player.SetStreakMultiplier(speedLevel);
         Show("ISKA  −1");
         damageUntil = Time.unscaledTime + DamageFlash;
         var feel = GameFeel.I;
