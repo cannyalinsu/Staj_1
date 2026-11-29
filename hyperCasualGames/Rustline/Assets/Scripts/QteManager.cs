@@ -4,7 +4,7 @@ using UnityEngine.SceneManagement;
 
 // QTE: yaratık dört yönden gelir; tek dokunuşla karakter uygun kaçışı yapıp ateş eder.
 // Sağ/sol → karşı şeride kaç, üst → altından kay, alt → üstünden atla.
-// Erken dokunuş = kafa (kısa 2x hız), geç = gövde, kaçırma = can −1.
+// Erken dokunuş = kafa, geç = gövde (ikisi de kalıcı hız ekler, kafa daha çok), kaçırma = can −1.
 // Akış: art arda doğru QTE hızı artırır ve tepki süresini kısaltır; ıska seriyi sıfırlar (testere dişi).
 public class QteManager : MonoBehaviour
 {
@@ -27,8 +27,9 @@ public class QteManager : MonoBehaviour
     [SerializeField] float earlyTapLock = 0.3f; // erken dokunuş cezası
 
     [Header("Seri")]
-    [SerializeField] float speedPerStreak = 0.08f;
-    [SerializeField] float maxStreakSpeed = 1.8f;
+    [SerializeField] float headSpeedGain = 0.08f; // kafa vuruşu kalıcı hız kazancı
+    [SerializeField] float bodySpeedGain = 0.07f; // gövde vuruşu kalıcı hız kazancı
+    [SerializeField] float maxSpeedLevel = 1.8f;
     [SerializeField] float missSpeedPenalty = 0.1f; // ıskada hızdan düşülen (sıfırlamaz)
 
     [SerializeField] int maxHealth = 3;
@@ -80,7 +81,8 @@ public class QteManager : MonoBehaviour
         if (dead) return;
         runTime += Time.deltaTime;
 
-        if (active == null && player.transform.position.z + 60f > nextSpawnZ) Spawn();
+        // Hız arttıkça daha uzakta oluşur; uyarı ışığı bir anda belirmez.
+        if (active == null && player.transform.position.z + 60f * SpeedRatio > nextSpawnZ) Spawn();
 
         if (Tapped() && Time.unscaledTime >= lockUntil)
         {
@@ -132,11 +134,10 @@ public class QteManager : MonoBehaviour
                 break;
         }
         active = Instantiate(prefab, pos, Quaternion.identity);
-        active.Init(player.transform, kind, CurrentWindow);
+        active.Init(player, kind, CurrentWindow);
 
         // Hız arttıkça aralık da açılır; yaratıklar zamanda fazla sıklaşmaz, akış korunur.
-        float speedRatio = player.CruiseSpeed / player.StartSpeed;
-        nextSpawnZ += Random.Range(spawnGap.x, spawnGap.y) * Mathf.Lerp(1f, speedRatio, gapFollowsSpeed);
+        nextSpawnZ += Random.Range(spawnGap.x, spawnGap.y) * Mathf.Lerp(1f, SpeedRatio, gapFollowsSpeed);
     }
 
     // Alttan gelecek yaratığı önceden belli eden delik.
@@ -173,9 +174,8 @@ public class QteManager : MonoBehaviour
         active = null;
 
         streak++;
-        speedLevel = Mathf.Min(maxStreakSpeed, speedLevel + speedPerStreak);
-        player.SetStreakMultiplier(speedLevel);
-        player.Boost(head ? 2f : 1.75f, 1.5f);
+        // Geçici hızlanma yok: her vuruş kendi hızına kalıcı eklenir (kafa > gövde).
+        AddSpeed(head ? headSpeedGain : bodySpeedGain);
         Show(head ? "KAFA!" : "GÖVDE");
 
         chain.Add(head);
@@ -222,8 +222,7 @@ public class QteManager : MonoBehaviour
 
         health = Mathf.Max(0, health - 1);
         streak = 0; // tepki süresi rahatlar (nefes)
-        speedLevel = Mathf.Max(1f, speedLevel - missSpeedPenalty);
-        player.SetStreakMultiplier(speedLevel);
+        AddSpeed(-missSpeedPenalty);
         Show("ISKA  −1");
         damageUntil = Time.unscaledTime + DamageFlash;
         if (feel != null) feel.Shake(0.5f, 0.35f);
@@ -236,6 +235,14 @@ public class QteManager : MonoBehaviour
             if (feel != null) feel.SlowMo(0.3f, 0.5f);
             StartCoroutine(RestartAfter(1f));
         }
+    }
+
+    float SpeedRatio => player.Speed / player.StartSpeed;
+
+    void AddSpeed(float amount)
+    {
+        speedLevel = Mathf.Clamp(speedLevel + amount, 1f, maxSpeedLevel);
+        player.SetSpeedLevel(speedLevel);
     }
 
     void ApplyCombo()
@@ -262,7 +269,7 @@ public class QteManager : MonoBehaviour
         }
         runTime = Mathf.Max(0f, runTime - reward.timeBonus);
         if (reward.shield) shield = true;
-        if (reward.adrenaline > 0f) player.Boost(2f, reward.adrenaline);
+        if (reward.speedBonus > 0f) AddSpeed(reward.speedBonus);
 
         comboText = reward.name + "\n" + reward.Describe(healAsScrap);
         comboUntil = Time.time + 1.4f;

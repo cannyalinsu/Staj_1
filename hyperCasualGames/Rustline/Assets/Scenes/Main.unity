@@ -155,15 +155,76 @@ MonoBehaviour:
   holeMaterial: {fileID: 2100000, guid: 053cc5fb97bc8e149a070f732e691d8b, type: 2}
   firstSpawnZ: 40
   spawnGap: {x: 30, y: 50}
+  gapFollowsSpeed: 0.85
   baseWindow: 1
   windowStep: 0.2
   minWindow: 0.4
   headWindow: 0.45
   dodgeTime: 0.5
   earlyTapLock: 0.3
-  speedPerStreak: 0.08
-  maxStreakSpeed: 1.8
+  headSpeedGain: 0.08
+  bodySpeedGain: 0.07
+  maxSpeedLevel: 1.8
+  missSpeedPenalty: 0.1
   maxHealth: 3
+  combos:
+  - pattern: GGG
+    name: KASAP
+    scrap: 5
+    timeBonus: 0
+    heal: 0
+    shield: 0
+    speedBonus: 0
+  - pattern: KGG
+    name: "A\xC7ILI\u015E"
+    scrap: 10
+    timeBonus: 0
+    heal: 0
+    shield: 0
+    speedBonus: 0
+  - pattern: GKG
+    name: "SANDV\u0130\xC7"
+    scrap: 0
+    timeBonus: 1
+    heal: 0
+    shield: 0
+    speedBonus: 0
+  - pattern: GGK
+    name: "B\u0130T\u0130R\u0130C\u0130"
+    scrap: 0
+    timeBonus: 0
+    heal: 0
+    shield: 1
+    speedBonus: 0
+  - pattern: KKG
+    name: "\xC7\u0130FT TET\u0130K"
+    scrap: 0
+    timeBonus: 0
+    heal: 0
+    shield: 0
+    speedBonus: 0.15
+  - pattern: KGK
+    name: AYNA
+    scrap: 0
+    timeBonus: 2
+    heal: 0
+    shield: 0
+    speedBonus: 0
+  - pattern: GKK
+    name: "TIRMANI\u015E"
+    scrap: 0
+    timeBonus: 0
+    heal: 1
+    shield: 0
+    speedBonus: 0
+  - pattern: KKK
+    name: "\u0130NFAZ"
+    scrap: 25
+    timeBonus: 3
+    heal: 1
+    shield: 0
+    speedBonus: 0
+  fullHealthScrap: 10
 --- !u!4 &156561274
 Transform:
   m_ObjectHideFlags: 0
@@ -278,9 +339,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RunnerPlayer
   speed: 10
+  maxBaseSpeed: 15
+  rampDuration: 180
   laneChangeSpeed: 12
   jumpHeight: 2.4
-  streakAcceleration: 0.6
+  levelEase: 0.6
 --- !u!23 &601769910
 MeshRenderer:
   m_ObjectHideFlags: 0

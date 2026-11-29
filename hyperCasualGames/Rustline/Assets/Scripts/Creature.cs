@@ -11,7 +11,7 @@ public class Creature : MonoBehaviour
     [SerializeField] float triggerDistance = 14f;
 
     [Header("Uyarı ışığı")]
-    [SerializeField] float warnDistance = 35f;   // bu mesafeden itibaren ışık yavaşça yanar
+    [SerializeField] float warnLeadTime = 2.1f;  // atılıştan kaç sn önce ışık yanmaya başlar (hızdan bağımsız)
     [SerializeField] float warnIntensity = 3.5f;
     [SerializeField] float warnRange = 9f;
 
@@ -22,14 +22,16 @@ public class Creature : MonoBehaviour
     public int Side => Kind == Approach.Left ? -1 : Kind == Approach.Right ? 1 : 0;
 
     Transform player;
+    RunnerPlayer runner;
     Vector3 start;
     float leapStart;
     float leapDuration = 1f;
     Light warn;
 
-    public void Init(Transform target, Approach kind, float window)
+    public void Init(RunnerPlayer target, Approach kind, float window)
     {
-        player = target;
+        runner = target;
+        player = target.transform;
         Kind = kind;
         leapDuration = window;
 
@@ -99,7 +101,11 @@ public class Creature : MonoBehaviour
         if (!warn) return;
         float target = 0f;
         if (Current == State.Lurking)
+        {
+            // Uyarı mesafesi hızla büyür: her hızda aynı süre önce yanar.
+            float warnDistance = triggerDistance + runner.Speed * warnLeadTime;
             target = Mathf.InverseLerp(warnDistance, triggerDistance, transform.position.z - player.position.z) * warnIntensity;
+        }
         else if (Current == State.Leaping)
             target = warnIntensity;
         warn.intensity = Mathf.MoveTowards(warn.intensity, target, warnIntensity * 6f * Time.deltaTime);

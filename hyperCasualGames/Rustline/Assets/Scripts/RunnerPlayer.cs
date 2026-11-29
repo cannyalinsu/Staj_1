@@ -14,38 +14,27 @@ public class RunnerPlayer : MonoBehaviour
     [SerializeField] float rampDuration = 180f;  // başlangıçtan en yükseğe geçiş süresi (sn)
     [SerializeField] float laneChangeSpeed = 18f;
     [SerializeField] float jumpHeight = 2.4f;
-    [SerializeField] float streakAcceleration = 0.6f; // seri çarpanına geçiş hızı (1/sn)
-    [SerializeField] float boostEase = 2.5f;          // kafa hızlanmasının giriş/çıkış hızı (1/sn)
+    [SerializeField] float levelEase = 0.6f; // hız seviyesine geçiş hızı (1/sn), ani sıçrama olmasın
 
     int lane; // -1 sol, 0 orta, 1 sağ
-    float boostMultiplier = 1f;
-    float boostUntil;
-    float boostCurrent = 1f;
-    float streakMultiplier = 1f;
-    float streakTarget = 1f;
+    float speedLevel = 1f;
+    float speedLevelTarget = 1f;
     Move move;
     float moveStart, moveDuration;
 
     float elapsed;
 
-    /// Süre ilerledikçe yavaşça artan temel hız (seri ve vuruş hızlanmalarından bağımsız).
+    /// Süre ilerledikçe yavaşça artan temel hız.
     public float BaseSpeed => Mathf.Lerp(speed, maxBaseSpeed, elapsed / rampDuration);
-    public float Speed => BaseSpeed * streakMultiplier * boostCurrent;
-    /// Vuruş hızlanmaları hariç seyir hızı (geçici sıçramalardan etkilenmez).
-    public float CruiseSpeed => BaseSpeed * streakMultiplier;
+    /// Temel hız × vuruşlarla kazanılan kalıcı hız seviyesi. Geçici hızlanma yok: hız sadece ıskada biraz düşer.
+    public float Speed => BaseSpeed * speedLevel;
     public float StartSpeed => speed;
     public bool Running { get; set; } = true;
 
     public void SetLane(int value) => lane = Mathf.Clamp(value, -1, 1);
 
-    public void Boost(float multiplier, float duration)
-    {
-        boostMultiplier = multiplier;
-        boostUntil = Time.time + duration;
-    }
-
-    /// Seri arttıkça temel hız yavaşça bu çarpana yaklaşır.
-    public void SetStreakMultiplier(float value) => streakTarget = value;
+    /// Kalıcı hız seviyesi; karakter bu değere yumuşakça yaklaşır.
+    public void SetSpeedLevel(float value) => speedLevelTarget = value;
 
     public void Jump(float duration) => StartMove(Move.Jump, duration);
     public void Slide(float duration) => StartMove(Move.Slide, duration);
@@ -61,10 +50,7 @@ public class RunnerPlayer : MonoBehaviour
     {
         if (!Running) return;
         elapsed += Time.deltaTime;
-        streakMultiplier = Mathf.MoveTowards(streakMultiplier, streakTarget, streakAcceleration * Time.deltaTime);
-        // Kafa hızlanması ani değil, yumuşak girip çıkar.
-        float boostTarget = Time.time < boostUntil ? boostMultiplier : 1f;
-        boostCurrent = Mathf.MoveTowards(boostCurrent, boostTarget, boostEase * Time.deltaTime);
+        speedLevel = Mathf.MoveTowards(speedLevel, speedLevelTarget, levelEase * Time.deltaTime);
 
         var p = transform.position;
         p.z += Speed * Time.deltaTime;

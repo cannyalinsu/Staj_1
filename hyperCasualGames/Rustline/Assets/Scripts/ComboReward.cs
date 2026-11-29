@@ -11,7 +11,7 @@ public class ComboReward
     public float timeBonus;    // süreden düşülen saniye
     public int heal;           // can
     public bool shield;        // sonraki ıskayı affeder
-    public float adrenaline;   // sn boyunca 2x hız
+    public float speedBonus;   // kalıcı hız seviyesi kazancı (0,15 = +%15)
 
     /// healAsScrap > 0 ise can dolu demektir: iyileşme yerine o kadar hurda yazılır.
     public string Describe(int healAsScrap = 0)
@@ -23,7 +23,7 @@ public class ComboReward
         if (totalScrap > 0) sb.Append("+").Append(totalScrap).Append(" hurda  ");
         if (timeBonus > 0) sb.Append("−").Append(timeBonus.ToString("0.#")).Append(" sn  ");
         if (shield) sb.Append("kalkan  ");
-        if (adrenaline > 0) sb.Append("adrenalin  ");
+        if (speedBonus > 0) sb.Append("+%").Append(Mathf.RoundToInt(speedBonus * 100)).Append(" hız  ");
         return sb.ToString().TrimEnd();
     }
 
@@ -34,7 +34,7 @@ public class ComboReward
         new ComboReward { pattern = "KGG", name = "AÇILIŞ", scrap = 10 },
         new ComboReward { pattern = "GKG", name = "SANDVİÇ", timeBonus = 1f },
         new ComboReward { pattern = "GGK", name = "BİTİRİCİ", shield = true },
-        new ComboReward { pattern = "KKG", name = "ÇİFT TETİK", adrenaline = 3f },
+        new ComboReward { pattern = "KKG", name = "ÇİFT TETİK", speedBonus = 0.15f },
         new ComboReward { pattern = "KGK", name = "AYNA", timeBonus = 2f },
         new ComboReward { pattern = "GKK", name = "TIRMANIŞ", heal = 1 },
         new ComboReward { pattern = "KKK", name = "İNFAZ", heal = 1, scrap = 25, timeBonus = 3f },
