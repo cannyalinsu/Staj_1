@@ -152,7 +152,7 @@ MonoBehaviour:
   sidePrefab: {fileID: 8282952631583845665, guid: 5980847afc79c344a9a2fc4c780cebfd, type: 3}
   topPrefab: {fileID: 391659944506628224, guid: b088b8382791cce439b4d8f3962136b3, type: 3}
   bottomPrefab: {fileID: 8282952631583845665, guid: 5980847afc79c344a9a2fc4c780cebfd, type: 3}
-  swarmPrefab: {fileID: 8282952631583845665, guid: 5980847afc79c344a9a2fc4c780cebfd, type: 3}
+  swarmPrefab: {fileID: 1806342604514619131, guid: 5b5820c2cd353c84aad34fcd00bdf2b6, type: 3}
   giantPrefab: {fileID: 3575191485434226057, guid: 4524e2f2888a03a42a541ef0d91f9d45, type: 3}
   feintPrefab: {fileID: 5721054662528233350, guid: 318a85738ef677e4d99009e064f8d051, type: 3}
   throwerPrefab: {fileID: 635886471019436671, guid: 4d9246f44673c6142bb334a709da089c, type: 3}

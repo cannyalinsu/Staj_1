@@ -1,12 +1,12 @@
 using UnityEngine;
 
 // Artık: pusuda bekler, oyuncu yaklaşınca atılır. Atılış süresi = QTE tepki penceresi (QteManager belirler).
-// Türler:
-//   Normal    — Sürüngen / Asılı: dört yönden biri.
-//   Swarm     — Sürü: küçük; QteManager sırayla çağırır (3 hızlı dokunuş).
-//   Giant     — Dev: önden saldırır; ilk vuruş zırhı kırar, ikinci vuruş öldürür.
-//   Feint     — Aldatıcı: ışığı titreyerek sahte atılış yapar, sonra karşı taraftan gelir.
-//   Thrower   — Fırlatıcı: yol dışında durur, kızgın perçin atar; vurulan perçindir.
+// Türler (her birinin ayrı silueti, rengi ve bekleme hareketi var):
+//   Normal    — Sürüngen (kıpraşır) / Asılı (sallanır): dört yönden biri.
+//   Swarm     — Sürü: küçük dikenli; zıplar; QteManager sırayla çağırır.
+//   Giant     — Dev: yeri sarsarak tepinir; ilk vuruş zırhı kırar, ikinci vuruş öldürür.
+//   Feint     — Aldatıcı: soğuk renkli, titreyip görünüp kaybolur; sahte atılış yapar, karşı taraftan gelir.
+//   Thrower   — Fırlatıcı: yol dışında kolunu savurur, elindeki kızgın perçini atar; perçin vurulur.
 public class Creature : MonoBehaviour
 {
     public enum State { Lurking, Feinting, Leaping, Dead, Done }
@@ -15,6 +15,8 @@ public class Creature : MonoBehaviour
 
     [SerializeField] Transform head;
     [SerializeField] Transform armor;            // Dev: ilk vuruşta kırılan zırh
+    [SerializeField] Transform arm;              // Fırlatıcı: savrulan kol
+    [SerializeField] Transform handRivet;        // Fırlatıcı: atılmadan önce elde parlayan perçin
     [SerializeField] float bodyHeight;           // gövde vuruşunda nişan yüksekliği (pivot'tan)
     [SerializeField] float triggerDistance = 14f;
     [SerializeField] float feintTime = 0.45f;    // Aldatıcı: sahte atılış süresi
@@ -23,6 +25,8 @@ public class Creature : MonoBehaviour
     [SerializeField] float warnLeadTime = 2.1f;  // atılıştan kaç sn önce ışık yanmaya başlar (hızdan bağımsız)
     [SerializeField] float warnIntensity = 3.5f;
     [SerializeField] float warnRange = 9f;
+    [SerializeField] float warnScale = 1f;       // Dev'de daha büyük/güçlü
+    [SerializeField] Color warnOverride = Color.clear; // boş değilse bölge rengi yerine bu (Aldatıcı: soğuk renk)
 
     public State Current { get; private set; } = State.Lurking;
     public Approach Kind { get; private set; }
@@ -35,12 +39,17 @@ public class Creature : MonoBehaviour
     Transform player;
     RunnerPlayer runner;
     Vector3 start;
+    Vector3 lurkBase;
+    Vector3 throwFrom;
     float leapStart;
     float leapDuration = 1f;
+    float idleSeed;
+    float nextRumble;
     bool waitForCall;
     bool feinted;
     bool armorIntact;
     Transform projectile;
+    Renderer[] renderers;
     Light warn;
 
     public void Init(RunnerPlayer target, Approach kind, float window, Type type = Type.Normal, bool waitForCall = false)
@@ -52,19 +61,35 @@ public class Creature : MonoBehaviour
         leapDuration = window;
         this.waitForCall = waitForCall;
         armorIntact = type == Type.Giant && armor;
-        if (type == Type.Swarm) transform.localScale = Vector3.one * 0.6f;
+        lurkBase = transform.position;
+        idleSeed = Random.value * 10f;
+        renderers = GetComponentsInChildren<Renderer>();
+
+        // Yola doğru dön (yan taraftakiler ortaya, öndekiler oyuncuya bakar).
+        transform.rotation = Quaternion.Euler(0f, Side == -1 ? 90f : Side == 1 ? -90f : 180f, 0f);
 
         warn = new GameObject("WarnLight").AddComponent<Light>();
         warn.transform.SetParent(transform, false);
         warn.type = LightType.Point;
-        warn.color = ZoneManager.WarnColor;
-        warn.range = warnRange;
+        warn.color = WarnColor;
+        warn.range = warnRange * warnScale;
         warn.intensity = 0f;
 
-        // Kafa rengi bölgeye göre değişir (Çekirdek'te akkor beyaz).
-        if (head && ZoneManager.HeadMaterial && head.TryGetComponent<Renderer>(out var hr))
-            hr.sharedMaterial = ZoneManager.HeadMaterial;
+        // Işıma anahtarı kapalı kalmasın (renk değerleri olsa bile anahtarsız parlamaz).
+        foreach (var r in renderers)
+            if (r.sharedMaterial && r.sharedMaterial.GetColor("_EmissionColor").maxColorComponent > 0.01f)
+                r.sharedMaterial.EnableKeyword("_EMISSION");
+
+        // Zayıf noktalar bölgeye göre renk alır (Çekirdek'te akkor beyaz).
+        var hm = ZoneManager.HeadMaterial;
+        if (hm)
+        {
+            if (head && head.TryGetComponent<Renderer>(out var hr)) hr.sharedMaterial = hm;
+            if (handRivet && handRivet.TryGetComponent<Renderer>(out var rr)) rr.sharedMaterial = hm;
+        }
     }
+
+    Color WarnColor => warnOverride.a > 0f ? warnOverride : ZoneManager.WarnColor;
 
     /// Sürü üyesini sırası gelince atılmaya başlatır.
     public void Call()
@@ -82,6 +107,7 @@ public class Creature : MonoBehaviour
             Current = State.Feinting;
             return;
         }
+        SetVisible(true);
         Current = State.Leaping;
         if (Variant == Type.Thrower) CreateProjectile();
     }
@@ -92,6 +118,7 @@ public class Creature : MonoBehaviour
         switch (Current)
         {
             case State.Lurking:
+                Idle();
                 if (!waitForCall && transform.position.z - player.position.z < triggerDistance) BeginLeap();
                 break;
             case State.Feinting:
@@ -100,6 +127,7 @@ public class Creature : MonoBehaviour
             case State.Leaping:
                 Progress = Mathf.Clamp01((Time.time - leapStart) / leapDuration);
                 Leap(player.position.z);
+                if (Variant == Type.Giant) Rumble(0.1f, 0.3f);
                 if (Progress >= 1f) Current = State.Done;
                 break;
             case State.Dead:
@@ -110,6 +138,50 @@ public class Creature : MonoBehaviour
         }
     }
 
+    // Her türün kendine özgü bekleme hareketi: uzaktan bile ne geldiği anlaşılsın.
+    void Idle()
+    {
+        float t = Time.time + idleSeed;
+        float baseYaw = Side == -1 ? 90f : Side == 1 ? -90f : 180f;
+        switch (Variant)
+        {
+            case Type.Swarm: // hızlı, sabırsız zıplama
+                transform.position = lurkBase + Vector3.up * Mathf.Abs(Mathf.Sin(t * 9f)) * 0.35f;
+                break;
+            case Type.Feint: // süzülür, titreyip görünüp kaybolur
+                transform.position = lurkBase + Vector3.up * Mathf.Sin(t * 2f) * 0.15f;
+                SetVisible(Random.value > 0.15f);
+                break;
+            case Type.Giant: // ağır tepinme, yaklaştıkça yer sarsılır
+                transform.position = lurkBase + Vector3.up * Mathf.Abs(Mathf.Sin(t * 3f)) * 0.2f;
+                if (WarnFactor() > 0.3f) Rumble(0.05f, 0.55f);
+                break;
+            case Type.Thrower: // kolunu savurur
+                if (arm) arm.localRotation = Quaternion.Euler(Mathf.Sin(t * 5f) * 45f, 0f, 0f);
+                transform.rotation = Quaternion.Euler(0f, baseYaw, 0f);
+                break;
+            default:
+                if (Kind == Approach.Top) // zincirde sallanır
+                    transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 2f) * 12f);
+                else // kıpraşır
+                    transform.rotation = Quaternion.Euler(0f, baseYaw + Mathf.Sin(t * 7f) * 12f, 0f);
+                break;
+        }
+    }
+
+    void Rumble(float strength, float interval)
+    {
+        if (Time.time < nextRumble || GameFeel.I == null) return;
+        GameFeel.I.Shake(strength, 0.15f);
+        nextRumble = Time.time + interval;
+    }
+
+    void SetVisible(bool visible)
+    {
+        if (renderers == null) return;
+        foreach (var r in renderers) if (r) r.enabled = visible;
+    }
+
     // Aldatıcı: orta şeride doğru yarım atılır, geri çekilir, sonra karşı taraftan gerçekten gelir.
     void Feint()
     {
@@ -118,6 +190,7 @@ public class Creature : MonoBehaviour
         p.x = Mathf.Lerp(start.x, 0f, Mathf.Sin(Mathf.Clamp01(t) * Mathf.PI) * 0.35f);
         p.z = player.position.z + (start.z - player.position.z); // oyuncuyla aynı mesafede kalır
         transform.position = p;
+        SetVisible(Random.value > 0.35f); // sahte atılışta daha çok titrer
         if (t < 1f) return;
 
         feinted = true;
@@ -132,12 +205,10 @@ public class Creature : MonoBehaviour
         {
             // Perçin elden oyuncunun göğsüne yay çizerek uçar; fırlatıcı yerinde kalır.
             if (!projectile) return;
-            var from = start + Vector3.up * 2.4f;
             var to = new Vector3(player.position.x, 1.2f, playerZ + 1.2f);
-            var pp = Vector3.Lerp(from, to, Progress);
+            var pp = Vector3.Lerp(throwFrom, to, Progress);
             pp.y += Mathf.Sin(Progress * Mathf.PI) * 1.5f;
             projectile.position = pp;
-            transform.LookAt(new Vector3(player.position.x, transform.position.y, playerZ));
             return;
         }
 
@@ -174,11 +245,15 @@ public class Creature : MonoBehaviour
 
     void CreateProjectile()
     {
+        throwFrom = handRivet ? handRivet.position : transform.position + Vector3.up * 2.4f;
+        if (handRivet) handRivet.gameObject.SetActive(false); // elden çıktı
+        if (arm) arm.localRotation = Quaternion.Euler(-60f, 0f, 0f); // fırlatma duruşu
+
         var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         go.name = "Rivet";
         Destroy(go.GetComponent<Collider>());
         go.transform.localScale = Vector3.one * 0.45f;
-        go.transform.position = transform.position + Vector3.up * 2.4f;
+        go.transform.position = throwFrom;
         var mat = ZoneManager.HeadMaterial;
         if (!mat && head && head.TryGetComponent<Renderer>(out var hr)) mat = hr.sharedMaterial;
         if (mat) go.GetComponent<Renderer>().sharedMaterial = mat;
@@ -198,25 +273,26 @@ public class Creature : MonoBehaviour
         Current = State.Leaping;
     }
 
-    // QTE'nin geldiğini ve yönünü hafif ışıkla belli eder; Aldatıcı'da titrer.
+    float WarnFactor()
+    {
+        // Uyarı mesafesi hızla büyür: her hızda aynı süre önce yanar.
+        float warnDistance = triggerDistance + runner.Speed * warnLeadTime;
+        return Mathf.InverseLerp(warnDistance, triggerDistance, transform.position.z - player.position.z);
+    }
+
+    // QTE'nin geldiğini ve yönünü ışıkla belli eder; Aldatıcı'da titrer.
     void UpdateWarnLight()
     {
         if (!warn) return;
+        float max = warnIntensity * warnScale;
         float target = 0f;
-        if (Current == State.Lurking)
-        {
-            // Uyarı mesafesi hızla büyür: her hızda aynı süre önce yanar.
-            float warnDistance = triggerDistance + runner.Speed * warnLeadTime;
-            target = Mathf.InverseLerp(warnDistance, triggerDistance, transform.position.z - player.position.z) * warnIntensity;
-        }
-        else if (Current == State.Feinting)
-            target = Random.value > 0.5f ? warnIntensity : warnIntensity * 0.15f;
-        else if (Current == State.Leaping)
-            target = warnIntensity;
+        if (Current == State.Lurking) target = WarnFactor() * max;
+        else if (Current == State.Feinting) target = Random.value > 0.5f ? max : max * 0.15f;
+        else if (Current == State.Leaping) target = max;
 
         float rate = Current == State.Feinting ? 100f : 6f;
-        warn.intensity = Mathf.MoveTowards(warn.intensity, target, warnIntensity * rate * Time.deltaTime);
-        warn.color = ZoneManager.WarnColor;
+        warn.intensity = Mathf.MoveTowards(warn.intensity, target, max * rate * Time.deltaTime);
+        warn.color = WarnColor;
 
         // Yerin altı/üstünde kalınca yolu aydınlatabilmesi için yüksekliği sınırla.
         var p = projectile ? projectile.position : transform.position;
@@ -226,6 +302,7 @@ public class Creature : MonoBehaviour
     public void Kill()
     {
         Current = State.Dead;
+        SetVisible(true);
         if (projectile) Destroy(projectile.gameObject);
     }
 

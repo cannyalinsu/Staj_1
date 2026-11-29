@@ -56,6 +56,9 @@ public class QteManager : MonoBehaviour
 
     Creature active;
     readonly System.Collections.Generic.Queue<Creature> swarmQueue = new(); // sırası bekleyen sürü üyeleri
+    readonly System.Collections.Generic.HashSet<Creature.Type> seenTypes = new();
+    string introTitle = "", introHint = "";
+    float introUntil;
     float nextSpawnZ;
     float returnAt = -1f;
     int health;
@@ -168,7 +171,7 @@ public class QteManager : MonoBehaviour
                 break;
             case Creature.Type.Feint:
                 var fs = RandomSide();
-                active = Make(feintPrefab, new Vector3(SideX(fs, sideX), 0.4f, nextSpawnZ), fs, CurrentWindow, type);
+                active = Make(feintPrefab, new Vector3(SideX(fs, sideX), 0f, nextSpawnZ), fs, CurrentWindow, type);
                 break;
             case Creature.Type.Thrower:
                 // Yol dışında, erimiş metal kanalının ötesinde durur.
@@ -180,6 +183,7 @@ public class QteManager : MonoBehaviour
                 break;
         }
         spawnCount++;
+        IntroduceIfNew(type);
 
         // Hız arttıkça aralık da açılır; yaratıklar zamanda fazla sıklaşmaz, akış korunur.
         nextSpawnZ += Random.Range(spawnGap.x, spawnGap.y) * Mathf.Lerp(1f, SpeedRatio, gapFollowsSpeed);
@@ -208,6 +212,20 @@ public class QteManager : MonoBehaviour
                 break;
         }
         active = Make(prefab, pos, kind, CurrentWindow, Creature.Type.Normal);
+    }
+
+    // Yeni tür ilk kez gelince adı ve tek satırlık ipucu belirir (metinle değil kısa ipucuyla öğret).
+    void IntroduceIfNew(Creature.Type type)
+    {
+        if (type == Creature.Type.Normal || !seenTypes.Add(type)) return;
+        switch (type)
+        {
+            case Creature.Type.Swarm: introTitle = "SÜRÜ"; introHint = "üç kez, hızlı vur"; break;
+            case Creature.Type.Feint: introTitle = "ALDATICI"; introHint = "titrerken dokunma"; break;
+            case Creature.Type.Thrower: introTitle = "FIRLATICI"; introHint = "perçini havada vur"; break;
+            case Creature.Type.Giant: introTitle = "DEV"; introHint = "önce zırh, sonra kafa"; break;
+        }
+        introUntil = Time.time + 2.2f;
     }
 
     // Sürüde sıradaki üyeyi hemen saldırıya geçirir.
@@ -422,6 +440,12 @@ public class QteManager : MonoBehaviour
             GUI.DrawTexture(new Rect(sx + i * (slot + gap), 20 * s, slot, slot), Texture2D.whiteTexture);
         }
         GUI.color = Color.white;
+        if (Time.time < introUntil)
+        {
+            var hint = new GUIStyle(style) { fontSize = (int)(30 * s), fontStyle = FontStyle.Normal };
+            GUI.Label(new Rect(0, Screen.height * 0.42f, Screen.width, 70 * s), introTitle, style);
+            GUI.Label(new Rect(0, Screen.height * 0.42f + 60 * s, Screen.width, 50 * s), introHint, hint);
+        }
         if (Time.time < comboUntil)
             GUI.Label(new Rect(0, Screen.height * 0.16f, Screen.width, 140 * s), comboText, style);
 
