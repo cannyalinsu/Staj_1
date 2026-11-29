@@ -121,6 +121,7 @@ public class GameFeel : MonoBehaviour
 
     public static void Vibrate(long ms)
     {
+        if (!GameSettings.Vibration) return;
 #if UNITY_ANDROID && !UNITY_EDITOR
         if (ms >= 100) { Handheld.Vibrate(); return; }
         using var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer");

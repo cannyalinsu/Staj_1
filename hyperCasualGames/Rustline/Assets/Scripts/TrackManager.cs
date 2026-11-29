@@ -32,6 +32,7 @@ public class TrackManager : MonoBehaviour
 
     void Start()
     {
+        nextZ = -2f * segmentLength; // kamera karakterin gerisini de görür: yol orada da olsun
         for (int i = 0; i < segmentCount; i++) segments.Enqueue(CreateSegment(i));
     }
 

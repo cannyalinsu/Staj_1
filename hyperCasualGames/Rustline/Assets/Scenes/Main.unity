@@ -467,10 +467,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CameraFollow
   target: {fileID: 601769908}
-  offset: {x: 0, y: 5, z: -8}
+  offset: {x: 0, y: 9, z: -12}
   lookAhead: 6
   sideFollow: 0.5
   smooth: 8
+  fitHalfWidth: 5
+  fovLimits: {x: 50, y: 80}
 --- !u!81 &796316506
 AudioListener:
   m_ObjectHideFlags: 0
@@ -539,7 +541,7 @@ Transform:
   m_GameObject: {fileID: 796316504}
   serializedVersion: 2
   m_LocalRotation: {x: 0.10535081, y: 0, z: 0, w: 0.99443513}
-  m_LocalPosition: {x: 0, y: 5, z: -8}
+  m_LocalPosition: {x: 0, y: 10, z: -12}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
