@@ -23,7 +23,11 @@ public class TrackManager : MonoBehaviour
 
     void Awake()
     {
-        if (moltenMaterial) moltenMaterial = new Material(moltenMaterial);
+        if (moltenMaterial)
+        {
+            moltenMaterial = new Material(moltenMaterial);
+            moltenMaterial.EnableKeyword("_EMISSION");
+        }
     }
 
     void Start()

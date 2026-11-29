@@ -152,6 +152,13 @@ MonoBehaviour:
   sidePrefab: {fileID: 8282952631583845665, guid: 5980847afc79c344a9a2fc4c780cebfd, type: 3}
   topPrefab: {fileID: 391659944506628224, guid: b088b8382791cce439b4d8f3962136b3, type: 3}
   bottomPrefab: {fileID: 8282952631583845665, guid: 5980847afc79c344a9a2fc4c780cebfd, type: 3}
+  swarmPrefab: {fileID: 8282952631583845665, guid: 5980847afc79c344a9a2fc4c780cebfd, type: 3}
+  giantPrefab: {fileID: 3575191485434226057, guid: 4524e2f2888a03a42a541ef0d91f9d45, type: 3}
+  feintPrefab: {fileID: 5721054662528233350, guid: 318a85738ef677e4d99009e064f8d051, type: 3}
+  throwerPrefab: {fileID: 635886471019436671, guid: 4d9246f44673c6142bb334a709da089c, type: 3}
+  swarmSize: 3
+  swarmMaxWindow: 0.6
+  giantExtraWindow: 0.3
   holeMaterial: {fileID: 2100000, guid: 053cc5fb97bc8e149a070f732e691d8b, type: 2}
   firstSpawnZ: 80
   spawnGap: {x: 60, y: 100}
@@ -550,7 +557,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RetroCamera
   shader: {fileID: 4800000, guid: 32a19b87bd9a1d94d943e29983116d9e, type: 3}
-  targetHeight: 540
+  targetHeight: 360
   levels: 14
   ditherStrength: 0.5
   saturation: 0.9
@@ -635,6 +642,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f5af861df19b3a0458a5f6aa3790f856, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZoneManager
+  headMaterial: {fileID: 2100000, guid: e9ae815872620864fbc86c47825046f9, type: 2}
   player: {fileID: 601769908}
   sun: {fileID: 1674488450}
   track: {fileID: 318854909}
@@ -649,6 +657,9 @@ MonoBehaviour:
     molten: {r: 1.5, g: 0.42, b: 0.05, a: 1}
     ember: {r: 1, g: 0.55, b: 0.15, a: 1}
     emberRate: 50
+    headColor: {r: 0.85, g: 0.15, b: 0.1, a: 1}
+    headGlow: {r: 0.8, g: 0.08, b: 0.04, a: 1}
+    warnColor: {r: 1, g: 0.15, b: 0.08, a: 1}
   - name: PRES HATTI
     startDistance: 2500
     fog: {r: 0.11, g: 0.12, b: 0.1, a: 1}
@@ -657,6 +668,9 @@ MonoBehaviour:
     molten: {r: 0.9, g: 0.28, b: 0.04, a: 1}
     ember: {r: 0.6, g: 0.58, b: 0.52, a: 1}
     emberRate: 70
+    headColor: {r: 0.85, g: 0.15, b: 0.1, a: 1}
+    headGlow: {r: 0.8, g: 0.08, b: 0.04, a: 1}
+    warnColor: {r: 1, g: 0.15, b: 0.08, a: 1}
   - name: "\xC7EK\u0130RDEK"
     startDistance: 5500
     fog: {r: 0.2, g: 0.015, b: 0.02, a: 1}
@@ -665,6 +679,9 @@ MonoBehaviour:
     molten: {r: 1.7, g: 0.12, b: 0.05, a: 1}
     ember: {r: 1, g: 0.15, b: 0.08, a: 1}
     emberRate: 90
+    headColor: {r: 1, g: 0.95, b: 0.85, a: 1}
+    headGlow: {r: 2.4, g: 2.1, b: 1.5, a: 1}
+    warnColor: {r: 1, g: 0.85, b: 0.5, a: 1}
 --- !u!4 &1221167549
 Transform:
   m_ObjectHideFlags: 0

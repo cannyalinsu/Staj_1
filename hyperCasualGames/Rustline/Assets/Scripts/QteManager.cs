@@ -13,6 +13,13 @@ public class QteManager : MonoBehaviour
     [SerializeField] Creature sidePrefab;
     [SerializeField] Creature topPrefab;
     [SerializeField] Creature bottomPrefab;
+    [SerializeField] Creature swarmPrefab;    // Sürü üyesi (küçültülür)
+    [SerializeField] Creature giantPrefab;    // Dev
+    [SerializeField] Creature feintPrefab;    // Aldatıcı
+    [SerializeField] Creature throwerPrefab;  // Fırlatıcı
+    [SerializeField] int swarmSize = 3;
+    [SerializeField] float swarmMaxWindow = 0.6f;  // sürü üyeleri hızlı gelir
+    [SerializeField] float giantExtraWindow = 0.3f; // Dev'in ilk (zırh) saldırısı biraz yavaş
     [SerializeField] Material holeMaterial;
     [SerializeField] float firstSpawnZ = 80f;
     [SerializeField] Vector2 spawnGap = new(60f, 100f); // başlangıç hızındaki aralık (birim)
@@ -48,6 +55,7 @@ public class QteManager : MonoBehaviour
     float comboUntil;
 
     Creature active;
+    readonly System.Collections.Generic.Queue<Creature> swarmQueue = new(); // sırası bekleyen sürü üyeleri
     float nextSpawnZ;
     float returnAt = -1f;
     int health;
@@ -110,10 +118,76 @@ public class QteManager : MonoBehaviour
         }
     }
 
+    // Yeni türler sırayla tanıtılır (Kishōtenketsu), sonra ağırlıklı rastgele gelir.
+    Creature.Type PickType()
+    {
+        switch (spawnCount)
+        {
+            case 4: return Creature.Type.Swarm;
+            case 6: return Creature.Type.Feint;
+            case 8: return Creature.Type.Thrower;
+            case 10: return Creature.Type.Giant;
+        }
+        if (spawnCount < 10) return Creature.Type.Normal;
+        float r = Random.value;
+        if (r < 0.45f) return Creature.Type.Normal;
+        if (r < 0.59f) return Creature.Type.Swarm;
+        if (r < 0.73f) return Creature.Type.Feint;
+        if (r < 0.87f) return Creature.Type.Thrower;
+        return Creature.Type.Giant;
+    }
+
+    static Creature.Approach RandomSide() => Random.value < 0.5f ? Creature.Approach.Left : Creature.Approach.Right;
+    static float SideX(Creature.Approach a, float distance) => (a == Creature.Approach.Left ? -1f : 1f) * distance;
+
+    Creature Make(Creature prefab, Vector3 pos, Creature.Approach kind, float window, Creature.Type type, bool waitForCall = false)
+    {
+        var c = Instantiate(prefab, pos, Quaternion.identity);
+        c.Init(player, kind, window, type, waitForCall);
+        return c;
+    }
+
     void Spawn()
     {
-        var kind = PickApproach();
+        var type = PickType();
+        float sideX = RunnerPlayer.LaneWidth * 1.6f;
+        switch (type)
+        {
+            case Creature.Type.Swarm:
+                // İlki mesafeyle tetiklenir, diğerleri öncekinin sonucu belli olunca çağrılır.
+                float w = Mathf.Min(CurrentWindow, swarmMaxWindow);
+                for (int i = 0; i < swarmSize; i++)
+                {
+                    var side = RandomSide();
+                    var c = Make(swarmPrefab, new Vector3(SideX(side, sideX), 0.3f, nextSpawnZ + i * 3f), side, w, type, i > 0);
+                    if (i == 0) active = c; else swarmQueue.Enqueue(c);
+                }
+                break;
+            case Creature.Type.Giant:
+                active = Make(giantPrefab, new Vector3(0f, 0f, nextSpawnZ), Creature.Approach.Front, CurrentWindow + giantExtraWindow, type);
+                break;
+            case Creature.Type.Feint:
+                var fs = RandomSide();
+                active = Make(feintPrefab, new Vector3(SideX(fs, sideX), 0.4f, nextSpawnZ), fs, CurrentWindow, type);
+                break;
+            case Creature.Type.Thrower:
+                // Yol dışında, erimiş metal kanalının ötesinde durur.
+                var ts = RandomSide();
+                active = Make(throwerPrefab, new Vector3(SideX(ts, 7f), -0.2f, nextSpawnZ), ts, CurrentWindow, type);
+                break;
+            default:
+                SpawnNormal();
+                break;
+        }
         spawnCount++;
+
+        // Hız arttıkça aralık da açılır; yaratıklar zamanda fazla sıklaşmaz, akış korunur.
+        nextSpawnZ += Random.Range(spawnGap.x, spawnGap.y) * Mathf.Lerp(1f, SpeedRatio, gapFollowsSpeed);
+    }
+
+    void SpawnNormal()
+    {
+        var kind = PickApproach();
         Creature prefab;
         Vector3 pos;
         switch (kind)
@@ -133,11 +207,15 @@ public class QteManager : MonoBehaviour
                 pos = new Vector3(side * RunnerPlayer.LaneWidth * 1.6f, 0.4f, nextSpawnZ);
                 break;
         }
-        active = Instantiate(prefab, pos, Quaternion.identity);
-        active.Init(player, kind, CurrentWindow);
+        active = Make(prefab, pos, kind, CurrentWindow, Creature.Type.Normal);
+    }
 
-        // Hız arttıkça aralık da açılır; yaratıklar zamanda fazla sıklaşmaz, akış korunur.
-        nextSpawnZ += Random.Range(spawnGap.x, spawnGap.y) * Mathf.Lerp(1f, SpeedRatio, gapFollowsSpeed);
+    // Sürüde sıradaki üyeyi hemen saldırıya geçirir.
+    void NextInSwarm()
+    {
+        if (swarmQueue.Count == 0) return;
+        active = swarmQueue.Dequeue();
+        active.Call();
     }
 
     // Alttan gelecek yaratığı önceden belli eden delik.
@@ -154,29 +232,34 @@ public class QteManager : MonoBehaviour
 
     void Hit(bool head)
     {
-        switch (active.Kind)
-        {
-            case Creature.Approach.Top: player.Slide(dodgeTime); break;
-            case Creature.Approach.Bottom: player.Jump(dodgeTime); break;
-            default:
-                player.SetLane(-active.Side);
-                returnAt = Time.time + dodgeTime;
-                break;
-        }
+        var c = active;
+        bool armorHit = c.Armored; // Dev'in zırhına vuruş gövde sayılır
+        if (armorHit) head = false;
 
-        var target = head ? active.HeadPosition : active.transform.position;
+        if (!armorHit) Dodge(c);
+
+        var target = armorHit ? c.transform.position + Vector3.up * 1.4f : head ? c.HeadPosition : c.BodyPosition;
         tracer.SetPosition(0, player.transform.position + Vector3.up * 0.5f);
         tracer.SetPosition(1, target);
         tracer.enabled = true;
         tracerUntil = Time.time + 0.08f;
-        var chunkColor = active.GetComponentInChildren<Renderer>().sharedMaterial.color;
-        active.Kill();
-        active = null;
+        var chunkColor = c.GetComponentInChildren<Renderer>().sharedMaterial.color;
+
+        if (armorHit)
+        {
+            c.BreakArmor(CurrentWindow); // Dev sendeler, kafa açıkta tekrar saldırır
+        }
+        else
+        {
+            c.Kill();
+            active = null;
+            NextInSwarm();
+        }
 
         streak++;
         // Geçici hızlanma yok: her vuruş kendi hızına kalıcı eklenir (kafa > gövde).
         AddSpeed(head ? headSpeedGain : bodySpeedGain);
-        Show(head ? "KAFA!" : "GÖVDE");
+        Show(armorHit ? "ZIRH!" : head ? "KAFA!" : "GÖVDE");
 
         chain.Add(head);
         if (chain.Count == 3)
@@ -203,11 +286,31 @@ public class QteManager : MonoBehaviour
         }
     }
 
+    void Dodge(Creature c)
+    {
+        if (c.Variant == Creature.Type.Thrower) return; // perçin havada vurulur, kaçmaya gerek yok
+        switch (c.Kind)
+        {
+            case Creature.Approach.Top: player.Slide(dodgeTime); break;
+            case Creature.Approach.Bottom: player.Jump(dodgeTime); break;
+            case Creature.Approach.Front:
+                player.SetLane(Random.value < 0.5f ? -1 : 1); // Dev'in yanından geç
+                returnAt = Time.time + dodgeTime;
+                break;
+            default:
+                player.SetLane(-c.Side);
+                returnAt = Time.time + dodgeTime;
+                break;
+        }
+    }
+
     void Miss()
     {
         Destroy(active.gameObject);
         active = null;
         chain.Clear();
+        // Sürüde ıska: kalanlar dağılır (tek ıska için tek can gider).
+        while (swarmQueue.Count > 0) swarmQueue.Dequeue().Kill();
         var feel = GameFeel.I;
 
         // Kalkan ıskayı tamamen affeder (can, seri ve hız korunur).

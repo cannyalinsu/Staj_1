@@ -16,7 +16,20 @@ public class ZoneManager : MonoBehaviour
         [ColorUsage(false, true)] public Color molten;
         public Color ember;
         public float emberRate;
+        public Color headColor;                        // yaratık kafası (zayıf nokta)
+        [ColorUsage(false, true)] public Color headGlow;
+        public Color warnColor;                        // yaklaşan yaratığın uyarı ışığı
     }
+
+    static readonly Color RedHead = new(0.85f, 0.15f, 0.1f);
+    static readonly Color RedGlow = new(0.8f, 0.08f, 0.04f);
+    static readonly Color RedWarn = new(1f, 0.15f, 0.08f);
+
+    /// Tüm yaratık kafalarının paylaştığı çalışma anı malzemesi (bölgeye göre renk alır).
+    public static Material HeadMaterial { get; private set; }
+    public static Color WarnColor { get; private set; } = RedWarn;
+
+    [SerializeField] Material headMaterial;
 
     [SerializeField] Transform player;
     [SerializeField] Light sun;
@@ -39,20 +52,39 @@ public class ZoneManager : MonoBehaviour
             name = "KAZAN DAİRESİ", startDistance = 0f,
             fog = new Color(0.24f, 0.07f, 0.035f), ambient = new Color(0.3f, 0.15f, 0.1f), light = new Color(1f, 0.66f, 0.42f),
             molten = new Color(1.5f, 0.42f, 0.05f), ember = new Color(1f, 0.55f, 0.15f), emberRate = 50f,
+            headColor = RedHead, headGlow = RedGlow, warnColor = RedWarn,
         },
         new Zone
         {
             name = "PRES HATTI", startDistance = 2500f,
             fog = new Color(0.11f, 0.12f, 0.1f), ambient = new Color(0.2f, 0.2f, 0.18f), light = new Color(0.85f, 0.88f, 0.8f),
             molten = new Color(0.9f, 0.28f, 0.04f), ember = new Color(0.6f, 0.58f, 0.52f), emberRate = 70f,
+            headColor = RedHead, headGlow = RedGlow, warnColor = RedWarn,
         },
         new Zone
         {
             name = "ÇEKİRDEK", startDistance = 5500f,
             fog = new Color(0.2f, 0.015f, 0.02f), ambient = new Color(0.26f, 0.05f, 0.05f), light = new Color(1f, 0.32f, 0.28f),
             molten = new Color(1.7f, 0.12f, 0.05f), ember = new Color(1f, 0.15f, 0.08f), emberRate = 90f,
+            // Kırmızı ortamda kaybolmasın: kafalar akkor beyaz, uyarı akkor sarı
+            headColor = new Color(1f, 0.95f, 0.85f), headGlow = new Color(2.4f, 2.1f, 1.5f), warnColor = new Color(1f, 0.85f, 0.5f),
         },
     };
+
+    void Awake()
+    {
+        if (headMaterial)
+        {
+            HeadMaterial = new Material(headMaterial);
+            HeadMaterial.EnableKeyword("_EMISSION"); // yoksa ışıma rengi hiç uygulanmaz
+        }
+    }
+
+    void OnDestroy()
+    {
+        HeadMaterial = null;
+        WarnColor = RedWarn;
+    }
 
     void Start()
     {
@@ -89,6 +121,13 @@ public class ZoneManager : MonoBehaviour
         RenderSettings.ambientLight = Color.Lerp(a.ambient, b.ambient, t);
         if (sun) sun.color = Color.Lerp(a.light, b.light, t);
         if (track && track.Molten) track.Molten.SetColor("_EmissionColor", Color.Lerp(a.molten, b.molten, t));
+
+        if (HeadMaterial)
+        {
+            HeadMaterial.color = Color.Lerp(a.headColor, b.headColor, t);
+            HeadMaterial.SetColor("_EmissionColor", Color.Lerp(a.headGlow, b.headGlow, t));
+        }
+        WarnColor = Color.Lerp(a.warnColor, b.warnColor, t);
 
         var main = embers.main;
         main.startColor = Color.Lerp(a.ember, b.ember, t);
