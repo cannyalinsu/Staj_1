@@ -34,7 +34,7 @@ public class ComboReward
         new ComboReward { pattern = "KGG", name = "AÇILIŞ", scrap = 10 },
         new ComboReward { pattern = "GKG", name = "SANDVİÇ", timeBonus = 1f },
         new ComboReward { pattern = "GGK", name = "BİTİRİCİ", shield = true },
-        new ComboReward { pattern = "KKG", name = "ÇİFT TETİK", speedBonus = 0.15f },
+        new ComboReward { pattern = "KKG", name = "ÇİFT TETİK", speedBonus = 0.3f },
         new ComboReward { pattern = "KGK", name = "AYNA", timeBonus = 2f },
         new ComboReward { pattern = "GKK", name = "TIRMANIŞ", heal = 1 },
         new ComboReward { pattern = "KKK", name = "İNFAZ", heal = 1, scrap = 25, timeBonus = 3f },

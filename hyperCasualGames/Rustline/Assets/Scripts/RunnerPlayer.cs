@@ -9,12 +9,12 @@ public class RunnerPlayer : MonoBehaviour
 
     enum Move { None, Jump, Slide }
 
-    [SerializeField] float speed = 10f;          // başlangıç hızı
-    [SerializeField] float maxBaseSpeed = 15f;   // zamanla ulaşılan temel hız
+    [SerializeField] float speed = 20f;          // başlangıç hızı
+    [SerializeField] float maxBaseSpeed = 30f;   // zamanla ulaşılan temel hız
     [SerializeField] float rampDuration = 180f;  // başlangıçtan en yükseğe geçiş süresi (sn)
-    [SerializeField] float laneChangeSpeed = 18f;
+    [SerializeField] float laneChangeSpeed = 36f;
     [SerializeField] float jumpHeight = 2.4f;
-    [SerializeField] float levelEase = 0.6f; // hız seviyesine geçiş hızı (1/sn), ani sıçrama olmasın
+    [SerializeField] float levelEase = 1.2f; // hız seviyesine geçiş hızı (1/sn), ani sıçrama olmasın
 
     int lane; // -1 sol, 0 orta, 1 sağ
     float speedLevel = 1f;

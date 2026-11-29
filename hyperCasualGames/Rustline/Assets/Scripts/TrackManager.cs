@@ -18,6 +18,14 @@ public class TrackManager : MonoBehaviour
     readonly Queue<Transform> segments = new();
     float nextZ;
 
+    /// Çalışma anı kopyası: bölge renkleri değiştirirken asıl malzeme dosyası bozulmaz.
+    public Material Molten => moltenMaterial;
+
+    void Awake()
+    {
+        if (moltenMaterial) moltenMaterial = new Material(moltenMaterial);
+    }
+
     void Start()
     {
         for (int i = 0; i < segmentCount; i++) segments.Enqueue(CreateSegment(i));

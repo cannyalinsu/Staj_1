@@ -14,8 +14,8 @@ public class QteManager : MonoBehaviour
     [SerializeField] Creature topPrefab;
     [SerializeField] Creature bottomPrefab;
     [SerializeField] Material holeMaterial;
-    [SerializeField] float firstSpawnZ = 40f;
-    [SerializeField] Vector2 spawnGap = new(30f, 50f); // başlangıç hızındaki aralık (birim)
+    [SerializeField] float firstSpawnZ = 80f;
+    [SerializeField] Vector2 spawnGap = new(60f, 100f); // başlangıç hızındaki aralık (birim)
     [SerializeField, Range(0f, 1f)] float gapFollowsSpeed = 0.85f; // 1 = süre aralığı sabit, 0 = mesafe sabit
 
     [Header("QTE")]
@@ -27,10 +27,10 @@ public class QteManager : MonoBehaviour
     [SerializeField] float earlyTapLock = 0.3f; // erken dokunuş cezası
 
     [Header("Seri")]
-    [SerializeField] float headSpeedGain = 0.08f; // kafa vuruşu kalıcı hız kazancı
-    [SerializeField] float bodySpeedGain = 0.07f; // gövde vuruşu kalıcı hız kazancı
-    [SerializeField] float maxSpeedLevel = 1.8f;
-    [SerializeField] float missSpeedPenalty = 0.1f; // ıskada hızdan düşülen (sıfırlamaz)
+    [SerializeField] float headSpeedGain = 0.16f; // kafa vuruşu kalıcı hız kazancı
+    [SerializeField] float bodySpeedGain = 0.14f; // gövde vuruşu kalıcı hız kazancı
+    [SerializeField] float maxSpeedLevel = 2.6f;
+    [SerializeField] float missSpeedPenalty = 0.2f; // ıskada hızdan düşülen (sıfırlamaz)
 
     [SerializeField] int maxHealth = 3;
 
@@ -82,7 +82,7 @@ public class QteManager : MonoBehaviour
         runTime += Time.deltaTime;
 
         // Hız arttıkça daha uzakta oluşur; uyarı ışığı bir anda belirmez.
-        if (active == null && player.transform.position.z + 60f * SpeedRatio > nextSpawnZ) Spawn();
+        if (active == null && player.transform.position.z + 120f * SpeedRatio > nextSpawnZ) Spawn();
 
         if (Tapped() && Time.unscaledTime >= lockUntil)
         {

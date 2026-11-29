@@ -153,8 +153,8 @@ MonoBehaviour:
   topPrefab: {fileID: 391659944506628224, guid: b088b8382791cce439b4d8f3962136b3, type: 3}
   bottomPrefab: {fileID: 8282952631583845665, guid: 5980847afc79c344a9a2fc4c780cebfd, type: 3}
   holeMaterial: {fileID: 2100000, guid: 053cc5fb97bc8e149a070f732e691d8b, type: 2}
-  firstSpawnZ: 40
-  spawnGap: {x: 30, y: 50}
+  firstSpawnZ: 80
+  spawnGap: {x: 60, y: 100}
   gapFollowsSpeed: 0.85
   baseWindow: 1
   windowStep: 0.2
@@ -162,10 +162,10 @@ MonoBehaviour:
   headWindow: 0.45
   dodgeTime: 0.5
   earlyTapLock: 0.3
-  headSpeedGain: 0.08
-  bodySpeedGain: 0.07
-  maxSpeedLevel: 1.8
-  missSpeedPenalty: 0.1
+  headSpeedGain: 0.16
+  bodySpeedGain: 0.14
+  maxSpeedLevel: 2.6
+  missSpeedPenalty: 0.2
   maxHealth: 3
   combos:
   - pattern: GGG
@@ -202,7 +202,7 @@ MonoBehaviour:
     timeBonus: 0
     heal: 0
     shield: 0
-    speedBonus: 0.15
+    speedBonus: 0.3
   - pattern: KGK
     name: AYNA
     scrap: 0
@@ -340,12 +340,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0caa7905b7c2e14488bf86d6d3053764, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RunnerPlayer
-  speed: 10
-  maxBaseSpeed: 15
+  speed: 20
+  maxBaseSpeed: 30
   rampDuration: 180
-  laneChangeSpeed: 12
+  laneChangeSpeed: 36
   jumpHeight: 2.4
-  levelEase: 0.6
+  levelEase: 1.2
 --- !u!23 &601769910
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -606,6 +606,80 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1221167547
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1221167549}
+  - component: {fileID: 1221167548}
+  m_Layer: 0
+  m_Name: ZoneManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1221167548
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1221167547}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f5af861df19b3a0458a5f6aa3790f856, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ZoneManager
+  player: {fileID: 601769908}
+  sun: {fileID: 1674488450}
+  track: {fileID: 318854909}
+  particleMaterial: {fileID: 2100000, guid: b00a35a317ca3dc4a94ec7e0bdb7ba26, type: 2}
+  blendDistance: 200
+  zones:
+  - name: "KAZAN DA\u0130RES\u0130"
+    startDistance: 0
+    fog: {r: 0.24, g: 0.07, b: 0.035, a: 1}
+    ambient: {r: 0.3, g: 0.15, b: 0.1, a: 1}
+    light: {r: 1, g: 0.66, b: 0.42, a: 1}
+    molten: {r: 1.5, g: 0.42, b: 0.05, a: 1}
+    ember: {r: 1, g: 0.55, b: 0.15, a: 1}
+    emberRate: 50
+  - name: PRES HATTI
+    startDistance: 2500
+    fog: {r: 0.11, g: 0.12, b: 0.1, a: 1}
+    ambient: {r: 0.2, g: 0.2, b: 0.18, a: 1}
+    light: {r: 0.85, g: 0.88, b: 0.8, a: 1}
+    molten: {r: 0.9, g: 0.28, b: 0.04, a: 1}
+    ember: {r: 0.6, g: 0.58, b: 0.52, a: 1}
+    emberRate: 70
+  - name: "\xC7EK\u0130RDEK"
+    startDistance: 5500
+    fog: {r: 0.2, g: 0.015, b: 0.02, a: 1}
+    ambient: {r: 0.26, g: 0.05, b: 0.05, a: 1}
+    light: {r: 1, g: 0.32, b: 0.28, a: 1}
+    molten: {r: 1.7, g: 0.12, b: 0.05, a: 1}
+    ember: {r: 1, g: 0.15, b: 0.08, a: 1}
+    emberRate: 90
+--- !u!4 &1221167549
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1221167547}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1674488449
 GameObject:
   m_ObjectHideFlags: 0
@@ -713,3 +787,4 @@ SceneRoots:
   - {fileID: 318854910}
   - {fileID: 156561274}
   - {fileID: 1219455241}
+  - {fileID: 1221167549}
