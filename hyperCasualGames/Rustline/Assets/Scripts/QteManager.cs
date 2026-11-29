@@ -15,7 +15,8 @@ public class QteManager : MonoBehaviour
     [SerializeField] Creature bottomPrefab;
     [SerializeField] Material holeMaterial;
     [SerializeField] float firstSpawnZ = 40f;
-    [SerializeField] Vector2 spawnGap = new(30f, 50f);
+    [SerializeField] Vector2 spawnGap = new(30f, 50f); // başlangıç hızındaki aralık (birim)
+    [SerializeField, Range(0f, 1f)] float gapFollowsSpeed = 0.85f; // 1 = süre aralığı sabit, 0 = mesafe sabit
 
     [Header("QTE")]
     [SerializeField] float baseWindow = 1f;    // ilk QTE tepki süresi (sn)
@@ -132,7 +133,10 @@ public class QteManager : MonoBehaviour
         }
         active = Instantiate(prefab, pos, Quaternion.identity);
         active.Init(player.transform, kind, CurrentWindow);
-        nextSpawnZ += Random.Range(spawnGap.x, spawnGap.y);
+
+        // Hız arttıkça aralık da açılır; yaratıklar zamanda fazla sıklaşmaz, akış korunur.
+        float speedRatio = player.CruiseSpeed / player.StartSpeed;
+        nextSpawnZ += Random.Range(spawnGap.x, spawnGap.y) * Mathf.Lerp(1f, speedRatio, gapFollowsSpeed);
     }
 
     // Alttan gelecek yaratığı önceden belli eden delik.

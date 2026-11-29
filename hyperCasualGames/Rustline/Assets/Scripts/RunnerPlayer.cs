@@ -31,6 +31,9 @@ public class RunnerPlayer : MonoBehaviour
     /// Süre ilerledikçe yavaşça artan temel hız (seri ve vuruş hızlanmalarından bağımsız).
     public float BaseSpeed => Mathf.Lerp(speed, maxBaseSpeed, elapsed / rampDuration);
     public float Speed => BaseSpeed * streakMultiplier * boostCurrent;
+    /// Vuruş hızlanmaları hariç seyir hızı (geçici sıçramalardan etkilenmez).
+    public float CruiseSpeed => BaseSpeed * streakMultiplier;
+    public float StartSpeed => speed;
     public bool Running { get; set; } = true;
 
     public void SetLane(int value) => lane = Mathf.Clamp(value, -1, 1);
