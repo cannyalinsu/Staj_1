@@ -11,6 +11,9 @@ public class TrackManager : MonoBehaviour
     [SerializeField] Material lineMaterial;
     [SerializeField] Material edgeMaterial;
     [SerializeField] Material sideMaterial;
+    [Header("Dökümhane atmosferi")]
+    [SerializeField] Material moltenMaterial;  // yol kenarındaki erimiş metal kanalları
+    [SerializeField] Material pillarMaterial;  // sisteki baca/kolon siluetleri
 
     readonly Queue<Transform> segments = new();
     float nextZ;
@@ -62,6 +65,21 @@ public class TrackManager : MonoBehaviour
             line.transform.localPosition = new Vector3(s * RunnerPlayer.LaneWidth / 2f, 0.01f, segmentLength / 2f);
             line.transform.localScale = new Vector3(0.08f, 0.02f, segmentLength);
             if (lineMaterial) line.GetComponent<Renderer>().sharedMaterial = lineMaterial;
+        }
+
+        // Erimiş metal kanalları (parlak, oyun alanının dışında)
+        for (int s = -1; s <= 1; s += 2)
+            Block(root, "Molten", new Vector3(s * (width / 2f + 1.5f), -0.18f, segmentLength / 2f), new Vector3(0.9f, 0.05f, segmentLength), moltenMaterial);
+
+        // Sisin içinde yükselen bacalar: uzaktakiler kırmızı siluete dönüşür
+        for (int s = -1; s <= 1; s += 2)
+        {
+            if (Random.value < 0.35f) continue;
+            float h = Random.Range(8f, 30f), w = Random.Range(1.5f, 4f);
+            var pos = new Vector3(s * Random.Range(9f, 26f), h / 2f - 0.5f, Random.Range(0f, segmentLength));
+            Block(root, "Pillar", pos, new Vector3(w, h, w), pillarMaterial);
+            if (Random.value < 0.4f) // ağzı közlü baca
+                Block(root, "Ember", pos + Vector3.up * (h / 2f), new Vector3(w * 0.8f, 0.4f, w * 0.8f), moltenMaterial);
         }
         return root;
     }

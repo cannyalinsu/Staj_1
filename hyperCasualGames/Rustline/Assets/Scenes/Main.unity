@@ -15,12 +15,12 @@ RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
   m_Fog: 1
-  m_FogColor: {r: 0.07, g: 0.035, b: 0.035, a: 1}
+  m_FogColor: {r: 0.24, g: 0.06, b: 0.04, a: 1}
   m_FogMode: 1
   m_FogDensity: 0.01
-  m_LinearFogStart: 20
-  m_LinearFogEnd: 80
-  m_AmbientSkyColor: {r: 0.32, g: 0.22, b: 0.21, a: 1}
+  m_LinearFogStart: 12
+  m_LinearFogEnd: 75
+  m_AmbientSkyColor: {r: 0.3, g: 0.14, b: 0.11, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
   m_AmbientIntensity: 1
@@ -276,6 +276,8 @@ MonoBehaviour:
   lineMaterial: {fileID: 2100000, guid: 673af32fd1735224586ec38ea82ee45a, type: 2}
   edgeMaterial: {fileID: 2100000, guid: 138c9b67ba2e44e438d0e93fcac71be8, type: 2}
   sideMaterial: {fileID: 2100000, guid: 1632ab8762fc48243a5e081af2fb2bd3, type: 2}
+  moltenMaterial: {fileID: 2100000, guid: 69d1242b4084fa04191825657c2e62ab, type: 2}
+  pillarMaterial: {fileID: 2100000, guid: 3e4b8de7a193d504ca9a18060170c9ae, type: 2}
 --- !u!4 &318854910
 Transform:
   m_ObjectHideFlags: 0
@@ -479,7 +481,7 @@ Camera:
   m_Enabled: 1
   serializedVersion: 2
   m_ClearFlags: 2
-  m_BackGroundColor: {r: 0.07, g: 0.035, b: 0.035, a: 1}
+  m_BackGroundColor: {r: 0.24, g: 0.06, b: 0.04, a: 1}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0
@@ -552,10 +554,10 @@ MonoBehaviour:
   levels: 14
   ditherStrength: 0.5
   saturation: 0.9
-  contrast: 1.05
+  contrast: 1.12
   vignette: 1.4
-  shadowTint: {r: 0.95, g: 0.72, b: 0.7, a: 1}
-  highlightTint: {r: 1.05, g: 0.98, b: 0.85, a: 1}
+  shadowTint: {r: 1, g: 0.62, b: 0.58, a: 1}
+  highlightTint: {r: 1.08, g: 0.96, b: 0.82, a: 1}
 --- !u!1 &1219455239
 GameObject:
   m_ObjectHideFlags: 0
@@ -587,6 +589,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GameFeel
   cameraFollow: {fileID: 796316505}
   particleMaterial: {fileID: 2100000, guid: b00a35a317ca3dc4a94ec7e0bdb7ba26, type: 2}
+  splatMaterial: {fileID: 2100000, guid: d8626f81935d5784a9c9b0f888bf59b2, type: 2}
+  splatLifetime: 12
 --- !u!4 &1219455241
 Transform:
   m_ObjectHideFlags: 0
@@ -629,8 +633,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 1, g: 0.82, b: 0.68, a: 1}
-  m_Intensity: 1.4
+  m_Color: {r: 1, g: 0.66, b: 0.42, a: 1}
+  m_Intensity: 1.25
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208

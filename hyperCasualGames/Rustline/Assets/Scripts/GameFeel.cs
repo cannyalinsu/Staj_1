@@ -9,6 +9,10 @@ public class GameFeel : MonoBehaviour
 
     [SerializeField] CameraFollow cameraFollow;
     [SerializeField] Material particleMaterial;
+    [SerializeField] Material splatMaterial;   // vuruş yerinde kalan pas/yağ lekesi
+    [SerializeField] float splatLifetime = 12f;
+
+    MaterialPropertyBlock splatProps;
 
     ParticleSystem sparks, chunks;
     Light flash;
@@ -75,6 +79,27 @@ public class GameFeel : MonoBehaviour
         var main = chunks.main;
         main.startColor = new MinMaxGradient(chunkColor * 0.7f, chunkColor);
         chunks.Emit(chunkCount);
+        Splat(position, chunkColor);
+    }
+
+    // Yaratığın düştüğü yerde yolda koyu leke kalır (karakter onun üstünden koşup geçer).
+    void Splat(Vector3 position, Color color)
+    {
+        if (!splatMaterial) return;
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        go.name = "Splat";
+        Destroy(go.GetComponent<Collider>());
+        float size = Random.Range(1.2f, 2.2f);
+        go.transform.position = new Vector3(position.x, 0.012f, position.z + Random.Range(0.5f, 2f));
+        go.transform.localScale = new Vector3(size, 0.004f, size * Random.Range(1.2f, 2f));
+        go.transform.rotation = Quaternion.Euler(0f, Random.Range(-25f, 25f), 0f);
+        var r = go.GetComponent<Renderer>();
+        r.sharedMaterial = splatMaterial;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        splatProps ??= new MaterialPropertyBlock();
+        splatProps.SetColor("_Color", Color.Lerp(color, new Color(0.15f, 0.02f, 0.02f), 0.6f));
+        r.SetPropertyBlock(splatProps);
+        Destroy(go, splatLifetime);
     }
 
     public void MuzzleFlash(Vector3 position)
