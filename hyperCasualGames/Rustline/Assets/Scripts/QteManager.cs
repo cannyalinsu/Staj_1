@@ -23,6 +23,8 @@ public class QteManager : MonoBehaviour
     LineRenderer tracer;
     float tracerUntil;
     bool dead;
+    float damageUntil;
+    const float DamageFlash = 0.35f;
 
     void Start()
     {
@@ -73,10 +75,29 @@ public class QteManager : MonoBehaviour
         tracer.SetPosition(1, target);
         tracer.enabled = true;
         tracerUntil = Time.time + 0.08f;
+        var chunkColor = active.GetComponentInChildren<Renderer>().sharedMaterial.color;
         active.Kill();
         active = null;
         if (head) player.Boost(2f, 1.5f);
         Show(head ? "KAFA! x2" : "GÖVDE");
+
+        var feel = GameFeel.I;
+        if (feel == null) return;
+        feel.MuzzleFlash(player.transform.position + Vector3.up * 0.8f);
+        if (head)
+        {
+            feel.Burst(target, chunkColor, 30, 14);
+            feel.SlowMo(0.15f, 0.18f); // kafa: kısa ağır çekim
+            feel.Shake(0.25f, 0.2f);
+            GameFeel.Vibrate(40);
+        }
+        else
+        {
+            feel.Burst(target, chunkColor, 16, 8);
+            feel.SlowMo(0.05f, 0.05f); // gövde: anlık donma
+            feel.Shake(0.12f, 0.12f);
+            GameFeel.Vibrate(20);
+        }
     }
 
     void Miss()
@@ -85,16 +106,26 @@ public class QteManager : MonoBehaviour
         active = null;
         health = Mathf.Max(0, health - 1);
         Show("ISKA  −1");
+        damageUntil = Time.unscaledTime + DamageFlash;
+        var feel = GameFeel.I;
+        if (feel != null) feel.Shake(0.5f, 0.35f);
+        GameFeel.Vibrate(120);
         if (health <= 0)
         {
             dead = true;
             player.Running = false;
             Show("ÖLDÜN");
-            Invoke(nameof(Restart), 1f);
+            if (feel != null) feel.SlowMo(0.3f, 0.5f);
+            StartCoroutine(RestartAfter(1f));
         }
     }
 
-    void Restart() => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    // Ağır çekimden etkilenmesin diye gerçek zamanla bekler.
+    System.Collections.IEnumerator RestartAfter(float seconds)
+    {
+        yield return new WaitForSecondsRealtime(seconds);
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
 
     void Show(string text) { feedback = text; feedbackUntil = Time.time + 0.8f; }
 
@@ -103,6 +134,13 @@ public class QteManager : MonoBehaviour
         float s = Screen.height / 1000f;
         var style = new GUIStyle(GUI.skin.label) { fontSize = (int)(48 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
         style.normal.textColor = new Color(0.9f, 0.84f, 0.7f);
+
+        // Hasar alınca kısa kırmızı parlama
+        if (Time.unscaledTime < damageUntil)
+        {
+            GUI.color = new Color(0.6f, 0.05f, 0.03f, 0.45f * (damageUntil - Time.unscaledTime) / DamageFlash);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+        }
 
         for (int i = 0; i < maxHealth; i++)
         {
