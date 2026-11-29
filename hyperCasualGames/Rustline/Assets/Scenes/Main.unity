@@ -158,7 +158,7 @@ MonoBehaviour:
   throwerPrefab: {fileID: 635886471019436671, guid: 4d9246f44673c6142bb334a709da089c, type: 3}
   swarmSize: 3
   swarmMaxWindow: 0.6
-  flyerTime: 3
+  flyerTime: 1.5
   multiHitSlowMo: 0.45
   holeMaterial: {fileID: 2100000, guid: 053cc5fb97bc8e149a070f732e691d8b, type: 2}
   firstSpawnZ: 80

@@ -4,7 +4,7 @@ using UnityEngine;
 // Türler (her birinin ayrı silueti, rengi ve bekleme hareketi var):
 //   Normal    — Sürüngen (kıpraşır) / Asılı (sallanır): dört yönden biri.
 //   Swarm     — Sürü: küçük dikenli; zıplar; QteManager sırayla çağırır.
-//   Flyer     — Gözcü: dalıp oyuncunun önünde birlikte uçar; 3 sn içinde 3 nokta (sol kanat → sağ kanat → göz)
+//   Flyer     — Gözcü: dalıp oyuncunun önünde birlikte uçar; 1,5 sn içinde 3 nokta (sol kanat → sağ kanat → göz)
 //               vurulmazsa gözünden tek ışınla öldürür. Kanatlar kopar, son vuruşta parçalanır.
 //   Feint     — Aldatıcı: soğuk renkli, titreyip görünüp kaybolur; sahte atılış yapar, karşı taraftan gelir.
 //   Thrower   — Fırlatıcı: yol dışında kolunu savurur, elindeki kızgın perçini atar; perçin vurulur.
@@ -296,9 +296,9 @@ public class Creature : MonoBehaviour
                 return;
             case Approach.Air:
             {
-                // Gözcü: ilk 0,5 sn'de dalıp oyuncunun önüne geçer, sonra salınarak onunla birlikte uçar.
+                // Gözcü: ilk 0,3 sn'de dalıp oyuncunun önüne geçer, sonra salınarak onunla birlikte uçar.
                 float elapsed = Time.time - leapStart;
-                float dive = Mathf.SmoothStep(0f, 1f, elapsed / 0.5f);
+                float dive = Mathf.SmoothStep(0f, 1f, elapsed / 0.3f);
                 var hover = new Vector3(Mathf.Sin(elapsed * 1.6f) * 2.2f, hoverHeight + Mathf.Sin(elapsed * 3.1f) * 0.3f, 0f);
                 p = new Vector3(
                     Mathf.Lerp(start.x, hover.x, dive),

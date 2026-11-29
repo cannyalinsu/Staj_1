@@ -19,7 +19,7 @@ public class QteManager : MonoBehaviour
     [SerializeField] Creature throwerPrefab;  // Fırlatıcı
     [SerializeField] int swarmSize = 3;
     [SerializeField] float swarmMaxWindow = 0.6f;  // sürü üyeleri hızlı gelir
-    [SerializeField] float flyerTime = 3f;    // Gözcü: 3 vuruş için toplam süre, bitince ışın
+    [SerializeField] float flyerTime = 1.5f;  // Gözcü: 3 vuruş için toplam süre, bitince ışın
     [SerializeField, Range(0.1f, 1f)] float multiHitSlowMo = 0.45f; // Sürü sırasında zaman hızı
     [SerializeField] Material holeMaterial;
     [SerializeField] float firstSpawnZ = 80f;
