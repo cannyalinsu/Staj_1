@@ -763,7 +763,7 @@ class AppStringsTr extends AppStrings {
   @override
   String get language => 'Dil';
   @override
-  String get languageSystem => 'Telefonun dili';
+  String get languageSystem => 'Otomatik (bölgeye göre)';
   @override
   String get mainCurrency => 'Ana para birimi';
   @override
@@ -1289,7 +1289,7 @@ class AppStringsEn extends AppStrings {
   @override
   String get language => 'Language';
   @override
-  String get languageSystem => 'Phone language';
+  String get languageSystem => 'Automatic (by region)';
   @override
   String get mainCurrency => 'Main currency';
   @override
@@ -1813,7 +1813,7 @@ class AppStringsDe extends AppStrings {
   @override
   String get language => 'Sprache';
   @override
-  String get languageSystem => 'Telefonsprache';
+  String get languageSystem => 'Automatisch (nach Region)';
   @override
   String get mainCurrency => 'Hauptwährung';
   @override

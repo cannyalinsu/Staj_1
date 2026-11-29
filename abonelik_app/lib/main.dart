@@ -25,6 +25,7 @@ import 'data/services/settings_service.dart';
 import 'dev/seed.dart';
 import 'domain/models/usage_check.dart';
 import 'ui/core/view_models/preferences.dart';
+import 'utils/region.dart';
 import 'ui/core/view_models/pro_status.dart';
 
 Future<void> main() async {
@@ -42,9 +43,19 @@ Future<void> main() async {
   final database = DatabaseService();
   await database.open();
 
+  // Saat dilimi: hem hatırlatmalar hem de dil/para birimi tahmini için.
+  // Konum izni gerekmez.
+  String? zone;
+  try {
+    zone = (await FlutterTimezone.getLocalTimezone()).identifier;
+  } catch (_) {
+    // Okunamazsa telefonun diline bakılır.
+  }
+
   // Tercihler uygulama açılmadan okunuyor ki tema/dil yanıp sönmesin.
   final preferences = Preferences(
     settings: SettingsService(SharedPreferencesAsync()),
+    region: zone == null ? null : regionForTimeZone(zone),
   );
   await preferences.load();
 
@@ -64,8 +75,7 @@ Future<void> main() async {
   final reminders = LocalReminderService(strings: () => preferences.strings);
   try {
     tzdata.initializeTimeZones();
-    final zone = await FlutterTimezone.getLocalTimezone();
-    tz.setLocalLocation(tz.getLocation(zone.identifier));
+    tz.setLocalLocation(tz.getLocation(zone!));
     await reminders.init();
   } catch (_) {
     // Bildirimler kurulamazsa uygulama yine açılsın.

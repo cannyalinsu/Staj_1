@@ -4,7 +4,7 @@ import '../ui/core/view_models/preferences.dart';
 
 /// `--dart-define=SEED=tr|en|de` ile çalıştırılınca, depo boşsa o dilde ve
 /// para biriminde örnek abonelikler ekler (deneme ve mağaza ekran
-/// görüntüleri için). `SEED=true` Türkçe demektir.
+/// görüntüleri için). `SEED=true` dili zorlamaz: otomatik seçilen dilde ekler.
 const _seed = String.fromEnvironment('SEED');
 const seedEnabled = _seed != '';
 
@@ -13,13 +13,11 @@ Future<void> seedIfEmpty(
   Preferences preferences,
 ) async {
   if ((await repository.getAll()).isNotEmpty) return;
-  final lang = switch (_seed) {
-    'en' || 'de' => _seed,
-    _ => 'tr',
-  };
+  const forced = {'tr', 'en', 'de'};
+  final lang = forced.contains(_seed) ? _seed : preferences.locale.languageCode;
   final tr = lang == 'tr';
   final cur = tr ? 'TRY' : 'EUR';
-  await preferences.setLanguage(lang);
+  if (forced.contains(_seed)) await preferences.setLanguage(lang);
   await preferences.setMainCurrency(cur);
 
   String t(String inTr, String inEn, String inDe) => switch (lang) {
