@@ -99,6 +99,7 @@ public class ZoneManager : MonoBehaviour
         while (i + 1 < zones.Length && d >= zones[i + 1].startDistance) i++;
         if (i != current)
         {
+            if (current >= 0 && QteManager.I) QteManager.I.OnZoneEntered(); // ilk bölge hariç, girişte hurda
             current = i;
             banner = zones[i].name;
             bannerStart = Time.time;
@@ -177,18 +178,15 @@ public class ZoneManager : MonoBehaviour
         return ps;
     }
 
-    // Bölgeye girince adı kısa süre belirir.
-    void OnGUI()
+    // Bölgeye girince adı kısa süre belirir (Hud çizer): yumuşak girer, yumuşak söner.
+    public string Banner => banner;
+    public float BannerAlpha
     {
-        float age = Time.time - bannerStart;
-        if (age > BannerTime) return;
-        float s = Screen.height / 1000f;
-        float alpha = Mathf.Clamp01(Mathf.Min(age / 0.3f, (BannerTime - age) / 0.6f));
-        var style = new GUIStyle(GUI.skin.label)
+        get
         {
-            fontSize = (int)(64 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter,
-        };
-        style.normal.textColor = new Color(0.9f, 0.84f, 0.7f, alpha);
-        GUI.Label(new Rect(0, Screen.height * 0.4f, Screen.width, 100 * s), banner, style);
+            float age = Time.time - bannerStart;
+            if (age > BannerTime || age < 0f) return 0f;
+            return Mathf.Clamp01(Mathf.Min(age / 0.3f, (BannerTime - age) / 0.6f));
+        }
     }
 }

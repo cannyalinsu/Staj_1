@@ -8,7 +8,7 @@ public class ComboReward
     public string pattern = "GGG";
     public string name = "Kombo";
     public int scrap;          // hurda (yükseltmeler için para birimi)
-    public float timeBonus;    // süreden düşülen saniye
+    public int distanceBonus;  // skora eklenen metre (sonsuz koşu: skor = mesafe)
     public int heal;           // can
     public bool shield;        // sonraki ıskayı affeder
     public float speedBonus;   // kalıcı hız seviyesi kazancı (0,15 = +%15)
@@ -21,7 +21,7 @@ public class ComboReward
         int totalScrap = scrap + (heal > 0 ? healAsScrap : 0);
         if (healed) sb.Append("+").Append(heal).Append(" can  ");
         if (totalScrap > 0) sb.Append("+").Append(totalScrap).Append(" hurda  ");
-        if (timeBonus > 0) sb.Append("−").Append(timeBonus.ToString("0.#")).Append(" sn  ");
+        if (distanceBonus > 0) sb.Append("+").Append(distanceBonus).Append(" m  ");
         if (shield) sb.Append("kalkan  ");
         if (speedBonus > 0) sb.Append("+%").Append(Mathf.RoundToInt(speedBonus * 100)).Append(" hız  ");
         return sb.ToString().TrimEnd();
@@ -32,11 +32,11 @@ public class ComboReward
     {
         new ComboReward { pattern = "GGG", name = "KASAP", scrap = 5 },
         new ComboReward { pattern = "KGG", name = "AÇILIŞ", scrap = 10 },
-        new ComboReward { pattern = "GKG", name = "SANDVİÇ", timeBonus = 1f },
+        new ComboReward { pattern = "GKG", name = "SANDVİÇ", distanceBonus = 50 },
         new ComboReward { pattern = "GGK", name = "BİTİRİCİ", shield = true },
         new ComboReward { pattern = "KKG", name = "ÇİFT TETİK", speedBonus = 0.3f },
-        new ComboReward { pattern = "KGK", name = "AYNA", timeBonus = 2f },
+        new ComboReward { pattern = "KGK", name = "AYNA", distanceBonus = 100 },
         new ComboReward { pattern = "GKK", name = "TIRMANIŞ", heal = 1 },
-        new ComboReward { pattern = "KKK", name = "İNFAZ", heal = 1, scrap = 25, timeBonus = 3f },
+        new ComboReward { pattern = "KKK", name = "İNFAZ", heal = 1, scrap = 25, distanceBonus = 150 },
     };
 }

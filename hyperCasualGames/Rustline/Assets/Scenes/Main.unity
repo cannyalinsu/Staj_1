@@ -179,60 +179,63 @@ MonoBehaviour:
   - pattern: GGG
     name: KASAP
     scrap: 5
-    timeBonus: 0
+    distanceBonus: 0
     heal: 0
     shield: 0
     speedBonus: 0
   - pattern: KGG
     name: "A\xC7ILI\u015E"
     scrap: 10
-    timeBonus: 0
+    distanceBonus: 0
     heal: 0
     shield: 0
     speedBonus: 0
   - pattern: GKG
     name: "SANDV\u0130\xC7"
     scrap: 0
-    timeBonus: 1
+    distanceBonus: 50
     heal: 0
     shield: 0
     speedBonus: 0
   - pattern: GGK
     name: "B\u0130T\u0130R\u0130C\u0130"
     scrap: 0
-    timeBonus: 0
+    distanceBonus: 0
     heal: 0
     shield: 1
     speedBonus: 0
   - pattern: KKG
     name: "\xC7\u0130FT TET\u0130K"
     scrap: 0
-    timeBonus: 0
+    distanceBonus: 0
     heal: 0
     shield: 0
     speedBonus: 0.3
   - pattern: KGK
     name: AYNA
     scrap: 0
-    timeBonus: 2
+    distanceBonus: 100
     heal: 0
     shield: 0
     speedBonus: 0
   - pattern: GKK
     name: "TIRMANI\u015E"
     scrap: 0
-    timeBonus: 0
+    distanceBonus: 0
     heal: 1
     shield: 0
     speedBonus: 0
   - pattern: KKK
     name: "\u0130NFAZ"
     scrap: 25
-    timeBonus: 3
+    distanceBonus: 150
     heal: 1
     shield: 0
     speedBonus: 0
   fullHealthScrap: 10
+  killScrap: 1
+  flyerScrap: 3
+  zoneScrap: 10
 --- !u!4 &156561274
 Transform:
   m_ObjectHideFlags: 0
@@ -293,6 +296,50 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 318854908}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &600404373
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 600404375}
+  - component: {fileID: 600404374}
+  m_Layer: 0
+  m_Name: Hud
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &600404374
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 600404373}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 962ff44c1ae5b4c4488eed2d0d47d81b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Hud
+--- !u!4 &600404375
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 600404373}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -808,3 +855,4 @@ SceneRoots:
   - {fileID: 156561274}
   - {fileID: 1219455241}
   - {fileID: 1221167549}
+  - {fileID: 600404375}

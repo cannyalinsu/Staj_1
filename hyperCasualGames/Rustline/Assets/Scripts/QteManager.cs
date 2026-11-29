@@ -40,20 +40,52 @@ public class QteManager : MonoBehaviour
     [SerializeField] float maxSpeedLevel = 2.6f;
     [SerializeField] float missSpeedPenalty = 0.2f; // ıskada hızdan düşülen (sıfırlamaz)
 
-    [SerializeField] int maxHealth = 3;
+    [SerializeField] int maxHealth = 3;        // yükseltmesiz başlangıç canı (Zırh ekler)
 
     [Header("Kombo: son 3 vuruş (K = kafa, G = gövde)")]
     [SerializeField] ComboReward[] combos = ComboReward.Defaults();
     [SerializeField] int fullHealthScrap = 10; // can doluyken iyileşme hurdaya döner
 
+    [Header("Hurda")]
+    [SerializeField] int killScrap = 1;        // her öldürülen yaratık
+    [SerializeField] int flyerScrap = 3;       // Gözcü
+    [SerializeField] int zoneScrap = 10;       // yeni bölgeye giriş
+
     const float DamageFlash = 0.35f;
-    const string ScrapKey = "hurda";
+    const string BestKey = "rekor_m";
 
     readonly System.Collections.Generic.List<bool> chain = new(); // true = kafa
     int scrap;
     bool shield;
     string comboText = "";
     float comboUntil;
+    float startZ;
+    float bonusDistance;
+    int bestBefore;
+    float deadAt;
+
+    // ---- Arayüzün (Hud) okuduğu durum ----
+    public static QteManager I { get; private set; }
+    public int Health => health;
+    public int MaxHealth => maxHealth;
+    public int Streak => streak;
+    public System.Collections.Generic.IReadOnlyList<bool> Chain => chain;
+    public bool Shield => shield;
+    public int RunScrap => scrap;
+    /// Skor: koşulan mesafe + kombo bonusları (metre).
+    public int Distance => Mathf.Max(0, Mathf.RoundToInt(player.transform.position.z - startZ + bonusDistance));
+    public bool Leaping => active != null && active.Current == Creature.State.Leaping;
+    public float LeapProgress => active != null ? active.Progress : 0f;
+    public float HeadWindowShare => headWindow;
+    public string Feedback => Time.time < feedbackUntil ? feedback : null;
+    public string ComboText => Time.time < comboUntil ? comboText : null;
+    public string IntroTitle => Time.time < introUntil ? introTitle : null;
+    public string IntroHint => introHint;
+    public float DamageAlpha => Mathf.Clamp01((damageUntil - Time.unscaledTime) / DamageFlash);
+    public bool Dead => dead;
+    public float DeadFor => dead ? Time.unscaledTime - deadAt : 0f;
+    public int BestBefore => bestBefore;
+    public bool NewRecord => dead && Distance > bestBefore;
 
     Creature active;
     readonly System.Collections.Generic.Queue<Creature> swarmQueue = new(); // sırası bekleyen sürü üyeleri
@@ -66,7 +98,6 @@ public class QteManager : MonoBehaviour
     int streak;
     float speedLevel = 1f; // seriden ayrı tutulur: ıska seriyi sıfırlar ama hızı az düşürür
     int spawnCount;
-    float runTime;
     float lockUntil;
     string feedback = "";
     float feedbackUntil;
@@ -79,9 +110,26 @@ public class QteManager : MonoBehaviour
 
     float CurrentWindow => Mathf.Max(minWindow, baseWindow - windowStep * streak);
 
+    void Awake() => I = this;
+
+    void OnDestroy()
+    {
+        if (I == this) I = null;
+    }
+
     void Start()
     {
+        // Atölye yükseltmeleri koşu başında uygulanır.
+        maxHealth += Upgrades.ExtraHealth;
+        headWindow = Upgrades.HeadWindow;
+        minWindow = Upgrades.MinWindow;
+        missSpeedPenalty = Upgrades.MissPenalty;
+        multiHitSlowMo = Upgrades.SwarmSlowMo;
+        flyerTime += Upgrades.FlyerExtraTime;
+
         health = maxHealth;
+        startZ = player.transform.position.z;
+        bestBefore = PlayerPrefs.GetInt(BestKey, 0);
         nextSpawnZ = firstSpawnZ;
         tracer = new GameObject("Tracer").AddComponent<LineRenderer>();
         tracer.widthMultiplier = 0.06f;
@@ -100,7 +148,6 @@ public class QteManager : MonoBehaviour
     {
         if (beamLine.enabled && Time.unscaledTime > beamUntil) beamLine.enabled = false;
         if (dead) return;
-        runTime += Time.deltaTime;
 
         // Hız arttıkça daha uzakta oluşur; uyarı ışığı bir anda belirmez.
         if (active == null && player.transform.position.z + 120f * SpeedRatio > nextSpawnZ) Spawn();
@@ -297,6 +344,7 @@ public class QteManager : MonoBehaviour
             if (flyer) c.Shatter(); else c.Kill();
             active = null;
             NextInSwarm();
+            AddScrap(flyer ? flyerScrap : killScrap);
         }
 
         streak++;
@@ -380,15 +428,39 @@ public class QteManager : MonoBehaviour
         damageUntil = Time.unscaledTime + DamageFlash;
         if (feel != null) feel.Shake(0.5f, 0.35f);
         GameFeel.Vibrate(120);
-        if (health <= 0)
-        {
-            dead = true;
-            player.Running = false;
-            Show("ÖLDÜN");
-            if (feel != null) feel.SlowMo(0.3f, 0.5f);
-            StartCoroutine(RestartAfter(1f));
-        }
+        if (health <= 0) Die();
     }
+
+    // Ölüm: koşu durur, rekor kaydedilir; ölüm ekranını Hud gösterir (yeniden başlat, atölye, ayarlar).
+    void Die()
+    {
+        dead = true;
+        deadAt = Time.unscaledTime;
+        player.Running = false;
+        var feel = GameFeel.I;
+        if (feel != null) { feel.EndHold(); feel.SlowMo(0.3f, 0.5f); }
+        if (Distance > bestBefore) PlayerPrefs.SetInt(BestKey, Distance);
+        PlayerPrefs.Save();
+    }
+
+    /// Ölüm ekranındaki TEKRAR düğmesi.
+    public void Restart()
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    /// Hurda kazanımı: Hurda mıknatısı yükseltmesiyle çarpılır, hemen kalıcı kaydedilir.
+    public void AddScrap(int amount)
+    {
+        if (amount <= 0 || dead) return;
+        int gained = Mathf.RoundToInt(amount * Upgrades.ScrapMultiplier);
+        scrap += gained;
+        Upgrades.Scrap += gained;
+    }
+
+    /// Yeni bölgeye girince ZoneManager çağırır.
+    public void OnZoneEntered() => AddScrap(zoneScrap);
 
     // Gözcü'nün öldürücü ışını: gözden oyuncuya kalın, akkor bir çizgi.
     void FireBeam(Vector3 from)
@@ -426,12 +498,8 @@ public class QteManager : MonoBehaviour
             bonusScrap += healAsScrap;
             health = Mathf.Min(maxHealth, health + reward.heal);
         }
-        if (bonusScrap > 0)
-        {
-            scrap += bonusScrap;
-            PlayerPrefs.SetInt(ScrapKey, PlayerPrefs.GetInt(ScrapKey) + bonusScrap);
-        }
-        runTime = Mathf.Max(0f, runTime - reward.timeBonus);
+        AddScrap(bonusScrap);
+        bonusDistance += reward.distanceBonus;
         if (reward.shield) shield = true;
         if (reward.speedBonus > 0f) AddSpeed(reward.speedBonus);
 
@@ -440,74 +508,6 @@ public class QteManager : MonoBehaviour
         GameFeel.Vibrate(60);
     }
 
-    // Ağır çekimden etkilenmesin diye gerçek zamanla bekler.
-    IEnumerator RestartAfter(float seconds)
-    {
-        yield return new WaitForSecondsRealtime(seconds);
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-    }
-
     void Show(string text) { feedback = text; feedbackUntil = Time.time + 0.8f; }
 
-    void OnGUI()
-    {
-        float s = Screen.height / 1000f;
-        var cream = new Color(0.9f, 0.84f, 0.7f);
-        var red = new Color(0.7f, 0.14f, 0.1f);
-        var dark = new Color(0.22f, 0.12f, 0.11f);
-        var style = new GUIStyle(GUI.skin.label) { fontSize = (int)(48 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-        style.normal.textColor = cream;
-        var small = new GUIStyle(style) { alignment = TextAnchor.UpperRight, fontSize = (int)(36 * s) };
-
-        // Hasar alınca kısa kırmızı parlama
-        if (Time.unscaledTime < damageUntil)
-        {
-            GUI.color = new Color(0.6f, 0.05f, 0.03f, 0.45f * (damageUntil - Time.unscaledTime) / DamageFlash);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-        }
-
-        for (int i = 0; i < maxHealth; i++)
-        {
-            GUI.color = i < health ? red : dark;
-            GUI.DrawTexture(new Rect((20 + i * 70) * s, 20 * s, 60 * s, 18 * s), Texture2D.whiteTexture);
-        }
-        GUI.color = Color.white;
-        var left = new GUIStyle(small) { alignment = TextAnchor.UpperLeft, fontSize = (int)(30 * s) };
-        GUI.Label(new Rect(20 * s, 45 * s, 400 * s, 40 * s), "HURDA " + scrap + (shield ? "   KALKAN" : ""), left);
-
-        // Kombo yuvaları: kırmızı = kafa, krem = gövde, koyu = boş
-        float slot = 34 * s, gap = 10 * s, sx = (Screen.width - (slot * 3 + gap * 2)) / 2f;
-        for (int i = 0; i < 3; i++)
-        {
-            GUI.color = i < chain.Count ? (chain[i] ? red : cream) : dark;
-            GUI.DrawTexture(new Rect(sx + i * (slot + gap), 20 * s, slot, slot), Texture2D.whiteTexture);
-        }
-        GUI.color = Color.white;
-        if (Time.time < introUntil)
-        {
-            var hint = new GUIStyle(style) { fontSize = (int)(30 * s), fontStyle = FontStyle.Normal };
-            GUI.Label(new Rect(0, Screen.height * 0.42f, Screen.width, 70 * s), introTitle, style);
-            GUI.Label(new Rect(0, Screen.height * 0.42f + 60 * s, Screen.width, 50 * s), introHint, hint);
-        }
-        if (Time.time < comboUntil)
-            GUI.Label(new Rect(0, Screen.height * 0.16f, Screen.width, 140 * s), comboText, style);
-
-        GUI.Label(new Rect(0, 10 * s, Screen.width - 20 * s, 60 * s), runTime.ToString("0.0") + " sn", small);
-        if (streak >= 2)
-            GUI.Label(new Rect(0, 60 * s, Screen.width - 20 * s, 60 * s), "SERİ x" + streak, small);
-
-        if (active != null && active.Current == Creature.State.Leaping)
-        {
-            GUI.Label(new Rect(0, Screen.height * 0.6f, Screen.width, 80 * s), "DOKUN!", style);
-            // Kalan tepki süresi; kırmızıyken dokunmak kafa vuruşu.
-            float w = 400 * s, x = (Screen.width - w) / 2f, y = Screen.height * 0.6f + 80 * s;
-            GUI.color = dark;
-            GUI.DrawTexture(new Rect(x, y, w, 12 * s), Texture2D.whiteTexture);
-            GUI.color = active.Progress <= headWindow ? red : cream;
-            GUI.DrawTexture(new Rect(x, y, w * (1f - active.Progress), 12 * s), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-        }
-        if (Time.time < feedbackUntil)
-            GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 80 * s), feedback, style);
-    }
 }
