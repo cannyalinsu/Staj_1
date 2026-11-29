@@ -244,9 +244,11 @@ public class QteManager : MonoBehaviour
         if (reward == null) return;
 
         int bonusScrap = reward.scrap;
+        int healAsScrap = 0;
         if (reward.heal > 0)
         {
-            if (health >= maxHealth) bonusScrap += fullHealthScrap;
+            if (health >= maxHealth) healAsScrap = fullHealthScrap;
+            bonusScrap += healAsScrap;
             health = Mathf.Min(maxHealth, health + reward.heal);
         }
         if (bonusScrap > 0)
@@ -258,7 +260,7 @@ public class QteManager : MonoBehaviour
         if (reward.shield) shield = true;
         if (reward.adrenaline > 0f) player.Boost(2f, reward.adrenaline);
 
-        comboText = reward.name + "\n" + reward.Describe();
+        comboText = reward.name + "\n" + reward.Describe(healAsScrap);
         comboUntil = Time.time + 1.4f;
         GameFeel.Vibrate(60);
     }

@@ -9,7 +9,9 @@ public class RunnerPlayer : MonoBehaviour
 
     enum Move { None, Jump, Slide }
 
-    [SerializeField] float speed = 10f;
+    [SerializeField] float speed = 10f;          // başlangıç hızı
+    [SerializeField] float maxBaseSpeed = 15f;   // zamanla ulaşılan temel hız
+    [SerializeField] float rampDuration = 180f;  // başlangıçtan en yükseğe geçiş süresi (sn)
     [SerializeField] float laneChangeSpeed = 18f;
     [SerializeField] float jumpHeight = 2.4f;
     [SerializeField] float streakAcceleration = 0.6f; // seri çarpanına geçiş hızı (1/sn)
@@ -24,7 +26,11 @@ public class RunnerPlayer : MonoBehaviour
     Move move;
     float moveStart, moveDuration;
 
-    public float Speed => speed * streakMultiplier * boostCurrent;
+    float elapsed;
+
+    /// Süre ilerledikçe yavaşça artan temel hız (seri ve vuruş hızlanmalarından bağımsız).
+    public float BaseSpeed => Mathf.Lerp(speed, maxBaseSpeed, elapsed / rampDuration);
+    public float Speed => BaseSpeed * streakMultiplier * boostCurrent;
     public bool Running { get; set; } = true;
 
     public void SetLane(int value) => lane = Mathf.Clamp(value, -1, 1);
@@ -51,6 +57,7 @@ public class RunnerPlayer : MonoBehaviour
     void Update()
     {
         if (!Running) return;
+        elapsed += Time.deltaTime;
         streakMultiplier = Mathf.MoveTowards(streakMultiplier, streakTarget, streakAcceleration * Time.deltaTime);
         // Kafa hızlanması ani değil, yumuşak girip çıkar.
         float boostTarget = Time.time < boostUntil ? boostMultiplier : 1f;

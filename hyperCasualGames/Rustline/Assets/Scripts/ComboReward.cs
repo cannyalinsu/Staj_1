@@ -13,11 +13,14 @@ public class ComboReward
     public bool shield;        // sonraki ıskayı affeder
     public float adrenaline;   // sn boyunca 2x hız
 
-    public string Describe()
+    /// healAsScrap > 0 ise can dolu demektir: iyileşme yerine o kadar hurda yazılır.
+    public string Describe(int healAsScrap = 0)
     {
         var sb = new StringBuilder();
-        if (heal > 0) sb.Append("+").Append(heal).Append(" can  ");
-        if (scrap > 0) sb.Append("+").Append(scrap).Append(" hurda  ");
+        bool healed = heal > 0 && healAsScrap == 0;
+        int totalScrap = scrap + (heal > 0 ? healAsScrap : 0);
+        if (healed) sb.Append("+").Append(heal).Append(" can  ");
+        if (totalScrap > 0) sb.Append("+").Append(totalScrap).Append(" hurda  ");
         if (timeBonus > 0) sb.Append("−").Append(timeBonus.ToString("0.#")).Append(" sn  ");
         if (shield) sb.Append("kalkan  ");
         if (adrenaline > 0) sb.Append("adrenalin  ");
