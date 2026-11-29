@@ -1,30 +1,54 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// QTE: yaratık atılır → dokun → yana kaç + ateş et → orta şeride dön.
-// Erken dokunuş = kafa (2x hız), geç = gövde (1x), kaçırma = can −1.
+// QTE: yaratık dört yönden gelir; tek dokunuşla karakter uygun kaçışı yapıp ateş eder.
+// Sağ/sol → karşı şeride kaç, üst → altından kay, alt → üstünden atla.
+// Erken dokunuş = kafa (kısa 2x hız), geç = gövde, kaçırma = can −1.
+// Akış: art arda doğru QTE hızı artırır ve tepki süresini kısaltır; ıska seriyi sıfırlar (testere dişi).
 public class QteManager : MonoBehaviour
 {
+    [Header("Yaratıklar")]
     [SerializeField] RunnerPlayer player;
-    [SerializeField] Creature creaturePrefab;
+    [SerializeField] Creature sidePrefab;
+    [SerializeField] Creature topPrefab;
+    [SerializeField] Creature bottomPrefab;
+    [SerializeField] Material holeMaterial;
     [SerializeField] float firstSpawnZ = 40f;
     [SerializeField] Vector2 spawnGap = new(30f, 50f);
+
+    [Header("QTE")]
+    [SerializeField] float baseWindow = 1f;    // ilk QTE tepki süresi (sn)
+    [SerializeField] float windowStep = 0.2f;  // her doğru QTE'de kısalma
+    [SerializeField] float minWindow = 0.4f;
     [SerializeField] float headWindow = 0.45f; // atılışın ilk %45'i kafa
     [SerializeField] float dodgeTime = 0.5f;
+    [SerializeField] float earlyTapLock = 0.3f; // erken dokunuş cezası
+
+    [Header("Seri")]
+    [SerializeField] float speedPerStreak = 0.08f;
+    [SerializeField] float maxStreakSpeed = 1.8f;
+
     [SerializeField] int maxHealth = 3;
+
+    const float DamageFlash = 0.35f;
 
     Creature active;
     float nextSpawnZ;
     float returnAt = -1f;
     int health;
+    int streak;
+    int spawnCount;
     float runTime;
+    float lockUntil;
     string feedback = "";
     float feedbackUntil;
+    float damageUntil;
     LineRenderer tracer;
     float tracerUntil;
     bool dead;
-    float damageUntil;
-    const float DamageFlash = 0.35f;
+
+    float CurrentWindow => Mathf.Max(minWindow, baseWindow - windowStep * streak);
 
     void Start()
     {
@@ -44,10 +68,12 @@ public class QteManager : MonoBehaviour
 
         if (active == null && player.transform.position.z + 60f > nextSpawnZ) Spawn();
 
-        if (active != null && active.Current == Creature.State.Leaping && Tapped())
-            Hit(active.Progress <= headWindow);
-        else if (active != null && active.Current == Creature.State.Done)
-            Miss();
+        if (Tapped() && Time.unscaledTime >= lockUntil)
+        {
+            if (active != null && active.Current == Creature.State.Leaping) Hit(active.Progress <= headWindow);
+            else { lockUntil = Time.unscaledTime + earlyTapLock; Show("ERKEN"); }
+        }
+        if (active != null && active.Current == Creature.State.Done) Miss();
 
         if (returnAt > 0f && Time.time >= returnAt) { player.SetLane(0); returnAt = -1f; }
         if (tracer.enabled && Time.time > tracerUntil) tracer.enabled = false;
@@ -55,21 +81,71 @@ public class QteManager : MonoBehaviour
 
     static bool Tapped() => Input.GetMouseButtonDown(0);
 
+    // Tanıt → geliştir: önce yanlar, sonra üst, sonra alt; ardından karışık.
+    Creature.Approach PickApproach()
+    {
+        switch (spawnCount)
+        {
+            case 0:
+            case 1: return Random.value < 0.5f ? Creature.Approach.Left : Creature.Approach.Right;
+            case 2: return Creature.Approach.Top;
+            case 3: return Creature.Approach.Bottom;
+            default: return (Creature.Approach)Random.Range(0, 4);
+        }
+    }
+
     void Spawn()
     {
-        int side = Random.value < 0.5f ? -1 : 1;
-        var pos = new Vector3(side * RunnerPlayer.LaneWidth * 1.6f, 0.4f, nextSpawnZ);
-        active = Instantiate(creaturePrefab, pos, Quaternion.identity);
-        active.gameObject.SetActive(true);
-        active.Init(player.transform, side);
+        var kind = PickApproach();
+        spawnCount++;
+        Creature prefab;
+        Vector3 pos;
+        switch (kind)
+        {
+            case Creature.Approach.Top:
+                prefab = topPrefab;
+                pos = new Vector3(0f, 7f, nextSpawnZ);
+                break;
+            case Creature.Approach.Bottom:
+                prefab = bottomPrefab;
+                pos = new Vector3(0f, -1.2f, nextSpawnZ);
+                CreateHole(nextSpawnZ);
+                break;
+            default:
+                prefab = sidePrefab;
+                int side = kind == Creature.Approach.Left ? -1 : 1;
+                pos = new Vector3(side * RunnerPlayer.LaneWidth * 1.6f, 0.4f, nextSpawnZ);
+                break;
+        }
+        active = Instantiate(prefab, pos, Quaternion.identity);
+        active.Init(player.transform, kind, CurrentWindow);
         nextSpawnZ += Random.Range(spawnGap.x, spawnGap.y);
+    }
+
+    // Alttan gelecek yaratığı önceden belli eden delik.
+    void CreateHole(float z)
+    {
+        var hole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        hole.name = "Hole";
+        Destroy(hole.GetComponent<Collider>());
+        hole.transform.position = new Vector3(0f, 0.01f, z);
+        hole.transform.localScale = new Vector3(1.8f, 0.01f, 1.8f);
+        if (holeMaterial) hole.GetComponent<Renderer>().sharedMaterial = holeMaterial;
+        Destroy(hole, 20f);
     }
 
     void Hit(bool head)
     {
-        // Yaratığın karşı tarafına kaç, ateş et.
-        player.SetLane(-active.Side);
-        returnAt = Time.time + dodgeTime;
+        switch (active.Kind)
+        {
+            case Creature.Approach.Top: player.Slide(dodgeTime); break;
+            case Creature.Approach.Bottom: player.Jump(dodgeTime); break;
+            default:
+                player.SetLane(-active.Side);
+                returnAt = Time.time + dodgeTime;
+                break;
+        }
+
         var target = head ? active.HeadPosition : active.transform.position;
         tracer.SetPosition(0, player.transform.position + Vector3.up * 0.5f);
         tracer.SetPosition(1, target);
@@ -78,8 +154,11 @@ public class QteManager : MonoBehaviour
         var chunkColor = active.GetComponentInChildren<Renderer>().sharedMaterial.color;
         active.Kill();
         active = null;
+
+        streak++;
+        player.SetStreakMultiplier(Mathf.Min(maxStreakSpeed, 1f + speedPerStreak * streak));
         if (head) player.Boost(2f, 1.5f);
-        Show(head ? "KAFA! x2" : "GÖVDE");
+        Show(head ? "KAFA!" : "GÖVDE");
 
         var feel = GameFeel.I;
         if (feel == null) return;
@@ -105,6 +184,8 @@ public class QteManager : MonoBehaviour
         Destroy(active.gameObject);
         active = null;
         health = Mathf.Max(0, health - 1);
+        streak = 0;
+        player.SetStreakMultiplier(1f);
         Show("ISKA  −1");
         damageUntil = Time.unscaledTime + DamageFlash;
         var feel = GameFeel.I;
@@ -121,7 +202,7 @@ public class QteManager : MonoBehaviour
     }
 
     // Ağır çekimden etkilenmesin diye gerçek zamanla bekler.
-    System.Collections.IEnumerator RestartAfter(float seconds)
+    IEnumerator RestartAfter(float seconds)
     {
         yield return new WaitForSecondsRealtime(seconds);
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -132,8 +213,12 @@ public class QteManager : MonoBehaviour
     void OnGUI()
     {
         float s = Screen.height / 1000f;
+        var cream = new Color(0.9f, 0.84f, 0.7f);
+        var red = new Color(0.7f, 0.14f, 0.1f);
+        var dark = new Color(0.22f, 0.12f, 0.11f);
         var style = new GUIStyle(GUI.skin.label) { fontSize = (int)(48 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-        style.normal.textColor = new Color(0.9f, 0.84f, 0.7f);
+        style.normal.textColor = cream;
+        var small = new GUIStyle(style) { alignment = TextAnchor.UpperRight, fontSize = (int)(36 * s) };
 
         // Hasar alınca kısa kırmızı parlama
         if (Time.unscaledTime < damageUntil)
@@ -144,15 +229,25 @@ public class QteManager : MonoBehaviour
 
         for (int i = 0; i < maxHealth; i++)
         {
-            GUI.color = i < health ? new Color(0.7f, 0.14f, 0.1f) : new Color(0.22f, 0.12f, 0.11f);
+            GUI.color = i < health ? red : dark;
             GUI.DrawTexture(new Rect((20 + i * 70) * s, 20 * s, 60 * s, 18 * s), Texture2D.whiteTexture);
         }
         GUI.color = Color.white;
-        GUI.Label(new Rect(0, 10 * s, Screen.width - 20 * s, 60 * s), runTime.ToString("0.0") + " sn",
-            new GUIStyle(style) { alignment = TextAnchor.UpperRight, fontSize = (int)(36 * s) });
+        GUI.Label(new Rect(0, 10 * s, Screen.width - 20 * s, 60 * s), runTime.ToString("0.0") + " sn", small);
+        if (streak >= 2)
+            GUI.Label(new Rect(0, 60 * s, Screen.width - 20 * s, 60 * s), "SERİ x" + streak, small);
 
         if (active != null && active.Current == Creature.State.Leaping)
+        {
             GUI.Label(new Rect(0, Screen.height * 0.6f, Screen.width, 80 * s), "DOKUN!", style);
+            // Kalan tepki süresi; kırmızıyken dokunmak kafa vuruşu.
+            float w = 400 * s, x = (Screen.width - w) / 2f, y = Screen.height * 0.6f + 80 * s;
+            GUI.color = dark;
+            GUI.DrawTexture(new Rect(x, y, w, 12 * s), Texture2D.whiteTexture);
+            GUI.color = active.Progress <= headWindow ? red : cream;
+            GUI.DrawTexture(new Rect(x, y, w * (1f - active.Progress), 12 * s), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+        }
         if (Time.time < feedbackUntil)
             GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 80 * s), feedback, style);
     }
