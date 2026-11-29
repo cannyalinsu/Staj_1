@@ -45,6 +45,8 @@ public class Creature : MonoBehaviour
     Vector3 start;
     Vector3 lurkBase;
     Vector3 throwFrom;
+    float startAhead;   // atılış başında oyuncunun ne kadar önündeydi
+    float throwAhead;   // perçin atıldığında oyuncunun ne kadar önündeydi
     float leapStart;
     float leapDuration = 1f;
     float idleSeed;
@@ -124,7 +126,13 @@ public class Creature : MonoBehaviour
 
     void BeginLeap()
     {
-        start = transform.position;
+        // Oyuncu atılan yaratığı geçmesin diye atılış oyuncuya göre hesaplanır: önünde başlar, önünde biter.
+        var pos = transform.position;
+        float minAhead = triggerDistance * 0.5f;
+        if (pos.z - player.position.z < minAhead) pos.z = player.position.z + minAhead;
+        transform.position = pos;
+        start = pos;
+        startAhead = start.z - player.position.z;
         leapStart = Time.time;
         Progress = 0f;
         if (Variant == Type.Feint && !feinted)
@@ -145,7 +153,11 @@ public class Creature : MonoBehaviour
         {
             case State.Lurking:
                 Idle();
-                if (!waitForCall && transform.position.z - player.position.z < triggerDistance) BeginLeap();
+                if (transform.position.z - player.position.z < triggerDistance)
+                {
+                    if (!waitForCall) BeginLeap();
+                    else KeepPaceAhead(); // sırasını bekleyen sürü üyesi oyuncunun önünde koşar, geride kalmaz
+                }
                 break;
             case State.Feinting:
                 Feint();
@@ -225,53 +237,66 @@ public class Creature : MonoBehaviour
         BeginLeap();
     }
 
+    void KeepPaceAhead()
+    {
+        var p = transform.position;
+        p.z = player.position.z + triggerDistance;
+        transform.position = p;
+        lurkBase.z = p.z;
+    }
+
+    // x/y başlangıçtan hedefe, z ise oyuncunun önündeki mesafe üzerinden: hız ne olursa olsun yaratık önde kalır.
+    Vector3 Along(float endX, float endY, float endAhead, float t, float playerZ) => new(
+        Mathf.Lerp(start.x, endX, t),
+        Mathf.Lerp(start.y, endY, t),
+        playerZ + Mathf.Lerp(startAhead, endAhead, t));
+
     void Leap(float playerZ)
     {
         if (Variant == Type.Thrower)
         {
-            // Perçin elden oyuncunun göğsüne yay çizerek uçar; fırlatıcı yerinde kalır.
+            // Perçin elden oyuncunun göğsüne yay çizerek uçar; fırlatıcı yerinde kalır, perçin hep önde.
             if (!projectile) return;
-            var to = new Vector3(player.position.x, 1.2f, playerZ + 1.2f);
-            var pp = Vector3.Lerp(throwFrom, to, Progress);
-            pp.y += Mathf.Sin(Progress * Mathf.PI) * 1.5f;
+            var pp = new Vector3(
+                Mathf.Lerp(throwFrom.x, player.position.x, Progress),
+                Mathf.Lerp(throwFrom.y, 1.2f, Progress) + Mathf.Sin(Progress * Mathf.PI) * 1.5f,
+                playerZ + Mathf.Lerp(throwAhead, 1.2f, Progress));
             projectile.position = pp;
             return;
         }
 
-        Vector3 end, p;
+        Vector3 p;
         switch (Kind)
         {
             case Approach.Top:
                 // Yukarıdan sallanarak kafa hizasına iner.
-                end = new Vector3(0f, 1.9f, playerZ + 1.2f);
-                transform.position = Vector3.Lerp(start, end, Progress * Progress);
+                transform.position = Along(0f, 1.9f, 1.2f, Progress * Progress, playerZ);
                 return;
             case Approach.Front:
                 // Dev: önden yerde koşarak saldırır.
-                end = new Vector3(0f, start.y, playerZ + 3f);
-                p = Vector3.Lerp(start, end, Progress);
+                p = Along(0f, start.y, 3f, Progress, playerZ);
                 transform.position = p;
                 transform.LookAt(new Vector3(player.position.x, p.y, playerZ));
                 return;
             case Approach.Bottom:
                 // Delikten fırlar, bel hizasına doğru yay çizer.
-                end = new Vector3(0f, 0.6f, playerZ + 1.5f);
-                p = Vector3.Lerp(start, end, Progress);
+                p = Along(0f, 0.6f, 1.5f, Progress, playerZ);
                 p.y += Mathf.Sin(Progress * Mathf.PI) * 1.5f;
                 break;
             default:
-                end = new Vector3(0f, 1f, playerZ + 1.5f);
-                p = Vector3.Lerp(start, end, Progress);
+                p = Along(0f, 1f, 1.5f, Progress, playerZ);
                 p.y += Mathf.Sin(Progress * Mathf.PI) * 2f;
                 break;
         }
         transform.position = p;
-        transform.LookAt(new Vector3(end.x, p.y, end.z));
+        transform.LookAt(new Vector3(0f, p.y, playerZ + 1.5f));
     }
 
     void CreateProjectile()
     {
         throwFrom = handRivet ? handRivet.position : transform.position + Vector3.up * 2.4f;
+        throwAhead = Mathf.Max(throwFrom.z - player.position.z, triggerDistance * 0.5f);
+        throwFrom.z = player.position.z + throwAhead;
         if (handRivet) handRivet.gameObject.SetActive(false); // elden çıktı
         if (arm) arm.localRotation = Quaternion.Euler(-60f, 0f, 0f); // fırlatma duruşu
 
@@ -302,6 +327,7 @@ public class Creature : MonoBehaviour
         HighlightPoints();
         transform.position += Vector3.forward * 5f;
         start = transform.position;
+        startAhead = start.z - player.position.z;
         leapStart = Time.time;
         leapDuration = newWindow;
         Progress = 0f;
