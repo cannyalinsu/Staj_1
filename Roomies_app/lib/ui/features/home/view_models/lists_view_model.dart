@@ -31,6 +31,9 @@ class ListsViewModel extends ChangeNotifier {
   late final StreamSubscription<List<ListItem>> _sub;
   bool _disposed = false;
 
+  /// Ekran açıldıktan sonra başkalarının eklediği maddeler.
+  void Function(List<ListItem> items)? onRemoteItems;
+
   List<ListItem> _all = const [];
 
   bool _loaded = false;
@@ -52,9 +55,12 @@ class ListsViewModel extends ChangeNotifier {
   void _onItems(List<ListItem> items) {
     if (_loaded) {
       final known = {for (final i in _all) i.id};
-      for (final i in items) {
-        if (!known.contains(i.id) && i.createdBy != _userId) _fresh.add(i.id);
-      }
+      final added = [
+        for (final i in items)
+          if (!known.contains(i.id) && i.createdBy != _userId) i,
+      ];
+      _fresh.addAll(added.map((i) => i.id));
+      if (added.isNotEmpty) onRemoteItems?.call(added);
     }
     _all = items;
     _loaded = true;

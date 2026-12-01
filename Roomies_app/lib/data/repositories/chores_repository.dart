@@ -63,6 +63,7 @@ class FirestoreChoresRepository implements ChoresRepository {
                   turn: doc.data()['turn'] as String? ?? '',
                   due: doc.data()['due'] as String? ?? '2000-01-01',
                   round: (doc.data()['round'] as num?)?.toInt() ?? 0,
+                  createdBy: doc.data()['createdBy'] as String? ?? '',
                 ),
             ],
           );

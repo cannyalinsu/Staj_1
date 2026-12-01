@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../../data/services/notification_service.dart';
 import '../../../../domain/invite_code.dart';
 import '../../../../domain/models/home.dart';
 import '../../../../domain/models/list_item.dart';
@@ -10,6 +13,7 @@ import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/door.dart';
 import '../../session/view_models/session_view_model.dart';
 import '../view_models/chores_view_model.dart';
+import '../view_models/home_alerts.dart';
 import '../view_models/lists_view_model.dart';
 import 'chores_section.dart';
 import 'list_paper.dart';
@@ -22,12 +26,14 @@ class HomeScreen extends StatefulWidget {
     required this.home,
     required this.createLists,
     required this.createChores,
+    required this.createAlerts,
   });
 
   final SessionViewModel session;
   final Home home;
   final ListsViewModel Function() createLists;
   final ChoresViewModel Function() createChores;
+  final HomeAlerts Function() createAlerts;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -36,13 +42,52 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late final _lists = widget.createLists();
   late final _chores = widget.createChores();
-  int _tab = 0;
+  late final _alerts = widget.createAlerts();
+  late final StreamSubscription<AlertTab> _tapSub;
+  late int _tab = (_alerts.takeLaunchTab() ?? AlertTab.lists).index;
 
   SessionViewModel get session => widget.session;
   Home get home => widget.home;
 
   @override
+  void initState() {
+    super.initState();
+    _tapSub = _alerts.taps.listen((tab) => setState(() => _tab = tab.index));
+    _lists.onRemoteItems = (items) {
+      if (!_isShowing(AlertTab.lists)) _alerts.itemsAdded(items, home);
+    };
+    _chores.onTurnToMe = (chore) {
+      if (!_isShowing(AlertTab.chores)) {
+        _alerts.turnToMe(chore, _chores.daysLeft(chore));
+      }
+    };
+    _chores.addListener(_syncAlerts);
+    _syncAlerts();
+  }
+
+  @override
+  void didUpdateWidget(HomeScreen old) {
+    super.didUpdateWidget(old);
+    _syncAlerts();
+  }
+
+  void _syncAlerts() {
+    _alerts.syncReminders(_chores, home);
+    if (home.members.length > 1 || _chores.chores.isNotEmpty) {
+      _alerts.askPermission();
+    }
+  }
+
+  /// Kullanıcı o sekmeye bakıyorsa bildirime gerek yok.
+  bool _isShowing(AlertTab tab) {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return _tab == tab.index &&
+        (state == null || state == AppLifecycleState.resumed);
+  }
+
+  @override
   void dispose() {
+    _tapSub.cancel();
     _lists.dispose();
     _chores.dispose();
     super.dispose();

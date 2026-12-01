@@ -4,9 +4,11 @@ import 'data/repositories/auth_repository.dart';
 import 'data/repositories/chores_repository.dart';
 import 'data/repositories/home_repository.dart';
 import 'data/repositories/items_repository.dart';
+import 'data/services/notification_service.dart';
 import 'ui/core/themes/app_theme.dart';
 import 'ui/core/widgets/door.dart';
 import 'ui/features/home/view_models/chores_view_model.dart';
+import 'ui/features/home/view_models/home_alerts.dart';
 import 'ui/features/home/view_models/lists_view_model.dart';
 import 'ui/features/home/views/home_screen.dart';
 import 'ui/features/home_setup/view_models/home_setup_view_model.dart';
@@ -22,12 +24,14 @@ class RoomiesApp extends StatefulWidget {
     required this.homes,
     required this.items,
     required this.chores,
+    required this.notifications,
   });
 
   final AuthRepository auth;
   final HomeRepository homes;
   final ItemsRepository items;
   final ChoresRepository chores;
+  final NotificationService notifications;
 
   @override
   State<RoomiesApp> createState() => _RoomiesAppState();
@@ -38,6 +42,21 @@ class _RoomiesAppState extends State<RoomiesApp> {
     auth: widget.auth,
     homes: widget.homes,
   );
+
+  @override
+  void initState() {
+    super.initState();
+    _session.addListener(_clearAlerts);
+  }
+
+  /// Evden veya hesaptan çıkınca eski evin hatırlatmaları çalmasın.
+  void _clearAlerts() {
+    if (_session.stage case SessionStage.signedOut || SessionStage.noHome) {
+      widget.notifications.cancelAll().catchError(
+        (Object e) => debugPrint('Bildirim hatası: $e'),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -74,6 +93,7 @@ class _RoomiesAppState extends State<RoomiesApp> {
             homeId: _session.home!.id,
             userId: _session.user!.id,
           ),
+          createAlerts: () => HomeAlerts(service: widget.notifications),
           createChores: () => ChoresViewModel(
             chores: widget.chores,
             homeId: _session.home!.id,

@@ -7,11 +7,13 @@ import 'package:roomies/data/repositories/auth_repository.dart';
 import 'package:roomies/data/repositories/chores_repository.dart';
 import 'package:roomies/data/repositories/home_repository.dart';
 import 'package:roomies/data/repositories/items_repository.dart';
+import 'package:roomies/data/services/notification_service.dart';
 import 'package:roomies/domain/invite_code.dart';
 import 'package:roomies/domain/models/app_user.dart';
 import 'package:roomies/domain/models/chore.dart';
 import 'package:roomies/domain/models/home.dart';
 import 'package:roomies/domain/models/list_item.dart';
+import 'package:roomies/ui/features/home/view_models/home_alerts.dart';
 
 class FakeAuth implements AuthRepository {
   final _users = StreamController<AppUser?>();
@@ -232,7 +234,39 @@ class FakeChores implements ChoresRepository {
   }
 }
 
+class FakeNotifications implements NotificationService {
+  final _taps = StreamController<AlertTab>.broadcast();
+  final shown = <String>[];
+  List<Reminder> reminders = [];
+  int asked = 0;
+
+  void tap(AlertTab tab) => _taps.add(tab);
+
+  @override
+  Stream<AlertTab> get taps => _taps.stream;
+
+  @override
+  AlertTab? takeLaunchTab() => null;
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<void> requestPermission() async => asked++;
+
+  @override
+  Future<void> show(AlertTab tab, String title, String body) async =>
+      shown.add('$title / $body');
+
+  @override
+  Future<void> setReminders(List<Reminder> list) async => reminders = list;
+
+  @override
+  Future<void> cancelAll() async => reminders = [];
+}
+
 void main() {
+  late FakeNotifications notes;
   late FakeChores chores;
   late FakeAuth auth;
   late FakeItems items;
@@ -246,8 +280,15 @@ void main() {
     homes = FakeHomes();
     items = FakeItems();
     chores = FakeChores();
+    notes = FakeNotifications();
     await tester.pumpWidget(
-      RoomiesApp(auth: auth, homes: homes, items: items, chores: chores),
+      RoomiesApp(
+        auth: auth,
+        homes: homes,
+        items: items,
+        chores: chores,
+        notifications: notes,
+      ),
     );
     auth.emit(user);
     await tester.pumpAndSettle();
@@ -388,6 +429,82 @@ void main() {
     await tester.pumpAndSettle();
     await tapText(tester, 'Sil');
     expect(find.text('Banyo'), findsNothing);
+  });
+
+  testWidgets('bildirimler', (tester) async {
+    await start(tester, user: me);
+    await homes.createHome(me, 'Ev');
+    await tester.pumpAndSettle();
+    expect(notes.asked, 0);
+    await homes.leaveHome(me, homes.current!);
+    await homes.joinHome(me, FakeHomes.code);
+    await tester.pumpAndSettle();
+    expect(notes.asked, 1);
+
+    // Listeye bakarken bildirim yok; diğer sekmedeyken var.
+    await items.add('h1', 'u2', ListKind.shopping, 'Ekmek');
+    await tester.pumpAndSettle();
+    expect(notes.shown, isEmpty);
+    await tapText(tester, 'Ev işleri');
+    await items.add('h1', 'u1', ListKind.shopping, 'Benim');
+    await items.add('h1', 'u2', ListKind.shopping, 'Süt');
+    await tester.pumpAndSettle();
+    expect(notes.shown, ['Ece alışverişe ekledi / Süt']);
+    notes.shown.clear();
+
+    // Dokununca ilgili sekme açılır.
+    notes.tap(AlertTab.lists);
+    await tester.pumpAndSettle();
+    expect(find.text('Alışveriş'), findsOneWidget);
+
+    // Sıra Ece'de, sonra Ece yapınca bana geçer.
+    final today = Day.of(DateTime.now());
+    final later = Day.add(today, 3);
+    final chore = Chore(
+      id: 'c1',
+      title: 'Çöp',
+      everyDays: 3,
+      turn: 'u2',
+      due: today,
+      round: 0,
+      createdBy: 'u2',
+    );
+    chores.chores = [chore];
+    chores.emit();
+    await tester.pumpAndSettle();
+    expect(notes.shown, isEmpty);
+    expect(notes.reminders, isEmpty);
+    await chores.complete('h1', 'u2', chore, nextTurn: 'u1', nextDue: later);
+    await tester.pumpAndSettle();
+    expect(notes.shown, ['Sıra sende: Çöp / 3 gün sonra yapılacak']);
+    expect(Day.of(notes.reminders.single.at), later);
+    expect(notes.reminders.single.at.hour, HomeAlerts.hour);
+
+    // Yapıp geri alınca kendime bildirim gelmez.
+    notes.shown.clear();
+    await tapText(tester, 'Ev işleri');
+    await tester.tap(find.byTooltip('Çöp: yapıldı'));
+    await tester.pumpAndSettle();
+    expect(notes.reminders, isEmpty);
+    await tapText(tester, 'Listeler');
+    await tester.tap(find.text('Geri al'));
+    await tester.pumpAndSettle();
+    expect(notes.shown, isEmpty);
+    expect(notes.reminders, hasLength(1));
+
+    auth.emit(null);
+    await tester.pumpAndSettle();
+    expect(notes.reminders, isEmpty);
+  });
+
+  test('hatırlatma zamanı', () {
+    final morning = DateTime(2026, 12, 31, 8);
+    final noon = DateTime(2026, 12, 31, 12);
+    DateTime at(String due, DateTime now) => HomeAlerts.reminderTime(due, now);
+    expect(at('2027-01-03', noon), DateTime(2027, 1, 3, 10));
+    expect(at('2026-12-31', morning), DateTime(2026, 12, 31, 10));
+    expect(at('2026-12-31', noon), DateTime(2027, 1, 1, 10));
+    expect(at('2026-12-20', morning), DateTime(2026, 12, 31, 10));
   });
 
   test('gün hesabı', () {

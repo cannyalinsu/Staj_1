@@ -19,12 +19,7 @@ class ChoresViewModel extends ChangeNotifier {
       _setError('Ev işleri yüklenemedi. Uygulamayı yeniden aç.');
     }
 
-    _choreSub = _chores.watchChores(_homeId).listen((chores) {
-      _all = [...chores]..sort((a, b) => a.due.compareTo(b.due));
-      _loaded = true;
-      _error = null;
-      notifyListeners();
-    }, onError: fail);
+    _choreSub = _chores.watchChores(_homeId).listen(_onChores, onError: fail);
     _logSub = _chores
         .watchLog(_homeId, _now().subtract(const Duration(days: logDays)))
         .listen((log) {
@@ -43,6 +38,12 @@ class ChoresViewModel extends ChangeNotifier {
   late final StreamSubscription<List<Chore>> _choreSub;
   late final StreamSubscription<List<ChoreLog>> _logSub;
   bool _disposed = false;
+
+  /// Sıra, başkasının işlemiyle bana geçti.
+  void Function(Chore chore)? onTurnToMe;
+
+  /// Benim geri aldığım işler; sıra bana dönse de haber verilmez.
+  final Set<String> _undone = {};
 
   List<Chore> _all = const [];
   List<Chore> get chores => _all;
@@ -78,6 +79,29 @@ class ChoresViewModel extends ChangeNotifier {
 
   int doneCount(String memberId) =>
       _log.where((e) => e.doneBy == memberId).length;
+
+  void _onChores(List<Chore> chores) {
+    final mine = <Chore>[];
+    if (_loaded) {
+      final old = {for (final c in _all) c.id: c};
+      for (final c in chores) {
+        final before = old[c.id];
+        if (before != null && before.round == c.round) continue;
+        if (_undone.remove(c.id) || c.turn != _userId) continue;
+        final isNews = before == null
+            ? c.createdBy != _userId
+            : before.turn != _userId;
+        if (isNews) mine.add(c);
+      }
+    }
+    _all = [...chores]..sort((a, b) => a.due.compareTo(b.due));
+    _loaded = true;
+    _error = null;
+    notifyListeners();
+    for (final c in mine) {
+      onTurnToMe?.call(c);
+    }
+  }
 
   /// Başlık boşsa eklemez ve `false` döner.
   bool add({
@@ -115,19 +139,22 @@ class ChoresViewModel extends ChangeNotifier {
     );
   }
 
-  void undo(Chore chore, Home home) => _write(
-    _chores.undoComplete(
-      _homeId,
-      Chore(
-        id: chore.id,
-        title: chore.title,
-        everyDays: chore.everyDays,
-        turn: turnOf(chore, home).id,
-        due: chore.due,
-        round: chore.round,
+  void undo(Chore chore, Home home) {
+    _undone.add(chore.id);
+    _write(
+      _chores.undoComplete(
+        _homeId,
+        Chore(
+          id: chore.id,
+          title: chore.title,
+          everyDays: chore.everyDays,
+          turn: turnOf(chore, home).id,
+          due: chore.due,
+          round: chore.round,
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   void delete(Chore chore) => _write(_chores.delete(_homeId, chore));
 

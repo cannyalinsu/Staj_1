@@ -24,6 +24,7 @@ class Chore {
     required this.turn,
     required this.due,
     required this.round,
+    this.createdBy = '',
   });
 
   final String id;
@@ -38,6 +39,8 @@ class Chore {
 
   /// Her değişiklikte bir artar; aynı turun iki kez tamamlanmasını önler.
   final int round;
+
+  final String createdBy;
 }
 
 class ChoreLog {
