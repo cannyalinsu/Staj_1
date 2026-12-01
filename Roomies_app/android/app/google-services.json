@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "348829761572",
+    "project_id": "roomies-staj-2026",
+    "storage_bucket": "roomies-staj-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:348829761572:android:558dafa24169428d0418b1",
+        "android_client_info": {
+          "package_name": "com.roomies.roomies"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBtldVuVryY5GiSdVTwEvKTvV6sG0I40YM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
