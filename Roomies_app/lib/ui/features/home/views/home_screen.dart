@@ -13,14 +13,17 @@ import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/door.dart';
 import '../../session/view_models/session_view_model.dart';
 import '../view_models/chores_view_model.dart';
+import '../view_models/expenses_view_model.dart';
 import '../view_models/home_alerts.dart';
 import '../view_models/lists_view_model.dart';
 import '../view_models/sync_view_model.dart';
+import '../view_models/write_tracker.dart';
 import 'chores_section.dart';
+import 'expenses_section.dart';
 import 'list_paper.dart';
 import 'sync_strip.dart';
 
-/// Evin kapısı: ev arkadaşları, ortak listeler ve ev işleri.
+/// Evin kapısı: ev arkadaşları, ortak listeler, ev işleri ve masraflar.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -28,6 +31,7 @@ class HomeScreen extends StatefulWidget {
     required this.home,
     required this.createLists,
     required this.createChores,
+    required this.createExpenses,
     required this.createAlerts,
     required this.createSync,
   });
@@ -36,8 +40,9 @@ class HomeScreen extends StatefulWidget {
   final Home home;
   final ListsViewModel Function() createLists;
   final ChoresViewModel Function() createChores;
+  final ExpensesViewModel Function() createExpenses;
   final HomeAlerts Function() createAlerts;
-  final SyncViewModel Function(ListsViewModel, ChoresViewModel) createSync;
+  final SyncViewModel Function(List<PendingSource> sources) createSync;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -46,8 +51,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late final _lists = widget.createLists();
   late final _chores = widget.createChores();
+  late final _expenses = widget.createExpenses();
   late final _alerts = widget.createAlerts();
-  late final _sync = widget.createSync(_lists, _chores);
+  late final _sync = widget.createSync([_lists, _chores, _expenses]);
   late final StreamSubscription<AlertTab> _tapSub;
   late int _tab = (_alerts.takeLaunchTab() ?? AlertTab.lists).index;
 
@@ -64,6 +70,11 @@ class _HomeScreenState extends State<HomeScreen> {
     _chores.onTurnToMe = (chore) {
       if (!_isShowing(AlertTab.chores)) {
         _alerts.turnToMe(chore, _chores.daysLeft(chore));
+      }
+    };
+    _expenses.onRemoteExpense = (expense) {
+      if (!_isShowing(AlertTab.expenses)) {
+        _alerts.expenseAdded(expense, session.user?.id ?? '', home);
       }
     };
     _chores.addListener(_syncAlerts);
@@ -96,6 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _sync.dispose();
     _lists.dispose();
     _chores.dispose();
+    _expenses.dispose();
     super.dispose();
   }
 
@@ -120,6 +132,9 @@ class _HomeScreenState extends State<HomeScreen> {
         content: Text(
           last
               ? 'Evdeki son kişisin. Ayrılırsan ev kalıcı olarak silinir.'
+              : _expenses.myBalance != 0
+              ? 'Masraf hesabın kapanmadı; borçlar sen yokken de kalır. '
+                    'Geri dönmek için davet kodu gerekir.'
               : 'Geri dönmek için davet kodu gerekir.',
         ),
         actions: [
@@ -183,6 +198,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 label: 'Ev işleri',
               ),
+              const NavigationDestination(
+                icon: Icon(Icons.payments),
+                label: 'Masraflar',
+              ),
             ],
           );
         },
@@ -213,7 +232,23 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         const SizedBox(height: 28),
-        if (_tab == 1)
+        if (_tab == AlertTab.expenses.index)
+          ListenableBuilder(
+            listenable: Listenable.merge([_expenses, _sync]),
+            builder: (context, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                error(_expenses.error),
+                ExpensesSection(
+                  viewModel: _expenses,
+                  home: home,
+                  userId: userId,
+                  sync: _sync,
+                ),
+              ],
+            ),
+          )
+        else if (_tab == AlertTab.chores.index)
           ListenableBuilder(
             listenable: Listenable.merge([_chores, _sync]),
             builder: (context, _) => Column(

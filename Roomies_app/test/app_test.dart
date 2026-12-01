@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:roomies/app.dart';
 import 'package:roomies/data/repositories/auth_repository.dart';
 import 'package:roomies/data/repositories/chores_repository.dart';
+import 'package:roomies/data/repositories/expenses_repository.dart';
 import 'package:roomies/data/repositories/home_repository.dart';
 import 'package:roomies/data/repositories/items_repository.dart';
 import 'package:roomies/data/services/connectivity_service.dart';
@@ -12,8 +13,10 @@ import 'package:roomies/data/services/notification_service.dart';
 import 'package:roomies/domain/invite_code.dart';
 import 'package:roomies/domain/models/app_user.dart';
 import 'package:roomies/domain/models/chore.dart';
+import 'package:roomies/domain/models/expense.dart';
 import 'package:roomies/domain/models/home.dart';
 import 'package:roomies/domain/models/list_item.dart';
+import 'package:roomies/domain/money.dart';
 import 'package:roomies/ui/features/home/view_models/home_alerts.dart';
 import 'package:roomies/ui/features/home/view_models/sync_view_model.dart';
 import 'package:roomies/ui/features/session/view_models/session_view_model.dart';
@@ -255,6 +258,51 @@ class FakeChores implements ChoresRepository {
   }
 }
 
+class FakeExpenses implements ExpensesRepository {
+  final _stream = StreamController<List<Expense>>.broadcast();
+  List<Expense> all = [];
+
+  @override
+  Stream<List<Expense>> watchExpenses(String homeId) async* {
+    yield List.of(all);
+    yield* _stream.stream;
+  }
+
+  @override
+  Future<void> add(
+    String homeId,
+    String userId, {
+    String? id,
+    required ExpenseKind kind,
+    required String title,
+    required int amount,
+    required String paidBy,
+    required List<String> shares,
+  }) async {
+    if (all.any((e) => e.id == id)) throw Exception('zaten var');
+    all.insert(
+      0,
+      Expense(
+        id: id ?? 'e${all.length}',
+        kind: kind,
+        title: title,
+        amount: amount,
+        paidBy: paidBy,
+        shares: shares,
+        createdBy: userId,
+        createdAt: DateTime(2026),
+      ),
+    );
+    _stream.add(List.of(all));
+  }
+
+  @override
+  Future<void> delete(String homeId, Expense expense) async {
+    all.removeWhere((e) => e.id == expense.id);
+    _stream.add(List.of(all));
+  }
+}
+
 class FakeConnectivity implements ConnectivityService {
   final _stream = StreamController<bool>.broadcast();
 
@@ -305,6 +353,7 @@ class FakeNotifications implements NotificationService {
 }
 
 void main() {
+  late FakeExpenses expenses;
   late FakeConnectivity network;
   late FakeNotifications notes;
   late FakeChores chores;
@@ -326,6 +375,7 @@ void main() {
     chores = FakeChores();
     notes = FakeNotifications();
     network = FakeConnectivity();
+    expenses = FakeExpenses();
     await tester.pumpWidget(
       RoomiesApp(
         auth: auth,
@@ -334,6 +384,7 @@ void main() {
         chores: chores,
         notifications: notes,
         connectivity: network,
+        expenses: expenses,
       ),
     );
     auth.emit(user);
@@ -529,6 +580,117 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('masraf: ekle, paylaş, öde, sil', (tester) async {
+    await start(tester, user: me);
+    await homes.joinHome(me, FakeHomes.code);
+    await tester.pumpAndSettle();
+
+    // Başka sekmedeyken gelen masraf bildirilir, ilgisizi bildirilmez.
+    await expenses.add(
+      'h1',
+      'u2',
+      kind: ExpenseKind.expense,
+      title: 'Elektrik',
+      amount: 30001,
+      paidBy: 'u2',
+      shares: ['u2', 'u1'],
+    );
+    await tester.pumpAndSettle();
+    expect(notes.shown, [
+      'Ece masraf ekledi: Elektrik / Toplam 300,01 ₺, payın 150,00 ₺',
+    ]);
+
+    await tapText(tester, 'Masraflar');
+    expect(find.text('Borcun var'), findsOneWidget);
+    expect(find.text('Sen → Ece'), findsOneWidget);
+    expect(find.text('Ece ödedi · payın 150,00 ₺'), findsOneWidget);
+    expect(find.byTooltip('Elektrik: sil'), findsNothing);
+
+    await tapText(tester, 'Masraf ekle');
+    await tapText(tester, 'Ekle');
+    expect(find.text('Ne için olduğunu yaz.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Pizza');
+    await tester.enterText(find.byType(TextField).last, 'abc');
+    await tapText(tester, 'Ekle');
+    expect(find.textContaining('Tutarı'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '1.000,00');
+    await tester.pumpAndSettle();
+    expect(find.text('Kişi başı 500,00 ₺'), findsOneWidget);
+    await tapText(tester, 'Ekle');
+    expect(find.text('Alacağın var'), findsOneWidget);
+    expect(find.text('Ece → Sen'), findsOneWidget);
+    expect(find.text('350,00 ₺'), findsNWidgets(2));
+
+    await tapText(tester, 'Ödendi');
+    await tapText(tester, 'Kaydet');
+    expect(find.text('Hesabın kapalı'), findsOneWidget);
+    expect(find.text('Kimsenin kimseye borcu yok.'), findsOneWidget);
+    expect(expenses.all.first.id, 'pay_u2_u1_0');
+
+    await tester.ensureVisible(find.byTooltip('Ödeme: sil'));
+    await tester.tap(find.byTooltip('Ödeme: sil'));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Sil');
+    expect(find.text('Alacağın var'), findsOneWidget);
+
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 900));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Menü'));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Evden ayrıl');
+    expect(find.textContaining('hesabın kapanmadı'), findsOneWidget);
+  });
+
+  test('para yazımı', () {
+    expect(Money.format(125050), '1.250,50 ₺');
+    expect(Money.format(5), '0,05 ₺');
+    expect(Money.format(100000000), '1.000.000,00 ₺');
+    for (final (text, value) in [
+      ('1.250,50', 125050),
+      ('1250.5', 125050),
+      ('1.250', 125000),
+      ('12,5 ₺', 1250),
+      ('1000000', 100000000),
+    ]) {
+      expect(Money.parse(text), value, reason: text);
+    }
+    for (final text in ['', '0', '-5', 'abc', '1,234', '1.2.3', '1000000,01']) {
+      expect(Money.parse(text), isNull, reason: text);
+    }
+  });
+
+  test('borç hesabı', () {
+    Expense e(int amount, String by, List<String> shares) => Expense(
+      id: '',
+      kind: ExpenseKind.expense,
+      title: '',
+      amount: amount,
+      paidBy: by,
+      shares: shares,
+      createdBy: by,
+      createdAt: DateTime(2026),
+    );
+    final list = [
+      e(10000, 'a', ['a', 'b', 'c']),
+      e(101, 'b', ['a', 'c']),
+      e(7, 'c', ['b']),
+    ];
+    final net = Ledger.balances(list);
+    expect(net.values.fold(0, (a, b) => a + b), 0);
+    expect(net['a'], 10000 - 3334 - 51);
+    final debts = Ledger.simplify(net);
+    expect(debts.length, lessThanOrEqualTo(2));
+    // Borçlar ödenince herkes sıfırlanır.
+    expect(
+      Ledger.balances([
+        ...list,
+        for (final d in debts) e(d.amount, d.from, [d.to]),
+      ]),
+      isEmpty,
+    );
+    expect(Ledger.simplify({}), isEmpty);
+  });
+
   testWidgets('bildirimler', (tester) async {
     await start(tester, user: me);
     await homes.createHome(me, 'Ev');
@@ -641,6 +803,21 @@ void main() {
     await tapText(tester, 'Ev işleri');
     expect(tester.takeException(), isNull);
     await tapText(tester, 'Ev işi ekle');
+    expect(tester.takeException(), isNull);
+    Navigator.of(tester.element(find.text('Hangi iş?'))).pop();
+    await tester.pumpAndSettle();
+    await expenses.add(
+      'h1',
+      'u1',
+      kind: ExpenseKind.expense,
+      title: 'z' * 60,
+      amount: Money.max,
+      paidBy: 'u1',
+      shares: ['giden'],
+    );
+    await tapText(tester, 'Masraflar');
+    expect(tester.takeException(), isNull);
+    await tapText(tester, 'Masraf ekle');
     expect(tester.takeException(), isNull);
   });
 

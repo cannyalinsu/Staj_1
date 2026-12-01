@@ -348,20 +348,6 @@ class _AddChoreSheetState extends State<_AddChoreSheet> {
   @override
   Widget build(BuildContext context) {
     final p = DoorPalette.of(context);
-    Widget chip(String label, bool selected, VoidCallback onTap) => ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      showCheckmark: false,
-      backgroundColor: p.paper,
-      selectedColor: p.ink,
-      side: BorderSide(color: p.ink),
-      labelStyle: TextStyle(
-        fontFamily: AppTheme.display,
-        fontWeight: FontWeight.w600,
-        color: selected ? p.paper : p.ink,
-      ),
-    );
     Widget label(String text) => Padding(
       padding: const EdgeInsets.only(top: 20, bottom: 8),
       child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -398,10 +384,10 @@ class _AddChoreSheetState extends State<_AddChoreSheet> {
               children: [
                 for (final MapEntry(key: days, value: text)
                     in _frequencies.entries)
-                  chip(
-                    text,
-                    _every == days,
-                    () => setState(() => _every = days),
+                  PaperChip(
+                    label: text,
+                    selected: _every == days,
+                    onTap: () => setState(() => _every = days),
                   ),
               ],
             ),
@@ -411,10 +397,12 @@ class _AddChoreSheetState extends State<_AddChoreSheet> {
               runSpacing: 4,
               children: [
                 for (final m in widget.home.members)
-                  chip(
-                    m.id == widget.userId ? 'Ben' : m.name.split(' ').first,
-                    _turn == m.id,
-                    () => setState(() => _turn = m.id),
+                  PaperChip(
+                    label: m.id == widget.userId
+                        ? 'Ben'
+                        : m.name.split(' ').first,
+                    selected: _turn == m.id,
+                    onTap: () => setState(() => _turn = m.id),
                   ),
               ],
             ),

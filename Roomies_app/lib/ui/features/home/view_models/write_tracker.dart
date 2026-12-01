@@ -2,6 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+/// Sunucuya ulaşmamış değişikliği olabilen kaynak.
+abstract interface class PendingSource implements Listenable {
+  int get pendingCount;
+}
+
 /// Yazmaları izler. Beklemez: çevrimdışıyken sunucu onayı gelmez ama yazma
 /// yerelde hemen görünür.
 class WriteTracker {

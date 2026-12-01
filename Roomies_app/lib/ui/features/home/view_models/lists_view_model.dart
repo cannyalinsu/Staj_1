@@ -8,7 +8,7 @@ import '../../../../domain/models/list_item.dart';
 import 'write_tracker.dart';
 
 /// Evin ortak listeleri; herkesin değişikliği anında gelir.
-class ListsViewModel extends ChangeNotifier {
+class ListsViewModel extends ChangeNotifier implements PendingSource {
   ListsViewModel({
     required this._items,
     required this._homeId,
@@ -48,6 +48,7 @@ class ListsViewModel extends ChangeNotifier {
 
   /// Sunucuya ulaşmamış değişiklikler. Uygulama yeniden açıldıysa yazma
   /// beklenmez ama kayıt hâlâ bekliyor görünür; büyük olan doğrudur.
+  @override
   int get pendingCount =>
       max(_writes.inFlight, _all.where((i) => i.pending).length);
 

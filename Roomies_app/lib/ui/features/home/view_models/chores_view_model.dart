@@ -9,7 +9,7 @@ import '../../../../domain/models/home.dart';
 import 'write_tracker.dart';
 
 /// Ev işleri: sıra, son gün ve geçmiş.
-class ChoresViewModel extends ChangeNotifier {
+class ChoresViewModel extends ChangeNotifier implements PendingSource {
   ChoresViewModel({
     required this._chores,
     required this._homeId,
@@ -64,6 +64,7 @@ class ChoresViewModel extends ChangeNotifier {
 
   /// Sunucuya ulaşmamış değişiklikler. Uygulama yeniden açıldıysa yazma
   /// beklenmez ama kayıt hâlâ bekliyor görünür; büyük olan doğrudur.
+  @override
   int get pendingCount =>
       max(_writes.inFlight, _all.where((c) => c.pending).length);
 

@@ -4,7 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 /// Bildirime dokununca açılacak sekme; kanal da buna göre seçilir.
-enum AlertTab { lists, chores }
+enum AlertTab { lists, chores, expenses }
 
 class Reminder {
   const Reminder({
@@ -100,6 +100,13 @@ class LocalNotificationService implements NotificationService {
       'chores',
       'Ev işleri',
       channelDescription: 'Sıra sana gelince',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+    AlertTab.expenses => const AndroidNotificationDetails(
+      'expenses',
+      'Masraflar',
+      channelDescription: 'Seni ilgilendiren masraf veya ödeme eklenince',
       importance: Importance.high,
       priority: Priority.high,
     ),

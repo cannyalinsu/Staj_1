@@ -3,8 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../../data/services/connectivity_service.dart';
-import 'chores_view_model.dart';
-import 'lists_view_model.dart';
+import 'write_tracker.dart';
 
 enum SyncState {
   /// Her şey yolunda; gösterilecek bir şey yok.
@@ -22,8 +21,7 @@ enum SyncState {
 class SyncViewModel extends ChangeNotifier {
   SyncViewModel({
     required ConnectivityService connectivity,
-    required this._lists,
-    required this._chores,
+    required this._sources,
   }) {
     _sub = connectivity.watchOnline().listen(
       (online) {
@@ -33,14 +31,14 @@ class SyncViewModel extends ChangeNotifier {
       // Durum bilinmiyorsa bağlı sayılır; yazmalar yine de kaybolmaz.
       onError: (Object e) => debugPrint('Bağlantı durumu hatası: $e'),
     );
-    _lists.addListener(_update);
-    _chores.addListener(_update);
+    for (final source in _sources) {
+      source.addListener(_update);
+    }
   }
 
   static const syncedFor = Duration(milliseconds: 2500);
 
-  final ListsViewModel _lists;
-  final ChoresViewModel _chores;
+  final List<PendingSource> _sources;
   late final StreamSubscription<bool> _sub;
   Timer? _hide;
 
@@ -56,7 +54,7 @@ class SyncViewModel extends ChangeNotifier {
   int get pending => _pending;
 
   void _update() {
-    final pending = _lists.pendingCount + _chores.pendingCount;
+    final pending = _sources.fold(0, (sum, s) => sum + s.pendingCount);
     final next = !_online
         ? SyncState.offline
         : switch (_state) {
@@ -88,8 +86,9 @@ class SyncViewModel extends ChangeNotifier {
   void dispose() {
     _hide?.cancel();
     _sub.cancel();
-    _lists.removeListener(_update);
-    _chores.removeListener(_update);
+    for (final source in _sources) {
+      source.removeListener(_update);
+    }
     super.dispose();
   }
 }

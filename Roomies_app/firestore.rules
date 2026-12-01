@@ -111,6 +111,36 @@ service cloud.firestore {
         allow delete: if isMember() && (resource.data.doneBy == uid() || memberIds() == [uid()]);
       }
 
+      // Masraf ve ödemeler. Değiştirilemez; yanlışsa silinip yeniden eklenir.
+      match /expenses/{expenseId} {
+        function validBase(d) {
+          return d.keys().hasOnly(['kind', 'title', 'amount', 'paidBy', 'shares', 'createdBy', 'createdAt'])
+            && d.title is string && d.title.size() >= 1 && d.title.size() <= 60
+            && d.amount is int && d.amount >= 1 && d.amount <= 100000000
+            && d.paidBy is string && d.paidBy.size() <= 128
+            && d.shares is list && d.shares.size() >= 1 && d.shares.size() <= 12
+            && d.createdBy == uid() && d.createdAt == request.time;
+        }
+        function validExpense(d) {
+          return d.kind == 'expense'
+            && d.paidBy in memberIds()
+            && memberIds().hasAll(d.shares)
+            && d.shares.toSet().size() == d.shares.size();
+        }
+        // Ödemeyi yalnızca taraflar kaydeder; karşı taraf evden ayrılmış olabilir.
+        function validPayment(d) {
+          return d.kind == 'payment' && d.shares.size() == 1
+            && d.shares[0] is string && d.shares[0].size() <= 128
+            && d.shares[0] != d.paidBy
+            && uid() in [d.paidBy, d.shares[0]];
+        }
+        allow read: if isMember();
+        allow create: if isMember() && validBase(request.resource.data)
+          && (validExpense(request.resource.data) || validPayment(request.resource.data));
+        allow delete: if isMember()
+          && (uid() in [resource.data.createdBy, resource.data.paidBy] || memberIds() == [uid()]);
+      }
+
       // Ortak liste maddeleri: yalnızca ev üyeleri.
       match /items/{itemId} {
         allow read: if isMember();

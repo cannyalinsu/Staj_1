@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../data/services/notification_service.dart';
 import '../../../../domain/models/chore.dart';
+import '../../../../domain/models/expense.dart';
 import '../../../../domain/models/home.dart';
 import '../../../../domain/models/list_item.dart';
+import '../../../../domain/money.dart';
 import 'chores_view_model.dart';
 
 /// Evdeki değişiklikleri bildirime çevirir.
@@ -71,6 +73,21 @@ class HomeAlerts {
       },
     ),
   );
+
+  /// Başkasının eklediği, beni ilgilendiren masraf veya ödeme.
+  void expenseAdded(Expense e, String userId, Home home) {
+    final amount = Money.format(e.amount);
+    final who = _name(e.createdBy, home);
+    final (title, body) = e.kind == ExpenseKind.payment
+        ? e.paidBy == userId
+              ? ('$who ödemeni kaydetti', '$amount borcundan düşüldü')
+              : ('$who sana ödedi', '$amount alacağından düşüldü')
+        : (
+            '$who masraf ekledi: ${e.title}',
+            'Toplam $amount, payın ${Money.format(e.shareOf(userId))}',
+          );
+    _run(() => _service.show(AlertTab.expenses, title, body));
+  }
 
   /// Sırası bende olan her iş için tek hatırlatma kurar.
   void syncReminders(ChoresViewModel chores, Home home) {

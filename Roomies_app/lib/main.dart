@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'app.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/chores_repository.dart';
+import 'data/repositories/expenses_repository.dart';
 import 'data/repositories/home_repository.dart';
 import 'data/repositories/items_repository.dart';
 import 'data/services/connectivity_service.dart';
@@ -26,6 +27,7 @@ Future<void> main() async {
       homes: FirestoreHomeRepository(),
       items: FirestoreItemsRepository(),
       chores: FirestoreChoresRepository(),
+      expenses: FirestoreExpensesRepository(),
       notifications: notifications,
       connectivity: DeviceConnectivityService(),
     ),

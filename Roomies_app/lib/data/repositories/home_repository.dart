@@ -142,7 +142,7 @@ class FirestoreHomeRepository implements HomeRepository {
   @override
   Future<void> leaveHome(AppUser user, Home home) async {
     if (home.members.length <= 1) {
-      for (final name in const ['items', 'chores', 'choreLog']) {
+      for (final name in const ['items', 'chores', 'choreLog', 'expenses']) {
         await _deleteAll(home.id, name);
       }
     }

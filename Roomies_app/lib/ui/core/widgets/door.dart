@@ -286,6 +286,39 @@ class MagnetButton extends StatelessWidget {
   }
 }
 
+/// Kağıt üstünde seçenek.
+class PaperChip extends StatelessWidget {
+  const PaperChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = DoorPalette.of(context);
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      showCheckmark: false,
+      backgroundColor: p.paper,
+      selectedColor: p.ink,
+      side: BorderSide(color: p.ink),
+      labelStyle: TextStyle(
+        fontFamily: AppTheme.display,
+        fontWeight: FontWeight.w600,
+        color: selected ? p.paper : p.ink,
+      ),
+    );
+  }
+}
+
 /// Kağıt üstünde çizgiye yazılan alan.
 class PaperField extends StatelessWidget {
   const PaperField({
@@ -295,6 +328,7 @@ class PaperField extends StatelessWidget {
     this.maxLength,
     this.capitalization = TextCapitalization.sentences,
     this.onSubmitted,
+    this.keyboardType,
   });
 
   final TextEditingController controller;
@@ -302,6 +336,7 @@ class PaperField extends StatelessWidget {
   final int? maxLength;
   final TextCapitalization capitalization;
   final VoidCallback? onSubmitted;
+  final TextInputType? keyboardType;
 
   @override
   Widget build(BuildContext context) {
@@ -310,6 +345,7 @@ class PaperField extends StatelessWidget {
       controller: controller,
       maxLength: maxLength,
       textCapitalization: capitalization,
+      keyboardType: keyboardType,
       autocorrect: false,
       onSubmitted: (_) => onSubmitted?.call(),
       cursorColor: p.ink,
