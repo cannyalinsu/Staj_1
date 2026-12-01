@@ -138,7 +138,11 @@ class FirestoreHomeRepository implements HomeRepository {
 
   @override
   Future<void> leaveHome(AppUser user, Home home) async {
-    if (home.members.length <= 1) await _deleteItems(home.id);
+    if (home.members.length <= 1) {
+      for (final name in const ['items', 'chores', 'choreLog']) {
+        await _deleteAll(home.id, name);
+      }
+    }
     await _db.runTransaction((tx) async {
       final doc = await tx.get(_home(home.id));
       final ids = List<String>.from(doc.data()?['memberIds'] as List? ?? []);
@@ -156,9 +160,9 @@ class FirestoreHomeRepository implements HomeRepository {
   }
 
   /// Ev silinince alt koleksiyon kendiliğinden silinmez.
-  Future<void> _deleteItems(String homeId) async {
+  Future<void> _deleteAll(String homeId, String collection) async {
     final items = await _home(homeId)
-        .collection('items')
+        .collection(collection)
         .get(const GetOptions(source: Source.server));
     for (var i = 0; i < items.docs.length; i += 400) {
       final batch = _db.batch();

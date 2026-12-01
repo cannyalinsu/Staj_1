@@ -4,16 +4,24 @@ import '../themes/app_theme.dart';
 
 /// Buzdolabı kapısı zemini: sağ kenarda krom kol, içerik kaydırılabilir.
 class Door extends StatelessWidget {
-  const Door({super.key, required this.children, this.leading, this.trailing});
+  const Door({
+    super.key,
+    required this.children,
+    this.leading,
+    this.trailing,
+    this.bottom,
+  });
 
   final List<Widget> children;
   final Widget? leading;
   final Widget? trailing;
+  final Widget? bottom;
 
   @override
   Widget build(BuildContext context) {
     final p = DoorPalette.of(context);
     return Scaffold(
+      bottomNavigationBar: bottom,
       body: DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(colors: [p.door, p.door, p.doorShade]),

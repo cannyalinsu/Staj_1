@@ -90,6 +90,24 @@ abstract final class AppTheme {
       onSurface: p.ink,
       error: p.error,
     ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: p.doorShade,
+      indicatorColor: p.paper,
+      surfaceTintColor: Colors.transparent,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          color: states.contains(WidgetState.selected) ? p.ink : p.onDoor,
+        ),
+      ),
+      labelTextStyle: WidgetStatePropertyAll(
+        TextStyle(
+          fontFamily: display,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: p.onDoor,
+        ),
+      ),
+    ),
     extensions: [p],
   );
 }

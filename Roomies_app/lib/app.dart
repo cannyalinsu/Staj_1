@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'data/repositories/auth_repository.dart';
+import 'data/repositories/chores_repository.dart';
 import 'data/repositories/home_repository.dart';
 import 'data/repositories/items_repository.dart';
 import 'ui/core/themes/app_theme.dart';
 import 'ui/core/widgets/door.dart';
+import 'ui/features/home/view_models/chores_view_model.dart';
 import 'ui/features/home/view_models/lists_view_model.dart';
 import 'ui/features/home/views/home_screen.dart';
 import 'ui/features/home_setup/view_models/home_setup_view_model.dart';
@@ -19,11 +21,13 @@ class RoomiesApp extends StatefulWidget {
     required this.auth,
     required this.homes,
     required this.items,
+    required this.chores,
   });
 
   final AuthRepository auth;
   final HomeRepository homes;
   final ItemsRepository items;
+  final ChoresRepository chores;
 
   @override
   State<RoomiesApp> createState() => _RoomiesAppState();
@@ -65,8 +69,13 @@ class _RoomiesAppState extends State<RoomiesApp> {
           key: ValueKey(_session.home!.id),
           session: _session,
           home: _session.home!,
-          createViewModel: () => ListsViewModel(
+          createLists: () => ListsViewModel(
             items: widget.items,
+            homeId: _session.home!.id,
+            userId: _session.user!.id,
+          ),
+          createChores: () => ChoresViewModel(
+            chores: widget.chores,
             homeId: _session.home!.id,
             userId: _session.user!.id,
           ),

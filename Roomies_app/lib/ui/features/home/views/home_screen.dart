@@ -9,28 +9,34 @@ import '../../../../domain/models/list_item.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/door.dart';
 import '../../session/view_models/session_view_model.dart';
+import '../view_models/chores_view_model.dart';
 import '../view_models/lists_view_model.dart';
+import 'chores_section.dart';
 import 'list_paper.dart';
 
-/// Evin kapısı: ev arkadaşları ve ortak listeler.
+/// Evin kapısı: ev arkadaşları, ortak listeler ve ev işleri.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.session,
     required this.home,
-    required this.createViewModel,
+    required this.createLists,
+    required this.createChores,
   });
 
   final SessionViewModel session;
   final Home home;
-  final ListsViewModel Function() createViewModel;
+  final ListsViewModel Function() createLists;
+  final ChoresViewModel Function() createChores;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  late final _lists = widget.createViewModel();
+  late final _lists = widget.createLists();
+  late final _chores = widget.createChores();
+  int _tab = 0;
 
   SessionViewModel get session => widget.session;
   Home get home => widget.home;
@@ -38,6 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _lists.dispose();
+    _chores.dispose();
     super.dispose();
   }
 
@@ -90,7 +97,45 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final p = DoorPalette.of(context);
     final alone = home.members.length == 1;
+    final userId = session.user?.id ?? '';
+    Widget error(String? text) => text == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              text,
+              style: TextStyle(
+                color: p.onDoor,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          );
     return Door(
+      bottom: ListenableBuilder(
+        listenable: _chores,
+        builder: (context, _) {
+          final waiting = _chores.waitingForMe(home);
+          return NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: (i) => setState(() => _tab = i),
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.checklist),
+                label: 'Listeler',
+              ),
+              NavigationDestination(
+                icon: Badge.count(
+                  count: waiting,
+                  isLabelVisible: waiting > 0,
+                  child: const Icon(Icons.cleaning_services),
+                ),
+                label: 'Ev işleri',
+              ),
+            ],
+          );
+        },
+      ),
       trailing: PopupMenuButton<VoidCallback>(
         tooltip: 'Menü',
         icon: Icon(Icons.more_vert, color: p.onDoor),
@@ -116,37 +161,38 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         const SizedBox(height: 28),
-        ListenableBuilder(
-          listenable: _lists,
-          builder: (context, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_lists.error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Text(
-                    _lists.error!,
-                    style: TextStyle(
-                      color: p.onDoor,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              for (final list in ListKind.values) ...[
-                ListPaper(
-                  viewModel: _lists,
-                  list: list,
-                  home: home,
-                  userId: session.user?.id ?? '',
-                ),
-                const SizedBox(height: 24),
+        if (_tab == 1)
+          ListenableBuilder(
+            listenable: _chores,
+            builder: (context, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                error(_chores.error),
+                ChoresSection(viewModel: _chores, home: home, userId: userId),
               ],
-            ],
+            ),
+          )
+        else
+          ListenableBuilder(
+            listenable: _lists,
+            builder: (context, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                error(_lists.error),
+                for (final list in ListKind.values) ...[
+                  ListPaper(
+                    viewModel: _lists,
+                    list: list,
+                    home: home,
+                    userId: userId,
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              ],
+            ),
           ),
-        ),
         // Tek başınayken davet hep görünür; sonra "Çağır" mıknatısında.
-        if (alone) _InvitePaper(home: home),
+        if (alone && _tab == 0) _InvitePaper(home: home),
       ],
     );
   }

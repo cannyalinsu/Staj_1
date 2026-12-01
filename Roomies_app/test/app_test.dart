@@ -4,10 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:roomies/app.dart';
 import 'package:roomies/data/repositories/auth_repository.dart';
+import 'package:roomies/data/repositories/chores_repository.dart';
 import 'package:roomies/data/repositories/home_repository.dart';
 import 'package:roomies/data/repositories/items_repository.dart';
 import 'package:roomies/domain/invite_code.dart';
 import 'package:roomies/domain/models/app_user.dart';
+import 'package:roomies/domain/models/chore.dart';
 import 'package:roomies/domain/models/home.dart';
 import 'package:roomies/domain/models/list_item.dart';
 
@@ -133,7 +135,105 @@ class FakeItems implements ItemsRepository {
   }
 }
 
+class FakeChores implements ChoresRepository {
+  final _choreStream = StreamController<List<Chore>>.broadcast();
+  final _logStream = StreamController<List<ChoreLog>>.broadcast();
+  List<Chore> chores = [];
+  List<ChoreLog> log = [];
+
+  void emit() {
+    _choreStream.add(List.of(chores));
+    _logStream.add(List.of(log));
+  }
+
+  @override
+  Stream<List<Chore>> watchChores(String homeId) async* {
+    yield List.of(chores);
+    yield* _choreStream.stream;
+  }
+
+  @override
+  Stream<List<ChoreLog>> watchLog(String homeId, DateTime since) async* {
+    yield List.of(log);
+    yield* _logStream.stream;
+  }
+
+  void _put(Chore old, String turn, String due, int round) {
+    chores = [
+      for (final c in chores)
+        if (c.id == old.id)
+          Chore(
+            id: c.id,
+            title: c.title,
+            everyDays: c.everyDays,
+            turn: turn,
+            due: due,
+            round: round,
+          )
+        else
+          c,
+    ];
+  }
+
+  @override
+  Future<void> add(
+    String homeId,
+    String userId, {
+    required String title,
+    required int everyDays,
+    required String turn,
+    required String due,
+  }) async {
+    chores.add(
+      Chore(
+        id: 'c${chores.length}',
+        title: title,
+        everyDays: everyDays,
+        turn: turn,
+        due: due,
+        round: 0,
+      ),
+    );
+    emit();
+  }
+
+  @override
+  Future<void> complete(
+    String homeId,
+    String userId,
+    Chore chore, {
+    required String nextTurn,
+    required String nextDue,
+  }) async {
+    _put(chore, nextTurn, nextDue, chore.round + 1);
+    log.insert(
+      0,
+      ChoreLog(
+        id: '${chore.id}_${chore.round}',
+        title: chore.title,
+        doneBy: userId,
+        doneAt: DateTime.now(),
+      ),
+    );
+    emit();
+  }
+
+  @override
+  Future<void> undoComplete(String homeId, Chore chore) async {
+    _put(chore, chore.turn, chore.due, chore.round + 2);
+    log.removeWhere((e) => e.id == '${chore.id}_${chore.round}');
+    emit();
+  }
+
+  @override
+  Future<void> delete(String homeId, Chore chore) async {
+    chores.removeWhere((c) => c.id == chore.id);
+    emit();
+  }
+}
+
 void main() {
+  late FakeChores chores;
   late FakeAuth auth;
   late FakeItems items;
   late FakeHomes homes;
@@ -145,7 +245,10 @@ void main() {
     auth = FakeAuth();
     homes = FakeHomes();
     items = FakeItems();
-    await tester.pumpWidget(RoomiesApp(auth: auth, homes: homes, items: items));
+    chores = FakeChores();
+    await tester.pumpWidget(
+      RoomiesApp(auth: auth, homes: homes, items: items, chores: chores),
+    );
     auth.emit(user);
     await tester.pumpAndSettle();
   }
@@ -239,6 +342,61 @@ void main() {
     expect(find.text(FakeHomes.code), findsOneWidget);
   });
 
+  testWidgets('ev işi: ekle, tamamla, geri al, sil', (tester) async {
+    await start(tester, user: me);
+    await homes.joinHome(me, FakeHomes.code);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Ev işleri');
+    expect(find.textContaining('İlk işi ekle'), findsOneWidget);
+
+    await tapText(tester, 'Ev işi ekle');
+    await tapText(tester, 'Ekle');
+    expect(find.text('İşin adını yaz.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, ' Çöp ');
+    await tapText(tester, '3 günde bir');
+    await tapText(tester, 'Ekle');
+    expect(find.text('Sıra sende · bugün'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget); // sekmedeki uyarı
+
+    await tester.tap(find.byTooltip('Çöp: yapıldı'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sıra: Ece · 3 gün sonra'), findsOneWidget);
+    expect(find.text('Sen: 1 iş'), findsOneWidget);
+    expect(find.text('Sen · Çöp · bugün'), findsOneWidget);
+
+    await tester.tap(find.text('Geri al'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sıra sende · bugün'), findsOneWidget);
+    expect(find.text('Sen: 1 iş'), findsNothing);
+
+    // Geciken ve sırası evden ayrılmış kişide kalan iş ilk üyeye geçer.
+    chores.chores.add(
+      Chore(
+        id: 'c9',
+        title: 'Banyo',
+        everyDays: 7,
+        turn: 'giden',
+        due: Day.add(Day.of(DateTime.now()), -2),
+        round: 4,
+      ),
+    );
+    chores.emit();
+    await tester.pumpAndSettle();
+    expect(find.text('Sıra: Ece · 2 gün gecikti'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Banyo: sil'));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Sil');
+    expect(find.text('Banyo'), findsNothing);
+  });
+
+  test('gün hesabı', () {
+    expect(Day.add('2026-12-30', 3), '2027-01-02');
+    expect(Day.add('2028-02-28', 1), '2028-02-29');
+    expect(Day.between('2026-12-30', '2027-01-02'), 3);
+    expect(Day.between('2026-03-30', '2026-03-28'), -2);
+  });
+
   testWidgets('boş ev adı kabul edilmez', (tester) async {
     await start(tester, user: me);
     await tapText(tester, 'Evi kur');
@@ -256,6 +414,18 @@ void main() {
     await tapText(tester, 'Evi kur');
     await items.add('h1', 'u1', ListKind.todo, 'x' * 80);
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await chores.add(
+      'h1',
+      'u1',
+      title: 'y' * 60,
+      everyDays: 14,
+      turn: 'u1',
+      due: '2020-01-01',
+    );
+    await tapText(tester, 'Ev işleri');
+    expect(tester.takeException(), isNull);
+    await tapText(tester, 'Ev işi ekle');
     expect(tester.takeException(), isNull);
   });
 

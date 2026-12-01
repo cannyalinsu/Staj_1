@@ -68,11 +68,51 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.memberIds == [uid()]
         && !existsAfter(invitePath(resource.data.inviteCode));
 
+      function memberIds() { return get(homePath(homeId)).data.memberIds; }
+      function isMember() { return signedIn() && uid() in memberIds(); }
+
+      // Ev işleri. round her değişiklikte bir artar: aynı tur iki kez tamamlanamaz.
+      match /chores/{choreId} {
+        function validTurn(d) {
+          return d.turn in memberIds()
+            && d.due is string && d.due.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+        }
+        allow read: if isMember();
+        allow create: if isMember()
+          && request.resource.data.keys().hasOnly(['title', 'everyDays', 'turn', 'due', 'round', 'createdBy', 'createdAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 1
+          && request.resource.data.title.size() <= 60
+          && request.resource.data.everyDays in [1, 2, 3, 7, 14, 30]
+          && validTurn(request.resource.data)
+          && request.resource.data.round == 0
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.createdAt == request.time;
+        allow update: if isMember()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['turn', 'due', 'round'])
+          && validTurn(request.resource.data)
+          && request.resource.data.round == resource.data.round + 1;
+        allow delete: if isMember();
+      }
+
+      // Geçmiş: yalnızca iş tamamlanırken, kendi adına yazılır; değiştirilemez.
+      match /choreLog/{logId} {
+        function chorePath(id) { return /databases/$(database)/documents/homes/$(homeId)/chores/$(id); }
+        allow read: if isMember();
+        allow create: if isMember()
+          && request.resource.data.keys().hasOnly(['choreId', 'title', 'doneBy', 'doneAt'])
+          && request.resource.data.choreId is string
+          && request.resource.data.doneBy == uid()
+          && request.resource.data.doneAt == request.time
+          && request.resource.data.title == get(chorePath(request.resource.data.choreId)).data.title
+          && logId == request.resource.data.choreId + '_' + string(get(chorePath(request.resource.data.choreId)).data.round)
+          && getAfter(chorePath(request.resource.data.choreId)).data.round == get(chorePath(request.resource.data.choreId)).data.round + 1;
+        // Son üye evi silerken bütün geçmişi siler.
+        allow delete: if isMember() && (resource.data.doneBy == uid() || memberIds() == [uid()]);
+      }
+
       // Ortak liste maddeleri: yalnızca ev üyeleri.
       match /items/{itemId} {
-        function isMember() {
-          return signedIn() && uid() in get(homePath(homeId)).data.memberIds;
-        }
         allow read: if isMember();
         allow create: if isMember()
           && request.resource.data.keys().hasOnly(['list', 'text', 'createdBy', 'createdAt', 'doneBy'])

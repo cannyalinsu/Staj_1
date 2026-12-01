@@ -1,0 +1,159 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../../../data/repositories/chores_repository.dart';
+import '../../../../domain/models/chore.dart';
+import '../../../../domain/models/home.dart';
+
+/// Ev işleri: sıra, son gün ve geçmiş.
+class ChoresViewModel extends ChangeNotifier {
+  ChoresViewModel({
+    required this._chores,
+    required this._homeId,
+    required this._userId,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now {
+    void fail(Object e) {
+      debugPrint('Ev işi hatası: $e');
+      _setError('Ev işleri yüklenemedi. Uygulamayı yeniden aç.');
+    }
+
+    _choreSub = _chores.watchChores(_homeId).listen((chores) {
+      _all = [...chores]..sort((a, b) => a.due.compareTo(b.due));
+      _loaded = true;
+      _error = null;
+      notifyListeners();
+    }, onError: fail);
+    _logSub = _chores
+        .watchLog(_homeId, _now().subtract(const Duration(days: logDays)))
+        .listen((log) {
+          _log = log;
+          notifyListeners();
+        }, onError: fail);
+  }
+
+  static const maxTitle = 60;
+  static const logDays = 30;
+
+  final ChoresRepository _chores;
+  final String _homeId;
+  final String _userId;
+  final DateTime Function() _now;
+  late final StreamSubscription<List<Chore>> _choreSub;
+  late final StreamSubscription<List<ChoreLog>> _logSub;
+  bool _disposed = false;
+
+  List<Chore> _all = const [];
+  List<Chore> get chores => _all;
+
+  List<ChoreLog> _log = const [];
+  List<ChoreLog> get log => _log;
+
+  bool _loaded = false;
+  bool get loaded => _loaded;
+
+  String? _error;
+  String? get error => _error;
+
+  String get _today => Day.of(_now());
+
+  /// Son güne kalan gün; negatifse gecikmiş.
+  int daysLeft(Chore chore) => Day.between(_today, chore.due);
+
+  /// Bir işin yapıldığı gün: 0 bugün, 1 dün...
+  int daysAgo(ChoreLog entry) => Day.between(Day.of(entry.doneAt), _today);
+
+  /// Sıradaki kişi evden ayrıldıysa sıra ilk üyeye geçer.
+  Member turnOf(Chore chore, Home home) => home.members.firstWhere(
+    (m) => m.id == chore.turn,
+    orElse: () => home.members.first,
+  );
+
+  bool isMine(Chore chore, Home home) => turnOf(chore, home).id == _userId;
+
+  /// Bugün veya daha önce bitmesi gereken, sırası bende olan işler.
+  int waitingForMe(Home home) =>
+      _all.where((c) => isMine(c, home) && daysLeft(c) <= 0).length;
+
+  int doneCount(String memberId) =>
+      _log.where((e) => e.doneBy == memberId).length;
+
+  /// Başlık boşsa eklemez ve `false` döner.
+  bool add({
+    required String title,
+    required int everyDays,
+    required String turn,
+  }) {
+    final clean = title.trim();
+    if (clean.isEmpty) return false;
+    _write(
+      _chores.add(
+        _homeId,
+        _userId,
+        title: clean,
+        everyDays: everyDays,
+        turn: turn,
+        due: _today,
+      ),
+    );
+    return true;
+  }
+
+  /// İşi kim yaparsa yapsın sıra, sıradaki kişiden sonrakine geçer.
+  void complete(Chore chore, Home home) {
+    final at = home.members.indexOf(turnOf(chore, home));
+    final next = home.members[(at + 1) % home.members.length];
+    _write(
+      _chores.complete(
+        _homeId,
+        _userId,
+        chore,
+        nextTurn: next.id,
+        nextDue: Day.add(_today, chore.everyDays),
+      ),
+    );
+  }
+
+  void undo(Chore chore, Home home) => _write(
+    _chores.undoComplete(
+      _homeId,
+      Chore(
+        id: chore.id,
+        title: chore.title,
+        everyDays: chore.everyDays,
+        turn: turnOf(chore, home).id,
+        due: chore.due,
+        round: chore.round,
+      ),
+    ),
+  );
+
+  void delete(Chore chore) => _write(_chores.delete(_homeId, chore));
+
+  // Beklenmez: çevrimdışıyken onay gelmez ama yazma yerelde görünür.
+  void _write(Future<void> work) {
+    unawaited(
+      work.catchError((Object e) {
+        debugPrint('Ev işi yazma hatası: $e');
+        _setError(
+          'Son değişiklik kaydedilemedi. Başkası senden önce yapmış olabilir.',
+        );
+      }),
+    );
+  }
+
+  void _setError(String message) {
+    if (_disposed) return;
+    _error = message;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _choreSub.cancel();
+    _logSub.cancel();
+    super.dispose();
+  }
+}
