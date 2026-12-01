@@ -12,7 +12,20 @@
           "package_name": "com.roomies.roomies"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "348829761572-1fjafcg7mu7ptn8gu034t3ar1rqdunls.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.roomies.roomies",
+            "certificate_hash": "1e674d0599b75eeb68055a7fb20c31ceb46da7d9"
+          }
+        },
+        {
+          "client_id": "348829761572-6o3kd58fpvf3ja037alqjoilif4hdde2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBtldVuVryY5GiSdVTwEvKTvV6sG0I40YM"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "348829761572-6o3kd58fpvf3ja037alqjoilif4hdde2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
