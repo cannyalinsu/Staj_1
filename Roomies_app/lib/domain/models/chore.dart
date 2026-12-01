@@ -25,6 +25,7 @@ class Chore {
     required this.due,
     required this.round,
     this.createdBy = '',
+    this.pending = false,
   });
 
   final String id;
@@ -41,6 +42,9 @@ class Chore {
   final int round;
 
   final String createdBy;
+
+  /// Değişiklik henüz sunucuya ulaşmadı.
+  final bool pending;
 }
 
 class ChoreLog {

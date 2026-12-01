@@ -15,8 +15,10 @@ import '../../session/view_models/session_view_model.dart';
 import '../view_models/chores_view_model.dart';
 import '../view_models/home_alerts.dart';
 import '../view_models/lists_view_model.dart';
+import '../view_models/sync_view_model.dart';
 import 'chores_section.dart';
 import 'list_paper.dart';
+import 'sync_strip.dart';
 
 /// Evin kapısı: ev arkadaşları, ortak listeler ve ev işleri.
 class HomeScreen extends StatefulWidget {
@@ -27,6 +29,7 @@ class HomeScreen extends StatefulWidget {
     required this.createLists,
     required this.createChores,
     required this.createAlerts,
+    required this.createSync,
   });
 
   final SessionViewModel session;
@@ -34,6 +37,7 @@ class HomeScreen extends StatefulWidget {
   final ListsViewModel Function() createLists;
   final ChoresViewModel Function() createChores;
   final HomeAlerts Function() createAlerts;
+  final SyncViewModel Function(ListsViewModel, ChoresViewModel) createSync;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -43,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final _lists = widget.createLists();
   late final _chores = widget.createChores();
   late final _alerts = widget.createAlerts();
+  late final _sync = widget.createSync(_lists, _chores);
   late final StreamSubscription<AlertTab> _tapSub;
   late int _tab = (_alerts.takeLaunchTab() ?? AlertTab.lists).index;
 
@@ -88,6 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _tapSub.cancel();
+    _sync.dispose();
     _lists.dispose();
     _chores.dispose();
     super.dispose();
@@ -194,6 +200,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       children: [
+        SyncStrip(viewModel: _sync),
         MagnetLetters(home.name, size: 44),
         const SizedBox(height: 24),
         Wrap(
@@ -208,18 +215,23 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 28),
         if (_tab == 1)
           ListenableBuilder(
-            listenable: _chores,
+            listenable: Listenable.merge([_chores, _sync]),
             builder: (context, _) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 error(_chores.error),
-                ChoresSection(viewModel: _chores, home: home, userId: userId),
+                ChoresSection(
+                  viewModel: _chores,
+                  home: home,
+                  userId: userId,
+                  sync: _sync,
+                ),
               ],
             ),
           )
         else
           ListenableBuilder(
-            listenable: _lists,
+            listenable: Listenable.merge([_lists, _sync]),
             builder: (context, _) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -230,6 +242,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     list: list,
                     home: home,
                     userId: userId,
+                    sync: _sync,
                   ),
                   const SizedBox(height: 24),
                 ],

@@ -5,6 +5,7 @@ import '../../../../domain/models/home.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/door.dart';
 import '../view_models/chores_view_model.dart';
+import '../view_models/sync_view_model.dart';
 
 const _frequencies = {
   1: 'Her gün',
@@ -22,11 +23,13 @@ class ChoresSection extends StatelessWidget {
     required this.viewModel,
     required this.home,
     required this.userId,
+    required this.sync,
   });
 
   final ChoresViewModel viewModel;
   final Home home;
   final String userId;
+  final SyncViewModel sync;
 
   void _complete(BuildContext context, Chore chore) {
     viewModel.complete(chore, home);
@@ -105,6 +108,7 @@ class ChoresSection extends StatelessWidget {
                   turn: viewModel.turnOf(chore, home),
                   mine: viewModel.isMine(chore, home),
                   daysLeft: viewModel.daysLeft(chore),
+                  waiting: chore.pending && !sync.online,
                   onDone: () => _complete(context, chore),
                   onDelete: () => _delete(context, chore),
                 ),
@@ -133,6 +137,7 @@ class _ChoreRow extends StatelessWidget {
     required this.turn,
     required this.mine,
     required this.daysLeft,
+    required this.waiting,
     required this.onDone,
     required this.onDelete,
   });
@@ -141,6 +146,7 @@ class _ChoreRow extends StatelessWidget {
   final Member turn;
   final bool mine;
   final int daysLeft;
+  final bool waiting;
   final VoidCallback onDone;
   final VoidCallback onDelete;
 
@@ -188,8 +194,8 @@ class _ChoreRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  _frequencies[chore.everyDays] ??
-                      '${chore.everyDays} günde bir',
+                  '${_frequencies[chore.everyDays] ?? '${chore.everyDays} günde bir'}'
+                  '${waiting ? ' · gönderilecek' : ''}',
                   style: TextStyle(fontSize: 13, color: p.inkSoft),
                 ),
               ],

@@ -31,14 +31,17 @@ class FirestoreItemsRepository implements ItemsRepository {
 
   @override
   Stream<List<ListItem>> watchItems(String homeId) =>
-      _items(homeId).orderBy('createdAt').snapshots().map((snapshot) {
-        final items = <ListItem>[];
-        for (final doc in snapshot.docs) {
-          final item = _toItem(doc);
-          if (item != null) items.add(item);
-        }
-        return items;
-      });
+      _items(homeId)
+          .orderBy('createdAt')
+          .snapshots(includeMetadataChanges: true)
+          .map((snapshot) {
+            final items = <ListItem>[];
+            for (final doc in snapshot.docs) {
+              final item = _toItem(doc);
+              if (item != null) items.add(item);
+            }
+            return items;
+          });
 
   @override
   Future<void> add(String homeId, String userId, ListKind list, String text) =>
@@ -80,6 +83,7 @@ class FirestoreItemsRepository implements ItemsRepository {
       createdBy: data['createdBy'] as String? ?? '',
       createdAt: created.toDate(),
       doneBy: data['doneBy'] as String?,
+      pending: doc.metadata.hasPendingWrites,
     );
   }
 }

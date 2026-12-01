@@ -4,12 +4,14 @@ import 'data/repositories/auth_repository.dart';
 import 'data/repositories/chores_repository.dart';
 import 'data/repositories/home_repository.dart';
 import 'data/repositories/items_repository.dart';
+import 'data/services/connectivity_service.dart';
 import 'data/services/notification_service.dart';
 import 'ui/core/themes/app_theme.dart';
 import 'ui/core/widgets/door.dart';
 import 'ui/features/home/view_models/chores_view_model.dart';
 import 'ui/features/home/view_models/home_alerts.dart';
 import 'ui/features/home/view_models/lists_view_model.dart';
+import 'ui/features/home/view_models/sync_view_model.dart';
 import 'ui/features/home/views/home_screen.dart';
 import 'ui/features/home_setup/view_models/home_setup_view_model.dart';
 import 'ui/features/home_setup/views/home_setup_screen.dart';
@@ -25,6 +27,7 @@ class RoomiesApp extends StatefulWidget {
     required this.items,
     required this.chores,
     required this.notifications,
+    required this.connectivity,
   });
 
   final AuthRepository auth;
@@ -32,6 +35,7 @@ class RoomiesApp extends StatefulWidget {
   final ItemsRepository items;
   final ChoresRepository chores;
   final NotificationService notifications;
+  final ConnectivityService connectivity;
 
   @override
   State<RoomiesApp> createState() => _RoomiesAppState();
@@ -92,6 +96,11 @@ class _RoomiesAppState extends State<RoomiesApp> {
             items: widget.items,
             homeId: _session.home!.id,
             userId: _session.user!.id,
+          ),
+          createSync: (lists, chores) => SyncViewModel(
+            connectivity: widget.connectivity,
+            lists: lists,
+            chores: chores,
           ),
           createAlerts: () => HomeAlerts(service: widget.notifications),
           createChores: () => ChoresViewModel(

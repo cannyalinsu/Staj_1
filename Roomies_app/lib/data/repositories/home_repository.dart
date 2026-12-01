@@ -35,6 +35,9 @@ class FirestoreHomeRepository implements HomeRepository {
 
   static const _colors = 6;
 
+  /// İnternet yoksa kullanıcı uzun beklemesin.
+  static const _timeout = Duration(seconds: 10);
+
   final FirebaseFirestore _db;
 
   DocumentReference<Map<String, dynamic>> _user(String id) =>
@@ -114,7 +117,7 @@ class FirestoreHomeRepository implements HomeRepository {
       });
       tx.set(_invite(code), {'homeId': home.id});
       tx.set(_user(user.id), {'homeId': home.id});
-    });
+    }, timeout: _timeout);
   }
 
   @override
@@ -133,7 +136,7 @@ class FirestoreHomeRepository implements HomeRepository {
         'joinCode': code,
       });
       tx.set(_user(user.id), {'homeId': homeId});
-    });
+    }, timeout: _timeout);
   }
 
   @override
@@ -156,7 +159,7 @@ class FirestoreHomeRepository implements HomeRepository {
         });
       }
       tx.set(_user(user.id), {'homeId': null});
-    });
+    }, timeout: _timeout);
   }
 
   /// Ev silinince alt koleksiyon kendiliğinden silinmez.

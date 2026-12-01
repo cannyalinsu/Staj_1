@@ -19,6 +19,10 @@ class SessionViewModel extends ChangeNotifier {
   final HomeRepository _homes;
   late final StreamSubscription<AppUser?> _userSub;
   StreamSubscription<Home?>? _homeSub;
+  Timer? _slow;
+
+  /// Çevrimdışıyken önbellekte ev yoksa sonsuza dek beklenmez.
+  static const loadTimeout = Duration(seconds: 12);
 
   SessionStage _stage = SessionStage.loading;
   SessionStage get stage => _stage;
@@ -30,6 +34,7 @@ class SessionViewModel extends ChangeNotifier {
   Home? get home => _home;
 
   void _onUser(AppUser? user) {
+    _slow?.cancel();
     _homeSub?.cancel();
     _homeSub = null;
     _user = user;
@@ -43,7 +48,11 @@ class SessionViewModel extends ChangeNotifier {
 
   void _listenHome(AppUser user) {
     _set(SessionStage.loading);
+    _slow = Timer(loadTimeout, () {
+      if (_stage == SessionStage.loading) _fail();
+    });
     _homeSub = _homes.watchHome(user.id).listen((home) {
+      _slow?.cancel();
       _home = home;
       _set(home == null ? SessionStage.noHome : SessionStage.home);
     }, onError: (_) => _fail());
@@ -75,6 +84,7 @@ class SessionViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _slow?.cancel();
     _userSub.cancel();
     _homeSub?.cancel();
     super.dispose();

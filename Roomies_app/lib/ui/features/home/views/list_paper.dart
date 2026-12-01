@@ -5,6 +5,7 @@ import '../../../../domain/models/list_item.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/door.dart';
 import '../view_models/lists_view_model.dart';
+import '../view_models/sync_view_model.dart';
 
 /// Kapıya iliştirilmiş ortak liste.
 class ListPaper extends StatefulWidget {
@@ -14,12 +15,14 @@ class ListPaper extends StatefulWidget {
     required this.list,
     required this.home,
     required this.userId,
+    required this.sync,
   });
 
   final ListsViewModel viewModel;
   final ListKind list;
   final Home home;
   final String userId;
+  final SyncViewModel sync;
 
   @override
   State<ListPaper> createState() => _ListPaperState();
@@ -66,6 +69,12 @@ class _ListPaperState extends State<ListPaper> {
 
     Widget row(ListItem item) {
       final by = item.doneBy ?? item.createdBy;
+      final waiting = item.pending && !widget.sync.online;
+      final what = !item.done
+          ? _who(by, me: 'ekledin', other: 'ekledi')
+          : _shopping
+          ? _who(by, me: 'aldın', other: 'aldı')
+          : _who(by, me: 'yaptın', other: 'yaptı');
       return _ItemRow(
         key: ValueKey(item.id),
         item: item,
@@ -73,11 +82,7 @@ class _ListPaperState extends State<ListPaper> {
           final m? => p.magnets[m.color],
           null => p.inkSoft,
         },
-        caption: !item.done
-            ? _who(by, me: 'ekledin', other: 'ekledi')
-            : _shopping
-            ? _who(by, me: 'aldın', other: 'aldı')
-            : _who(by, me: 'yaptın', other: 'yaptı'),
+        caption: waiting ? '$what · gönderilecek' : what,
         fresh: vm.isFresh(item),
         onToggle: () => vm.toggle(item),
         onDelete: () => vm.delete(item),

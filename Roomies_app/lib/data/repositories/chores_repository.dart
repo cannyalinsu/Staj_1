@@ -52,7 +52,7 @@ class FirestoreChoresRepository implements ChoresRepository {
   Stream<List<Chore>> watchChores(String homeId) =>
       _chores(homeId)
           .orderBy('createdAt')
-          .snapshots()
+          .snapshots(includeMetadataChanges: true)
           .map(
             (snapshot) => [
               for (final doc in snapshot.docs)
@@ -64,6 +64,7 @@ class FirestoreChoresRepository implements ChoresRepository {
                   due: doc.data()['due'] as String? ?? '2000-01-01',
                   round: (doc.data()['round'] as num?)?.toInt() ?? 0,
                   createdBy: doc.data()['createdBy'] as String? ?? '',
+                  pending: doc.metadata.hasPendingWrites,
                 ),
             ],
           );

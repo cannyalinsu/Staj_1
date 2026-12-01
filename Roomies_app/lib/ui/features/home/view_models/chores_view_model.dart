@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
 import '../../../../data/repositories/chores_repository.dart';
 import '../../../../domain/models/chore.dart';
 import '../../../../domain/models/home.dart';
+import 'write_tracker.dart';
 
 /// Ev işleri: sıra, son gün ve geçmiş.
 class ChoresViewModel extends ChangeNotifier {
@@ -16,7 +18,8 @@ class ChoresViewModel extends ChangeNotifier {
   }) : _now = now ?? DateTime.now {
     void fail(Object e) {
       debugPrint('Ev işi hatası: $e');
-      _setError('Ev işleri yüklenemedi. Uygulamayı yeniden aç.');
+      _loadError = 'Ev işleri yüklenemedi. Uygulamayı yeniden aç.';
+      notifyListeners();
     }
 
     _choreSub = _chores.watchChores(_homeId).listen(_onChores, onError: fail);
@@ -37,7 +40,6 @@ class ChoresViewModel extends ChangeNotifier {
   final DateTime Function() _now;
   late final StreamSubscription<List<Chore>> _choreSub;
   late final StreamSubscription<List<ChoreLog>> _logSub;
-  bool _disposed = false;
 
   /// Sıra, başkasının işlemiyle bana geçti.
   void Function(Chore chore)? onTurnToMe;
@@ -54,8 +56,19 @@ class ChoresViewModel extends ChangeNotifier {
   bool _loaded = false;
   bool get loaded => _loaded;
 
-  String? _error;
-  String? get error => _error;
+  late final _writes = WriteTracker(
+    errorText:
+        'Son değişiklik kaydedilemedi. Başkası senden önce yapmış olabilir.',
+    onChange: notifyListeners,
+  );
+
+  /// Sunucuya ulaşmamış değişiklikler. Uygulama yeniden açıldıysa yazma
+  /// beklenmez ama kayıt hâlâ bekliyor görünür; büyük olan doğrudur.
+  int get pendingCount =>
+      max(_writes.inFlight, _all.where((c) => c.pending).length);
+
+  String? _loadError;
+  String? get error => _writes.error ?? _loadError;
 
   String get _today => Day.of(_now());
 
@@ -96,7 +109,7 @@ class ChoresViewModel extends ChangeNotifier {
     }
     _all = [...chores]..sort((a, b) => a.due.compareTo(b.due));
     _loaded = true;
-    _error = null;
+    _loadError = null;
     notifyListeners();
     for (final c in mine) {
       onTurnToMe?.call(c);
@@ -158,27 +171,11 @@ class ChoresViewModel extends ChangeNotifier {
 
   void delete(Chore chore) => _write(_chores.delete(_homeId, chore));
 
-  // Beklenmez: çevrimdışıyken onay gelmez ama yazma yerelde görünür.
-  void _write(Future<void> work) {
-    unawaited(
-      work.catchError((Object e) {
-        debugPrint('Ev işi yazma hatası: $e');
-        _setError(
-          'Son değişiklik kaydedilemedi. Başkası senden önce yapmış olabilir.',
-        );
-      }),
-    );
-  }
-
-  void _setError(String message) {
-    if (_disposed) return;
-    _error = message;
-    notifyListeners();
-  }
+  void _write(Future<void> work) => _writes.run(work);
 
   @override
   void dispose() {
-    _disposed = true;
+    _writes.dispose();
     _choreSub.cancel();
     _logSub.cancel();
     super.dispose();

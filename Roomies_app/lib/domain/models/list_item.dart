@@ -9,6 +9,7 @@ class ListItem {
     required this.createdBy,
     required this.createdAt,
     this.doneBy,
+    this.pending = false,
   });
 
   final String id;
@@ -19,6 +20,9 @@ class ListItem {
 
   /// Tamamlayan kişi; `null` ise madde açık.
   final String? doneBy;
+
+  /// Değişiklik henüz sunucuya ulaşmadı.
+  final bool pending;
 
   bool get done => doneBy != null;
 }

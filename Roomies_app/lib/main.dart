@@ -6,6 +6,7 @@ import 'data/repositories/auth_repository.dart';
 import 'data/repositories/chores_repository.dart';
 import 'data/repositories/home_repository.dart';
 import 'data/repositories/items_repository.dart';
+import 'data/services/connectivity_service.dart';
 import 'data/services/notification_service.dart';
 import 'firebase_options.dart';
 
@@ -26,6 +27,7 @@ Future<void> main() async {
       items: FirestoreItemsRepository(),
       chores: FirestoreChoresRepository(),
       notifications: notifications,
+      connectivity: DeviceConnectivityService(),
     ),
   );
 }

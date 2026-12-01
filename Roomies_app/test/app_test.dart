@@ -7,6 +7,7 @@ import 'package:roomies/data/repositories/auth_repository.dart';
 import 'package:roomies/data/repositories/chores_repository.dart';
 import 'package:roomies/data/repositories/home_repository.dart';
 import 'package:roomies/data/repositories/items_repository.dart';
+import 'package:roomies/data/services/connectivity_service.dart';
 import 'package:roomies/data/services/notification_service.dart';
 import 'package:roomies/domain/invite_code.dart';
 import 'package:roomies/domain/models/app_user.dart';
@@ -14,6 +15,8 @@ import 'package:roomies/domain/models/chore.dart';
 import 'package:roomies/domain/models/home.dart';
 import 'package:roomies/domain/models/list_item.dart';
 import 'package:roomies/ui/features/home/view_models/home_alerts.dart';
+import 'package:roomies/ui/features/home/view_models/sync_view_model.dart';
+import 'package:roomies/ui/features/session/view_models/session_view_model.dart';
 
 class FakeAuth implements AuthRepository {
   final _users = StreamController<AppUser?>();
@@ -81,6 +84,9 @@ class FakeItems implements ItemsRepository {
   final _stream = StreamController<List<ListItem>>.broadcast();
   List<ListItem> items = [];
   bool fail = false;
+
+  /// Doluysa yazmalar sunucu onayını bekler.
+  Completer<void>? ack;
   int _next = 0;
 
   void _emit() => _stream.add(List.of(items));
@@ -106,9 +112,24 @@ class FakeItems implements ItemsRepository {
         text: text,
         createdBy: userId,
         createdAt: DateTime(2026),
+        pending: ack != null,
       ),
     );
     _emit();
+    if (ack case final ack?) {
+      await ack.future;
+      items = [
+        for (final i in items)
+          ListItem(
+            id: i.id,
+            list: i.list,
+            text: i.text,
+            createdBy: i.createdBy,
+            createdAt: i.createdAt,
+          ),
+      ];
+      _emit();
+    }
   }
 
   @override
@@ -234,6 +255,24 @@ class FakeChores implements ChoresRepository {
   }
 }
 
+class FakeConnectivity implements ConnectivityService {
+  final _stream = StreamController<bool>.broadcast();
+
+  void set(bool online) => _stream.add(online);
+
+  @override
+  Stream<bool> watchOnline() async* {
+    yield true;
+    yield* _stream.stream;
+  }
+}
+
+/// Önbellekte ev olmayan, sunucuya da ulaşamayan durum.
+class SilentHomes extends FakeHomes {
+  @override
+  Stream<Home?> watchHome(String userId) => StreamController<Home?>().stream;
+}
+
 class FakeNotifications implements NotificationService {
   final _taps = StreamController<AlertTab>.broadcast();
   final shown = <String>[];
@@ -266,21 +305,27 @@ class FakeNotifications implements NotificationService {
 }
 
 void main() {
+  late FakeConnectivity network;
   late FakeNotifications notes;
   late FakeChores chores;
   late FakeAuth auth;
   late FakeItems items;
   late FakeHomes homes;
 
-  Future<void> start(WidgetTester tester, {AppUser? user}) async {
+  Future<void> start(
+    WidgetTester tester, {
+    AppUser? user,
+    FakeHomes? withHomes,
+  }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     auth = FakeAuth();
-    homes = FakeHomes();
+    homes = withHomes ?? FakeHomes();
     items = FakeItems();
     chores = FakeChores();
     notes = FakeNotifications();
+    network = FakeConnectivity();
     await tester.pumpWidget(
       RoomiesApp(
         auth: auth,
@@ -288,9 +333,11 @@ void main() {
         items: items,
         chores: chores,
         notifications: notes,
+        connectivity: network,
       ),
     );
     auth.emit(user);
+    if (withHomes != null) return tester.pump();
     await tester.pumpAndSettle();
   }
 
@@ -429,6 +476,57 @@ void main() {
     await tester.pumpAndSettle();
     await tapText(tester, 'Sil');
     expect(find.text('Banyo'), findsNothing);
+  });
+
+  testWidgets('çevrimdışı ekleme ve eşitlenme', (tester) async {
+    await start(tester, user: me);
+    await homes.joinHome(me, FakeHomes.code);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Çevrimdışı'), findsNothing);
+
+    network.set(false);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('bağlanınca gönderilir'), findsOneWidget);
+
+    items.ack = Completer();
+    for (final text in ['Süt', 'Ekmek']) {
+      await tester.enterText(find.byType(TextField).first, text);
+      await tester.tap(find.byTooltip('Alışverişe ekle'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Çevrimdışısın · 2 değişiklik bekliyor'), findsOneWidget);
+    expect(find.text('Sen ekledin · gönderilecek'), findsNWidgets(2));
+
+    network.set(true);
+    await tester.pumpAndSettle();
+    expect(find.text('2 değişiklik gönderiliyor'), findsOneWidget);
+
+    items.ack!.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Hepsi gönderildi'), findsOneWidget);
+    expect(find.text('Sen ekledin'), findsNWidgets(2));
+    await tester.pump(SyncViewModel.syncedFor);
+    await tester.pumpAndSettle();
+    expect(find.text('Hepsi gönderildi'), findsNothing);
+
+    // Çevrimiçi yazmada şerit çıkmaz.
+    items.ack = Completer();
+    await tester.enterText(find.byType(TextField).first, 'Su');
+    await tester.tap(find.byTooltip('Alışverişe ekle'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('gönder'), findsNothing);
+    items.ack!.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('eve ulaşılamazsa sonsuza dek beklenmez', (tester) async {
+    await start(tester, user: me, withHomes: SilentHomes());
+    await tester.pump(SessionViewModel.loadTimeout);
+    await tester.pumpAndSettle();
+    expect(find.text('Tekrar dene'), findsOneWidget);
+    auth.emit(null);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('bildirimler', (tester) async {

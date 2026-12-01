@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
 import '../../../../data/repositories/items_repository.dart';
 import '../../../../domain/models/list_item.dart';
+import 'write_tracker.dart';
 
 /// Evin ortak listeleri; herkesin değişikliği anında gelir.
 class ListsViewModel extends ChangeNotifier {
@@ -18,7 +20,8 @@ class ListsViewModel extends ChangeNotifier {
           _onItems,
           onError: (Object e) {
             debugPrint('Liste hatası: $e');
-            _setError('Listeler yüklenemedi. Uygulamayı yeniden aç.');
+            _loadError = 'Listeler yüklenemedi. Uygulamayı yeniden aç.';
+            notifyListeners();
           },
         );
   }
@@ -29,7 +32,6 @@ class ListsViewModel extends ChangeNotifier {
   final String _homeId;
   final String _userId;
   late final StreamSubscription<List<ListItem>> _sub;
-  bool _disposed = false;
 
   /// Ekran açıldıktan sonra başkalarının eklediği maddeler.
   void Function(List<ListItem> items)? onRemoteItems;
@@ -39,8 +41,18 @@ class ListsViewModel extends ChangeNotifier {
   bool _loaded = false;
   bool get loaded => _loaded;
 
-  String? _error;
-  String? get error => _error;
+  late final _writes = WriteTracker(
+    errorText: 'Son değişiklik kaydedilemedi.',
+    onChange: notifyListeners,
+  );
+
+  /// Sunucuya ulaşmamış değişiklikler. Uygulama yeniden açıldıysa yazma
+  /// beklenmez ama kayıt hâlâ bekliyor görünür; büyük olan doğrudur.
+  int get pendingCount =>
+      max(_writes.inFlight, _all.where((i) => i.pending).length);
+
+  String? _loadError;
+  String? get error => _writes.error ?? _loadError;
 
   /// Ekran açıkken başkasının eklediği maddeler; bir kez vurgulanır.
   final Set<String> _fresh = {};
@@ -64,7 +76,7 @@ class ListsViewModel extends ChangeNotifier {
     }
     _all = items;
     _loaded = true;
-    _error = null;
+    _loadError = null;
     notifyListeners();
   }
 
@@ -83,25 +95,11 @@ class ListsViewModel extends ChangeNotifier {
 
   void delete(ListItem item) => _write(_items.delete(_homeId, [item]));
 
-  // Beklenmez: çevrimdışıyken onay gelmez ama yazma yerelde görünür.
-  void _write(Future<void> work) {
-    unawaited(
-      work.catchError((Object e) {
-        debugPrint('Yazma hatası: $e');
-        _setError('Son değişiklik kaydedilemedi.');
-      }),
-    );
-  }
-
-  void _setError(String message) {
-    if (_disposed) return;
-    _error = message;
-    notifyListeners();
-  }
+  void _write(Future<void> work) => _writes.run(work);
 
   @override
   void dispose() {
-    _disposed = true;
+    _writes.dispose();
     _sub.cancel();
     super.dispose();
   }
