@@ -17,6 +17,7 @@ import 'package:roomies/domain/models/expense.dart';
 import 'package:roomies/domain/models/home.dart';
 import 'package:roomies/domain/models/list_item.dart';
 import 'package:roomies/domain/money.dart';
+import 'package:roomies/ui/core/themes/app_theme.dart';
 import 'package:roomies/ui/features/home/view_models/home_alerts.dart';
 import 'package:roomies/ui/features/home/view_models/sync_view_model.dart';
 import 'package:roomies/ui/features/session/view_models/session_view_model.dart';
@@ -639,6 +640,68 @@ void main() {
     await tester.pumpAndSettle();
     await tapText(tester, 'Evden ayrıl');
     expect(find.textContaining('hesabın kapanmadı'), findsOneWidget);
+  });
+
+  testWidgets('erişilebilirlik: dokunma alanı ve etiketler', (tester) async {
+    final handle = tester.ensureSemantics();
+    await start(tester, user: me);
+    Future<void> check() async {
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    }
+
+    await check();
+    await homes.joinHome(me, FakeHomes.code);
+    await items.add('h1', 'u2', ListKind.shopping, 'Süt');
+    await tester.pumpAndSettle();
+    await check();
+    await tapText(tester, 'Ev işleri');
+    await chores.add(
+      'h1',
+      'u1',
+      title: 'Çöp',
+      everyDays: 7,
+      turn: 'u1',
+      due: '2026-01-01',
+    );
+    await tester.pumpAndSettle();
+    await check();
+    await expenses.add(
+      'h1',
+      'u1',
+      kind: ExpenseKind.expense,
+      title: 'Pizza',
+      amount: 5000,
+      paidBy: 'u1',
+      shares: ['u1', 'u2'],
+    );
+    await tapText(tester, 'Masraflar');
+    await check();
+    handle.dispose();
+  });
+
+  test('renk kontrastı', () {
+    double ratio(Color a, Color b) {
+      final x = a.computeLuminance() + 0.05;
+      final y = b.computeLuminance() + 0.05;
+      return x > y ? x / y : y / x;
+    }
+
+    for (final p in [DoorPalette.light, DoorPalette.dark]) {
+      for (final (name, a, b) in [
+        ('mürekkep', p.ink, p.paper),
+        ('soluk mürekkep', p.inkSoft, p.paper),
+        ('hata', p.error, p.paper),
+        ('kapı yazısı', p.onDoor, p.door),
+        ('kapı gölge yazısı', p.onDoor, p.doorShade),
+        for (final (i, m) in p.magnets.indexed) ...[
+          ('mıknatıs $i kağıtta', m, p.paper),
+          ('mıknatıs $i üstünde beyaz', Colors.white, m),
+        ],
+      ]) {
+        expect(ratio(a, b), greaterThanOrEqualTo(4.5), reason: name);
+      }
+    }
   });
 
   test('para yazımı', () {

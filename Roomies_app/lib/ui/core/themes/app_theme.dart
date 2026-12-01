@@ -55,7 +55,7 @@ class DoorPalette extends ThemeExtension<DoorPalette> {
     doorShade: Color(0xFF0F2522),
     onDoor: Color(0xFFDDEFEA),
     chrome: Color(0xFF6F827D),
-    paper: Color(0xFFEFE8D6),
+    paper: Color(0xFFF5EFE0),
     ink: Color(0xFF1E2422),
     inkSoft: Color(0xFF555C59),
     error: Color(0xFFA3221A),
@@ -108,6 +108,49 @@ abstract final class AppTheme {
         ),
       ),
     ),
+    // Hazır Material yüzeyleri de kağıt olsun; koyu temada okunur kalsın.
+    dialogTheme: DialogThemeData(
+      backgroundColor: p.paper,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      titleTextStyle: TextStyle(
+        fontFamily: display,
+        fontSize: 22,
+        fontWeight: FontWeight.w800,
+        color: p.ink,
+      ),
+      contentTextStyle: TextStyle(
+        fontFamily: display,
+        fontSize: 16,
+        color: p.ink,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: p.ink,
+        textStyle: const TextStyle(
+          fontFamily: display,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: p.paper,
+      labelTextStyle: WidgetStatePropertyAll(
+        TextStyle(fontFamily: display, fontSize: 16, color: p.ink),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: p.paper,
+      actionTextColor: p.magnets[0],
+      contentTextStyle: TextStyle(
+        fontFamily: display,
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        color: p.ink,
+      ),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: p.onDoor),
     extensions: [p],
   );
 }
