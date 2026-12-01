@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'app.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/home_repository.dart';
+import 'data/repositories/items_repository.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
@@ -13,6 +14,7 @@ Future<void> main() async {
     RoomiesApp(
       auth: FirebaseAuthRepository(),
       homes: FirestoreHomeRepository(),
+      items: FirestoreItemsRepository(),
     ),
   );
 }

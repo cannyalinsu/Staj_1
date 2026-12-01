@@ -67,6 +67,28 @@ service cloud.firestore {
       // Davet kodu da aynı anda silinmeli.
       allow delete: if signedIn() && resource.data.memberIds == [uid()]
         && !existsAfter(invitePath(resource.data.inviteCode));
+
+      // Ortak liste maddeleri: yalnızca ev üyeleri.
+      match /items/{itemId} {
+        function isMember() {
+          return signedIn() && uid() in get(homePath(homeId)).data.memberIds;
+        }
+        allow read: if isMember();
+        allow create: if isMember()
+          && request.resource.data.keys().hasOnly(['list', 'text', 'createdBy', 'createdAt', 'doneBy'])
+          && request.resource.data.list in ['shopping', 'todo']
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 80
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.doneBy == null;
+        // Kimse başkası adına işaretleyemez.
+        allow update: if isMember()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['doneBy'])
+          && request.resource.data.doneBy in [null, uid()];
+        allow delete: if isMember();
+      }
     }
 
     // Listelenemez; var olan kodun evi değiştirilemez.

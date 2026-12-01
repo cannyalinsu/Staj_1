@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/home_repository.dart';
+import 'data/repositories/items_repository.dart';
 import 'ui/core/themes/app_theme.dart';
 import 'ui/core/widgets/door.dart';
+import 'ui/features/home/view_models/lists_view_model.dart';
 import 'ui/features/home/views/home_screen.dart';
 import 'ui/features/home_setup/view_models/home_setup_view_model.dart';
 import 'ui/features/home_setup/views/home_setup_screen.dart';
@@ -12,10 +14,16 @@ import 'ui/features/sign_in/view_models/sign_in_view_model.dart';
 import 'ui/features/sign_in/views/sign_in_screen.dart';
 
 class RoomiesApp extends StatefulWidget {
-  const RoomiesApp({super.key, required this.auth, required this.homes});
+  const RoomiesApp({
+    super.key,
+    required this.auth,
+    required this.homes,
+    required this.items,
+  });
 
   final AuthRepository auth;
   final HomeRepository homes;
+  final ItemsRepository items;
 
   @override
   State<RoomiesApp> createState() => _RoomiesAppState();
@@ -54,8 +62,14 @@ class _RoomiesAppState extends State<RoomiesApp> {
           onSignOut: _session.signOut,
         ),
         SessionStage.home => HomeScreen(
+          key: ValueKey(_session.home!.id),
           session: _session,
           home: _session.home!,
+          createViewModel: () => ListsViewModel(
+            items: widget.items,
+            homeId: _session.home!.id,
+            userId: _session.user!.id,
+          ),
         ),
         SessionStage.error => Door(
           children: [

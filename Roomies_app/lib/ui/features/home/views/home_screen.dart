@@ -5,16 +5,52 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../../domain/invite_code.dart';
 import '../../../../domain/models/home.dart';
+import '../../../../domain/models/list_item.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/door.dart';
 import '../../session/view_models/session_view_model.dart';
+import '../view_models/lists_view_model.dart';
+import 'list_paper.dart';
 
-/// Evin kapısı: ev arkadaşları ve davet kağıdı.
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.session, required this.home});
+/// Evin kapısı: ev arkadaşları ve ortak listeler.
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    required this.session,
+    required this.home,
+    required this.createViewModel,
+  });
 
   final SessionViewModel session;
   final Home home;
+  final ListsViewModel Function() createViewModel;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late final _lists = widget.createViewModel();
+
+  SessionViewModel get session => widget.session;
+  Home get home => widget.home;
+
+  @override
+  void dispose() {
+    _lists.dispose();
+    super.dispose();
+  }
+
+  void _invite() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: _InvitePaper(home: home),
+    ),
+  );
 
   Future<void> _leave(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -53,6 +89,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = DoorPalette.of(context);
+    final alone = home.members.length == 1;
     return Door(
       trailing: PopupMenuButton<VoidCallback>(
         tooltip: 'Menü',
@@ -75,10 +112,41 @@ class HomeScreen extends StatelessWidget {
           children: [
             for (final m in home.members)
               _MemberMagnet(member: m, isMe: m.id == session.user?.id),
+            if (!alone) _InviteMagnet(onTap: _invite),
           ],
         ),
-        const SizedBox(height: 32),
-        _InvitePaper(home: home),
+        const SizedBox(height: 28),
+        ListenableBuilder(
+          listenable: _lists,
+          builder: (context, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (_lists.error != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Text(
+                    _lists.error!,
+                    style: TextStyle(
+                      color: p.onDoor,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              for (final list in ListKind.values) ...[
+                ListPaper(
+                  viewModel: _lists,
+                  list: list,
+                  home: home,
+                  userId: session.user?.id ?? '',
+                ),
+                const SizedBox(height: 24),
+              ],
+            ],
+          ),
+        ),
+        // Tek başınayken davet hep görünür; sonra "Çağır" mıknatısında.
+        if (alone) _InvitePaper(home: home),
       ],
     );
   }
@@ -116,6 +184,48 @@ class _MemberMagnet extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _InviteMagnet extends StatelessWidget {
+  const _InviteMagnet({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = DoorPalette.of(context);
+    return SizedBox(
+      width: 80,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Column(
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: p.onDoor, width: 2),
+              ),
+              child: Icon(Icons.add, color: p.onDoor),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Çağır',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: p.onDoor,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

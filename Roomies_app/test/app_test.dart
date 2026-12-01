@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:roomies/app.dart';
 import 'package:roomies/data/repositories/auth_repository.dart';
 import 'package:roomies/data/repositories/home_repository.dart';
+import 'package:roomies/data/repositories/items_repository.dart';
 import 'package:roomies/domain/invite_code.dart';
 import 'package:roomies/domain/models/app_user.dart';
 import 'package:roomies/domain/models/home.dart';
+import 'package:roomies/domain/models/list_item.dart';
 
 class FakeAuth implements AuthRepository {
   final _users = StreamController<AppUser?>();
@@ -71,8 +73,69 @@ class FakeHomes implements HomeRepository {
   Future<void> leaveHome(AppUser user, Home home) async => _set(null);
 }
 
+class FakeItems implements ItemsRepository {
+  final _stream = StreamController<List<ListItem>>.broadcast();
+  List<ListItem> items = [];
+  bool fail = false;
+  int _next = 0;
+
+  void _emit() => _stream.add(List.of(items));
+
+  @override
+  Stream<List<ListItem>> watchItems(String homeId) async* {
+    yield List.of(items);
+    yield* _stream.stream;
+  }
+
+  @override
+  Future<void> add(
+    String homeId,
+    String userId,
+    ListKind list,
+    String text,
+  ) async {
+    if (fail) throw Exception('izin yok');
+    items.add(
+      ListItem(
+        id: 'i${_next++}',
+        list: list,
+        text: text,
+        createdBy: userId,
+        createdAt: DateTime(2026),
+      ),
+    );
+    _emit();
+  }
+
+  @override
+  Future<void> setDone(String homeId, ListItem item, String? doneBy) async {
+    items = [
+      for (final i in items)
+        i.id != item.id
+            ? i
+            : ListItem(
+                id: i.id,
+                list: i.list,
+                text: i.text,
+                createdBy: i.createdBy,
+                createdAt: i.createdAt,
+                doneBy: doneBy,
+              ),
+    ];
+    _emit();
+  }
+
+  @override
+  Future<void> delete(String homeId, List<ListItem> gone) async {
+    final ids = {for (final i in gone) i.id};
+    items = items.where((i) => !ids.contains(i.id)).toList();
+    _emit();
+  }
+}
+
 void main() {
   late FakeAuth auth;
+  late FakeItems items;
   late FakeHomes homes;
 
   Future<void> start(WidgetTester tester, {AppUser? user}) async {
@@ -81,7 +144,8 @@ void main() {
     addTearDown(tester.view.reset);
     auth = FakeAuth();
     homes = FakeHomes();
-    await tester.pumpWidget(RoomiesApp(auth: auth, homes: homes));
+    items = FakeItems();
+    await tester.pumpWidget(RoomiesApp(auth: auth, homes: homes, items: items));
     auth.emit(user);
     await tester.pumpAndSettle();
   }
@@ -133,6 +197,48 @@ void main() {
     expect(find.text('Sen'), findsOneWidget);
   });
 
+  testWidgets('ortak liste: ekle, işaretle, temizle, sil', (tester) async {
+    await start(tester, user: me);
+    await homes.joinHome(me, FakeHomes.code);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('tam takır'), findsOneWidget);
+
+    Future<void> add(String text) async {
+      await tester.enterText(find.byType(TextField).first, text);
+      await tester.tap(find.byTooltip('Alışverişe ekle'));
+      await tester.pumpAndSettle();
+    }
+
+    await add('   ');
+    expect(items.items, isEmpty);
+    await add(' Süt ');
+    expect(find.text('Süt'), findsOneWidget);
+    expect(find.text('Sen ekledin'), findsOneWidget);
+
+    // Diğer telefondan gelen madde.
+    await items.add('h1', 'u2', ListKind.shopping, 'Ekmek');
+    await items.add('h1', 'giden', ListKind.todo, 'Fatura');
+    await tester.pumpAndSettle();
+    expect(find.text('Ece ekledi'), findsOneWidget);
+    expect(find.text('Eski ev arkadaşı ekledi'), findsOneWidget);
+
+    await tapText(tester, 'Ekmek');
+    expect(find.text('Sen aldın'), findsOneWidget);
+    await tapText(tester, 'Alınanları temizle');
+    expect(find.text('Ekmek'), findsNothing);
+    await tester.tap(find.byTooltip('Süt: sil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Süt'), findsNothing);
+    expect(find.text('Fatura'), findsOneWidget);
+
+    items.fail = true;
+    await add('Peynir');
+    expect(find.textContaining('kaydedilemedi'), findsOneWidget);
+
+    await tapText(tester, 'Çağır');
+    expect(find.text(FakeHomes.code), findsOneWidget);
+  });
+
   testWidgets('boş ev adı kabul edilmez', (tester) async {
     await start(tester, user: me);
     await tapText(tester, 'Evi kur');
@@ -148,6 +254,8 @@ void main() {
       'Kadıköyünuzunisimliöğrencievi',
     );
     await tapText(tester, 'Evi kur');
+    await items.add('h1', 'u1', ListKind.todo, 'x' * 80);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
