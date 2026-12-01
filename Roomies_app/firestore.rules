@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function homePath(id) { return /databases/$(database)/documents/homes/$(id); }
+    function invitePath(code) { return /databases/$(database)/documents/invites/$(code); }
+
+    // Kullanıcının evi. Erişim hakkı vermez; sadece hangi evin açılacağını söyler.
+    match /users/{userId} {
+      allow get: if signedIn() && uid() == userId;
+      allow create, update: if signedIn() && uid() == userId
+        && request.resource.data.keys().hasOnly(['homeId'])
+        && (request.resource.data.homeId == null
+            || (request.resource.data.homeId is string
+                && request.resource.data.homeId.size() <= 40
+                && uid() in getAfter(homePath(request.resource.data.homeId)).data.memberIds));
+    }
+
+    match /homes/{homeId} {
+      function validMember(m) {
+        return m.keys().hasOnly(['name', 'color']) && m.keys().hasAll(['name', 'color'])
+          && m.name is string && m.name.size() >= 1 && m.name.size() <= 40
+          && m.color is int && m.color >= 0 && m.color < 6;
+      }
+
+      // Davet kodunu bilen kişi yalnızca kendini ekler.
+      function isJoin() {
+        let before = resource.data;
+        let after = request.resource.data;
+        return !(uid() in before.memberIds)
+          && after.diff(before).affectedKeys().hasOnly(['memberIds', 'members', 'joinCode'])
+          && after.joinCode == before.inviteCode
+          && after.memberIds == before.memberIds.concat([uid()])
+          && after.memberIds.size() <= 12
+          && after.members.diff(before.members).affectedKeys().hasOnly([uid()])
+          && validMember(after.members[uid()]);
+      }
+
+      // Üye yalnızca kendini çıkarır; son üye evi siler.
+      function isLeave() {
+        let before = resource.data;
+        let after = request.resource.data;
+        return uid() in before.memberIds
+          && after.diff(before).affectedKeys().hasOnly(['memberIds', 'members'])
+          && after.memberIds == before.memberIds.removeAll([uid()])
+          && after.memberIds.size() >= 1
+          && after.members.diff(before.members).affectedKeys().hasOnly([uid()])
+          && !(uid() in after.members);
+      }
+
+      allow get: if signedIn() && uid() in resource.data.memberIds;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'inviteCode', 'createdBy', 'createdAt', 'memberIds', 'members'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 30
+        && request.resource.data.inviteCode is string
+        && request.resource.data.inviteCode.matches('^[A-Z2-9]{6}$')
+        && request.resource.data.createdBy == uid()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.memberIds == [uid()]
+        && request.resource.data.members.keys().hasOnly([uid()])
+        && validMember(request.resource.data.members[uid()])
+        && getAfter(invitePath(request.resource.data.inviteCode)).data.homeId == homeId;
+      allow update: if signedIn() && (isJoin() || isLeave());
+      // Davet kodu da aynı anda silinmeli.
+      allow delete: if signedIn() && resource.data.memberIds == [uid()]
+        && !existsAfter(invitePath(resource.data.inviteCode));
+    }
+
+    // Listelenemez; var olan kodun evi değiştirilemez.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['homeId'])
+        && request.resource.data.homeId is string
+        && !exists(homePath(request.resource.data.homeId))
+        && getAfter(homePath(request.resource.data.homeId)).data.inviteCode == code
+        && getAfter(homePath(request.resource.data.homeId)).data.createdBy == uid();
+      allow delete: if signedIn()
+        && get(homePath(resource.data.homeId)).data.memberIds == [uid()]
+        && !existsAfter(homePath(resource.data.homeId));
+    }
+  }
+}

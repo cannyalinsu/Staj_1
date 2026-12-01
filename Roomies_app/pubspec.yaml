@@ -36,6 +36,13 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  cloud_firestore: ^7.2.0
+  google_sign_in: ^7.2.0
+  provider: ^6.1.5+1
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.0
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:
@@ -58,6 +65,13 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  fonts:
+    - family: Bricolage
+      fonts:
+        - asset: assets/fonts/Bricolage.ttf
+    - family: Caveat
+      fonts:
+        - asset: assets/fonts/Caveat.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:
