@@ -20,6 +20,7 @@ class Door extends StatelessWidget {
         ),
         child: SafeArea(
           child: Stack(
+            fit: StackFit.expand,
             children: [
               Positioned(
                 right: 6,
