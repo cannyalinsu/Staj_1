@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../domain/fit.dart';
@@ -34,19 +36,16 @@ class FurnitureViewModel extends Notifier<FurnitureEditorState> {
   void dragStart(Furniture f) =>
       state = FurnitureEditorState(selected: f.id, dragging: f);
 
-  /// [start] sürükleme başındaki mobilya, [delta] dünya biriminde kayma.
-  void dragUpdate(Furniture start, Vec2 delta) => state = FurnitureEditorState(
+  /// Sürüklenen mobilyayı zemindeki [pos] noktasına taşır (5 cm adım).
+  void dragTo(Furniture start, Vec2 pos) => state = FurnitureEditorState(
     selected: start.id,
-    dragging: start.copyWith(
-      x: snapTo(start.x + delta.x, 0.05),
-      y: snapTo(start.y + delta.y, 0.05),
-    ),
+    dragging: start.copyWith(x: snapTo(pos.x, 0.05), y: snapTo(pos.y, 0.05)),
   );
 
   Future<void> dragEnd() async {
     final f = state.dragging;
     if (f == null) return;
-    await ref.read(furnitureRepositoryProvider).save(f);
+    await _save(f);
     state = FurnitureEditorState(selected: f.id);
   }
 
@@ -57,7 +56,7 @@ class FurnitureViewModel extends Notifier<FurnitureEditorState> {
     List<Furniture> items,
   ) async {
     final repo = ref.read(furnitureRepositoryProvider);
-    var turned = false;
+    var angle = 0.0;
     var spot = findSpot(
       room,
       items,
@@ -66,39 +65,48 @@ class FurnitureViewModel extends Notifier<FurnitureEditorState> {
       overlaps: kind.overlaps,
     );
     if (spot == null) {
+      angle = math.pi / 2;
       spot = findSpot(
         room,
         items,
-        kind.depth,
         kind.width,
+        kind.depth,
+        angle: angle,
         overlaps: kind.overlaps,
       );
-      turned = spot != null;
     }
     if (spot == null) return AddResult.noRoom;
-    final id = await repo.add(
-      roomId,
-      kind,
-      x: spot.x,
-      y: spot.y,
-      quarterTurns: turned ? 1 : 0,
-    );
+    final id = await repo.add(roomId, kind, x: spot.x, y: spot.y, angle: angle);
     state = FurnitureEditorState(selected: id);
-    return turned ? AddResult.rotated : AddResult.placed;
+    return angle == 0 ? AddResult.placed : AddResult.rotated;
   }
 
-  Future<void> rotate(Furniture f) => ref
-      .read(furnitureRepositoryProvider)
-      .save(f.copyWith(quarterTurns: (f.quarterTurns + 1) % 4));
+  /// [step] radyan döndürür (15°'ye yuvarlanır).
+  Future<void> rotate(Furniture f, double step) =>
+      _save(f.copyWith(angle: snapAngle(f.angle + step)));
 
-  Future<void> resize(Furniture f, double width, double depth) => ref
-      .read(furnitureRepositoryProvider)
-      .save(f.copyWith(width: width, depth: depth));
+  Future<void> resize(Furniture f, double width, double depth, double height) =>
+      _save(f.copyWith(width: width, depth: depth, height: height));
+
+  /// Türünü değiştirir; yeri ve açısı kalır, ölçüler türün varsayılanı olur.
+  Future<void> changeKind(Furniture f, FurnitureKind kind) => _save(
+    f.copyWith(
+      kind: kind,
+      name: kind.label,
+      width: kind.width,
+      depth: kind.depth,
+      height: kind.height,
+    ),
+  );
 
   Future<void> delete(Furniture f) async {
     await ref.read(furnitureRepositoryProvider).delete(f.id);
     state = const FurnitureEditorState();
   }
+
+  /// Kullanıcı dokunduğu an tahmin "onaylanmış" sayılır.
+  Future<void> _save(Furniture f) =>
+      ref.read(furnitureRepositoryProvider).save(f.copyWith(detected: false));
 }
 
 final furnitureViewModelProvider = NotifierProvider.autoDispose

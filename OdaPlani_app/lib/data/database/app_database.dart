@@ -28,7 +28,16 @@ class FurnitureItems extends Table {
   /// Merkez, oda planı koordinatında (m).
   RealColumn get x => real()();
   RealColumn get y => real()();
+
+  /// Eski sürümlerin 90° dönüşü; yerini [angle] aldı.
   IntColumn get quarterTurns => integer().withDefault(const Constant(0))();
+  RealColumn get height => real().nullable()();
+
+  /// Dikey eksen etrafında dönüş (radyan).
+  RealColumn get angle => real().withDefault(const Constant(0))();
+
+  /// Taramada kameradan tahmin edildi.
+  BoolColumn get detected => boolean().withDefault(const Constant(false))();
 }
 
 @DriftDatabase(tables: [Rooms, FurnitureItems])
@@ -37,13 +46,22 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'oda_plani'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     onUpgrade: (m, from, to) async {
-      if (from < 2) await m.createTable(furnitureItems);
+      if (from < 2) {
+        await m.createTable(furnitureItems);
+      } else if (from < 3) {
+        await m.addColumn(furnitureItems, furnitureItems.height);
+        await m.addColumn(furnitureItems, furnitureItems.angle);
+        await m.addColumn(furnitureItems, furnitureItems.detected);
+        await customStatement(
+          'UPDATE furniture_items SET angle = quarter_turns * 1.5707963267948966',
+        );
+      }
     },
     // Oda silinince mobilyaları da silinsin (onDelete: cascade).
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),

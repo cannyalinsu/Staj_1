@@ -69,18 +69,19 @@ Future<FurnitureKind?> showFurnitureCatalog(BuildContext context) {
 }
 
 /// Mobilya ölçüsü (cm) sorar; sonuç metre.
-Future<({double width, double depth})?> showSizeDialog(
+Future<({double width, double depth, double height})?> showSizeDialog(
   BuildContext context,
   Furniture f,
 ) {
-  final w = TextEditingController(text: _cm(f.width));
-  final d = TextEditingController(text: _cm(f.depth));
-  ({double width, double depth})? parse() {
-    final a = int.tryParse(w.text.trim()), b = int.tryParse(d.text.trim());
-    if (a == null || b == null || a < 10 || b < 10 || a > 1000 || b > 1000) {
-      return null;
-    }
-    return (width: a / 100, depth: b / 100);
+  final fields = [
+    ('En', TextEditingController(text: _cm(f.width))),
+    ('Derinlik', TextEditingController(text: _cm(f.depth))),
+    ('Yükseklik', TextEditingController(text: _cm(f.height))),
+  ];
+  ({double width, double depth, double height})? parse() {
+    final v = [for (final (_, c) in fields) int.tryParse(c.text.trim())];
+    if (v.any((n) => n == null || n < 1 || n > 1000)) return null;
+    return (width: v[0]! / 100, depth: v[1]! / 100, height: v[2]! / 100);
   }
 
   return showDialog(
@@ -89,31 +90,17 @@ Future<({double width, double depth})?> showSizeDialog(
       title: Text(f.name),
       content: Row(
         children: [
-          Expanded(
-            child: TextField(
-              controller: w,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'En',
-                suffixText: 'cm',
+          for (final (i, (label, c)) in fields.indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: c,
+                autofocus: i == 0,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: label, suffixText: 'cm'),
               ),
             ),
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8),
-            child: Text('×'),
-          ),
-          Expanded(
-            child: TextField(
-              controller: d,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Derinlik',
-                suffixText: 'cm',
-              ),
-            ),
-          ),
+          ],
         ],
       ),
       actions: [

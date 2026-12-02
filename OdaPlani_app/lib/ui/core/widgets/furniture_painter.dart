@@ -1,6 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
-import '../../../domain/geometry.dart';
 import '../../../domain/models/furniture.dart';
 import '../themes/app_theme.dart';
 import 'plan_painter.dart';
@@ -19,6 +20,8 @@ IconData furnitureIcon(FurnitureKind k) => switch (k) {
   FurnitureKind.nightstand => Icons.table_bar,
   FurnitureKind.fridge => Icons.kitchen,
   FurnitureKind.washer => Icons.local_laundry_service,
+  FurnitureKind.plant => Icons.local_florist,
+  FurnitureKind.generic => Icons.inventory_2_outlined,
   FurnitureKind.rug => Icons.texture,
 };
 
@@ -40,10 +43,12 @@ void paintFurniture(
     });
 
   for (final f in ordered) {
-    final r = f.rect;
-    final rect = Rect.fromPoints(
-      t.toScreen(Vec2(r.minX, r.minY)),
-      t.toScreen(Vec2(r.maxX, r.maxY)),
+    final pts = [for (final c in f.corners) t.toScreen(c)];
+    final shape = Path()..addPolygon(pts, true);
+    final rect = shape.getBounds();
+    final side = math.min(
+      (pts[0] - pts[1]).distance,
+      (pts[1] - pts[2]).distance,
     );
     final bad = invalid.contains(f.id);
     final sel = f.id == selected;
@@ -51,9 +56,9 @@ void paintFurniture(
     final fill = f.kind.overlaps
         ? p.tape.withValues(alpha: 0.14)
         : (bad ? p.dimension.withValues(alpha: 0.18) : p.paper);
-    canvas.drawRect(rect, Paint()..color = fill);
-    canvas.drawRect(
-      rect,
+    canvas.drawPath(shape, Paint()..color = fill);
+    canvas.drawPath(
+      shape,
       Paint()
         ..color = bad ? p.dimension : (sel ? p.tape : p.inkSoft)
         ..style = PaintingStyle.stroke
@@ -61,7 +66,7 @@ void paintFurniture(
     );
 
     if (!labels) continue;
-    final iconSize = (rect.shortestSide * 0.45).clamp(0.0, 28.0);
+    final iconSize = (side * 0.45).clamp(0.0, 28.0);
     if (iconSize < 10) continue;
     final icon = furnitureIcon(f.kind);
     final tp = TextPainter(

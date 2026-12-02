@@ -503,6 +503,40 @@ class $FurnitureItemsTable extends FurnitureItems
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _heightMeta = const VerificationMeta('height');
+  @override
+  late final GeneratedColumn<double> height = GeneratedColumn<double>(
+    'height',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _angleMeta = const VerificationMeta('angle');
+  @override
+  late final GeneratedColumn<double> angle = GeneratedColumn<double>(
+    'angle',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _detectedMeta = const VerificationMeta(
+    'detected',
+  );
+  @override
+  late final GeneratedColumn<bool> detected = GeneratedColumn<bool>(
+    'detected',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("detected" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -514,6 +548,9 @@ class $FurnitureItemsTable extends FurnitureItems
     x,
     y,
     quarterTurns,
+    height,
+    angle,
+    detected,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -589,6 +626,24 @@ class $FurnitureItemsTable extends FurnitureItems
         ),
       );
     }
+    if (data.containsKey('height')) {
+      context.handle(
+        _heightMeta,
+        height.isAcceptableOrUnknown(data['height']!, _heightMeta),
+      );
+    }
+    if (data.containsKey('angle')) {
+      context.handle(
+        _angleMeta,
+        angle.isAcceptableOrUnknown(data['angle']!, _angleMeta),
+      );
+    }
+    if (data.containsKey('detected')) {
+      context.handle(
+        _detectedMeta,
+        detected.isAcceptableOrUnknown(data['detected']!, _detectedMeta),
+      );
+    }
     return context;
   }
 
@@ -634,6 +689,18 @@ class $FurnitureItemsTable extends FurnitureItems
         DriftSqlType.int,
         data['${effectivePrefix}quarter_turns'],
       )!,
+      height: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}height'],
+      ),
+      angle: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}angle'],
+      )!,
+      detected: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}detected'],
+      )!,
     );
   }
 
@@ -654,7 +721,16 @@ class FurnitureRow extends DataClass implements Insertable<FurnitureRow> {
   /// Merkez, oda planı koordinatında (m).
   final double x;
   final double y;
+
+  /// Eski sürümlerin 90° dönüşü; yerini [angle] aldı.
   final int quarterTurns;
+  final double? height;
+
+  /// Dikey eksen etrafında dönüş (radyan).
+  final double angle;
+
+  /// Taramada kameradan tahmin edildi.
+  final bool detected;
   const FurnitureRow({
     required this.id,
     required this.roomId,
@@ -665,6 +741,9 @@ class FurnitureRow extends DataClass implements Insertable<FurnitureRow> {
     required this.x,
     required this.y,
     required this.quarterTurns,
+    this.height,
+    required this.angle,
+    required this.detected,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -678,6 +757,11 @@ class FurnitureRow extends DataClass implements Insertable<FurnitureRow> {
     map['x'] = Variable<double>(x);
     map['y'] = Variable<double>(y);
     map['quarter_turns'] = Variable<int>(quarterTurns);
+    if (!nullToAbsent || height != null) {
+      map['height'] = Variable<double>(height);
+    }
+    map['angle'] = Variable<double>(angle);
+    map['detected'] = Variable<bool>(detected);
     return map;
   }
 
@@ -692,6 +776,11 @@ class FurnitureRow extends DataClass implements Insertable<FurnitureRow> {
       x: Value(x),
       y: Value(y),
       quarterTurns: Value(quarterTurns),
+      height: height == null && nullToAbsent
+          ? const Value.absent()
+          : Value(height),
+      angle: Value(angle),
+      detected: Value(detected),
     );
   }
 
@@ -710,6 +799,9 @@ class FurnitureRow extends DataClass implements Insertable<FurnitureRow> {
       x: serializer.fromJson<double>(json['x']),
       y: serializer.fromJson<double>(json['y']),
       quarterTurns: serializer.fromJson<int>(json['quarterTurns']),
+      height: serializer.fromJson<double?>(json['height']),
+      angle: serializer.fromJson<double>(json['angle']),
+      detected: serializer.fromJson<bool>(json['detected']),
     );
   }
   @override
@@ -725,6 +817,9 @@ class FurnitureRow extends DataClass implements Insertable<FurnitureRow> {
       'x': serializer.toJson<double>(x),
       'y': serializer.toJson<double>(y),
       'quarterTurns': serializer.toJson<int>(quarterTurns),
+      'height': serializer.toJson<double?>(height),
+      'angle': serializer.toJson<double>(angle),
+      'detected': serializer.toJson<bool>(detected),
     };
   }
 
@@ -738,6 +833,9 @@ class FurnitureRow extends DataClass implements Insertable<FurnitureRow> {
     double? x,
     double? y,
     int? quarterTurns,
+    Value<double?> height = const Value.absent(),
+    double? angle,
+    bool? detected,
   }) => FurnitureRow(
     id: id ?? this.id,
     roomId: roomId ?? this.roomId,
@@ -748,6 +846,9 @@ class FurnitureRow extends DataClass implements Insertable<FurnitureRow> {
     x: x ?? this.x,
     y: y ?? this.y,
     quarterTurns: quarterTurns ?? this.quarterTurns,
+    height: height.present ? height.value : this.height,
+    angle: angle ?? this.angle,
+    detected: detected ?? this.detected,
   );
   FurnitureRow copyWithCompanion(FurnitureItemsCompanion data) {
     return FurnitureRow(
@@ -762,6 +863,9 @@ class FurnitureRow extends DataClass implements Insertable<FurnitureRow> {
       quarterTurns: data.quarterTurns.present
           ? data.quarterTurns.value
           : this.quarterTurns,
+      height: data.height.present ? data.height.value : this.height,
+      angle: data.angle.present ? data.angle.value : this.angle,
+      detected: data.detected.present ? data.detected.value : this.detected,
     );
   }
 
@@ -776,14 +880,29 @@ class FurnitureRow extends DataClass implements Insertable<FurnitureRow> {
           ..write('depth: $depth, ')
           ..write('x: $x, ')
           ..write('y: $y, ')
-          ..write('quarterTurns: $quarterTurns')
+          ..write('quarterTurns: $quarterTurns, ')
+          ..write('height: $height, ')
+          ..write('angle: $angle, ')
+          ..write('detected: $detected')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, roomId, kind, name, width, depth, x, y, quarterTurns);
+  int get hashCode => Object.hash(
+    id,
+    roomId,
+    kind,
+    name,
+    width,
+    depth,
+    x,
+    y,
+    quarterTurns,
+    height,
+    angle,
+    detected,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -796,7 +915,10 @@ class FurnitureRow extends DataClass implements Insertable<FurnitureRow> {
           other.depth == this.depth &&
           other.x == this.x &&
           other.y == this.y &&
-          other.quarterTurns == this.quarterTurns);
+          other.quarterTurns == this.quarterTurns &&
+          other.height == this.height &&
+          other.angle == this.angle &&
+          other.detected == this.detected);
 }
 
 class FurnitureItemsCompanion extends UpdateCompanion<FurnitureRow> {
@@ -809,6 +931,9 @@ class FurnitureItemsCompanion extends UpdateCompanion<FurnitureRow> {
   final Value<double> x;
   final Value<double> y;
   final Value<int> quarterTurns;
+  final Value<double?> height;
+  final Value<double> angle;
+  final Value<bool> detected;
   const FurnitureItemsCompanion({
     this.id = const Value.absent(),
     this.roomId = const Value.absent(),
@@ -819,6 +944,9 @@ class FurnitureItemsCompanion extends UpdateCompanion<FurnitureRow> {
     this.x = const Value.absent(),
     this.y = const Value.absent(),
     this.quarterTurns = const Value.absent(),
+    this.height = const Value.absent(),
+    this.angle = const Value.absent(),
+    this.detected = const Value.absent(),
   });
   FurnitureItemsCompanion.insert({
     this.id = const Value.absent(),
@@ -830,6 +958,9 @@ class FurnitureItemsCompanion extends UpdateCompanion<FurnitureRow> {
     required double x,
     required double y,
     this.quarterTurns = const Value.absent(),
+    this.height = const Value.absent(),
+    this.angle = const Value.absent(),
+    this.detected = const Value.absent(),
   }) : roomId = Value(roomId),
        kind = Value(kind),
        name = Value(name),
@@ -847,6 +978,9 @@ class FurnitureItemsCompanion extends UpdateCompanion<FurnitureRow> {
     Expression<double>? x,
     Expression<double>? y,
     Expression<int>? quarterTurns,
+    Expression<double>? height,
+    Expression<double>? angle,
+    Expression<bool>? detected,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -858,6 +992,9 @@ class FurnitureItemsCompanion extends UpdateCompanion<FurnitureRow> {
       if (x != null) 'x': x,
       if (y != null) 'y': y,
       if (quarterTurns != null) 'quarter_turns': quarterTurns,
+      if (height != null) 'height': height,
+      if (angle != null) 'angle': angle,
+      if (detected != null) 'detected': detected,
     });
   }
 
@@ -871,6 +1008,9 @@ class FurnitureItemsCompanion extends UpdateCompanion<FurnitureRow> {
     Value<double>? x,
     Value<double>? y,
     Value<int>? quarterTurns,
+    Value<double?>? height,
+    Value<double>? angle,
+    Value<bool>? detected,
   }) {
     return FurnitureItemsCompanion(
       id: id ?? this.id,
@@ -882,6 +1022,9 @@ class FurnitureItemsCompanion extends UpdateCompanion<FurnitureRow> {
       x: x ?? this.x,
       y: y ?? this.y,
       quarterTurns: quarterTurns ?? this.quarterTurns,
+      height: height ?? this.height,
+      angle: angle ?? this.angle,
+      detected: detected ?? this.detected,
     );
   }
 
@@ -915,6 +1058,15 @@ class FurnitureItemsCompanion extends UpdateCompanion<FurnitureRow> {
     if (quarterTurns.present) {
       map['quarter_turns'] = Variable<int>(quarterTurns.value);
     }
+    if (height.present) {
+      map['height'] = Variable<double>(height.value);
+    }
+    if (angle.present) {
+      map['angle'] = Variable<double>(angle.value);
+    }
+    if (detected.present) {
+      map['detected'] = Variable<bool>(detected.value);
+    }
     return map;
   }
 
@@ -929,7 +1081,10 @@ class FurnitureItemsCompanion extends UpdateCompanion<FurnitureRow> {
           ..write('depth: $depth, ')
           ..write('x: $x, ')
           ..write('y: $y, ')
-          ..write('quarterTurns: $quarterTurns')
+          ..write('quarterTurns: $quarterTurns, ')
+          ..write('height: $height, ')
+          ..write('angle: $angle, ')
+          ..write('detected: $detected')
           ..write(')'))
         .toString();
   }
@@ -1283,6 +1438,9 @@ typedef $$FurnitureItemsTableCreateCompanionBuilder =
       required double x,
       required double y,
       Value<int> quarterTurns,
+      Value<double?> height,
+      Value<double> angle,
+      Value<bool> detected,
     });
 typedef $$FurnitureItemsTableUpdateCompanionBuilder =
     FurnitureItemsCompanion Function({
@@ -1295,6 +1453,9 @@ typedef $$FurnitureItemsTableUpdateCompanionBuilder =
       Value<double> x,
       Value<double> y,
       Value<int> quarterTurns,
+      Value<double?> height,
+      Value<double> angle,
+      Value<bool> detected,
     });
 
 final class $$FurnitureItemsTableReferences
@@ -1372,6 +1533,21 @@ class $$FurnitureItemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<double> get height => $composableBuilder(
+    column: $table.height,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get angle => $composableBuilder(
+    column: $table.angle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get detected => $composableBuilder(
+    column: $table.detected,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$RoomsTableFilterComposer get roomId {
     final $$RoomsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -1445,6 +1621,21 @@ class $$FurnitureItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get height => $composableBuilder(
+    column: $table.height,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get angle => $composableBuilder(
+    column: $table.angle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get detected => $composableBuilder(
+    column: $table.detected,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$RoomsTableOrderingComposer get roomId {
     final $$RoomsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -1503,6 +1694,15 @@ class $$FurnitureItemsTableAnnotationComposer
     column: $table.quarterTurns,
     builder: (column) => column,
   );
+
+  GeneratedColumn<double> get height =>
+      $composableBuilder(column: $table.height, builder: (column) => column);
+
+  GeneratedColumn<double> get angle =>
+      $composableBuilder(column: $table.angle, builder: (column) => column);
+
+  GeneratedColumn<bool> get detected =>
+      $composableBuilder(column: $table.detected, builder: (column) => column);
 
   $$RoomsTableAnnotationComposer get roomId {
     final $$RoomsTableAnnotationComposer composer = $composerBuilder(
@@ -1567,6 +1767,9 @@ class $$FurnitureItemsTableTableManager
                 Value<double> x = const Value.absent(),
                 Value<double> y = const Value.absent(),
                 Value<int> quarterTurns = const Value.absent(),
+                Value<double?> height = const Value.absent(),
+                Value<double> angle = const Value.absent(),
+                Value<bool> detected = const Value.absent(),
               }) => FurnitureItemsCompanion(
                 id: id,
                 roomId: roomId,
@@ -1577,6 +1780,9 @@ class $$FurnitureItemsTableTableManager
                 x: x,
                 y: y,
                 quarterTurns: quarterTurns,
+                height: height,
+                angle: angle,
+                detected: detected,
               ),
           createCompanionCallback:
               ({
@@ -1589,6 +1795,9 @@ class $$FurnitureItemsTableTableManager
                 required double x,
                 required double y,
                 Value<int> quarterTurns = const Value.absent(),
+                Value<double?> height = const Value.absent(),
+                Value<double> angle = const Value.absent(),
+                Value<bool> detected = const Value.absent(),
               }) => FurnitureItemsCompanion.insert(
                 id: id,
                 roomId: roomId,
@@ -1599,6 +1808,9 @@ class $$FurnitureItemsTableTableManager
                 x: x,
                 y: y,
                 quarterTurns: quarterTurns,
+                height: height,
+                angle: angle,
+                detected: detected,
               ),
           withReferenceMapper: (p0) => p0
               .map(

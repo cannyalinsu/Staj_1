@@ -19,7 +19,11 @@ class FurnitureRepository {
     FurnitureKind kind, {
     required double x,
     required double y,
-    int quarterTurns = 0,
+    double angle = 0,
+    double? width,
+    double? depth,
+    double? height,
+    bool detected = false,
   }) => _db
       .into(_db.furnitureItems)
       .insert(
@@ -27,37 +31,48 @@ class FurnitureRepository {
           roomId: roomId,
           kind: kind.name,
           name: kind.label,
-          width: kind.width,
-          depth: kind.depth,
+          width: width ?? kind.width,
+          depth: depth ?? kind.depth,
+          height: Value(height ?? kind.height),
           x: x,
           y: y,
-          quarterTurns: Value(quarterTurns),
+          angle: Value(angle),
+          detected: Value(detected),
         ),
       );
 
   Future<void> save(Furniture f) =>
       (_db.update(_db.furnitureItems)..where((r) => r.id.equals(f.id))).write(
         FurnitureItemsCompanion(
+          kind: Value(f.kind.name),
+          name: Value(f.name),
           width: Value(f.width),
           depth: Value(f.depth),
+          height: Value(f.height),
           x: Value(f.x),
           y: Value(f.y),
-          quarterTurns: Value(f.quarterTurns),
+          angle: Value(f.angle),
+          detected: Value(f.detected),
         ),
       );
 
   Future<void> delete(int id) =>
       (_db.delete(_db.furnitureItems)..where((r) => r.id.equals(id))).go();
 
-  Furniture _toModel(FurnitureRow r) => Furniture(
-    id: r.id,
-    roomId: r.roomId,
-    kind: FurnitureKind.parse(r.kind),
-    name: r.name,
-    width: r.width,
-    depth: r.depth,
-    x: r.x,
-    y: r.y,
-    quarterTurns: r.quarterTurns,
-  );
+  Furniture _toModel(FurnitureRow r) {
+    final kind = FurnitureKind.parse(r.kind);
+    return Furniture(
+      id: r.id,
+      roomId: r.roomId,
+      kind: kind,
+      name: r.name,
+      width: r.width,
+      depth: r.depth,
+      height: r.height ?? kind.height,
+      x: r.x,
+      y: r.y,
+      angle: r.angle,
+      detected: r.detected,
+    );
+  }
 }

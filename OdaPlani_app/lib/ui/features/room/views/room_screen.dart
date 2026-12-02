@@ -188,11 +188,11 @@ class _RoomView extends ConsumerWidget {
           if (room.isMeasured) ...[
             FilledButton.icon(
               onPressed: () => context.push('/room/${room.id}/furniture'),
-              icon: const Icon(Icons.chair),
+              icon: const Icon(Icons.view_in_ar),
               label: Text(
                 furniture.isEmpty
-                    ? 'Mobilya yerleştir'
-                    : 'Mobilyalar (${furniture.length})',
+                    ? '3B odada eşya yerleştir'
+                    : '3B oda · ${furniture.length} eşya',
               ),
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),

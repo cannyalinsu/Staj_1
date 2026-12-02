@@ -40,9 +40,11 @@ void main() {
     final fid = await furniture.add(id, FurnitureKind.doubleBed, x: 1, y: 1);
     var items = await furniture.watch(id).first;
     expect(items.single.id, fid);
-    await furniture.save(items.single.copyWith(quarterTurns: 1, x: 2));
+    expect(items.single.height, FurnitureKind.doubleBed.height);
+    await furniture.save(items.single.copyWith(angle: 1.5, x: 2, height: 0.6));
     items = await furniture.watch(id).first;
-    expect(items.single.spanX, 2.0);
+    expect(items.single.angle, 1.5);
+    expect(items.single.height, 0.6);
     await repo.delete(id);
     expect(await furniture.watch(id).first, isEmpty);
   });
