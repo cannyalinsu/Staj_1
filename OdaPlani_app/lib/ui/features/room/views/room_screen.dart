@@ -1,0 +1,188 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../data/services/ar_service.dart';
+import '../../../../domain/geometry.dart';
+import '../../../../domain/models/room.dart';
+import '../../../core/format.dart';
+import '../../../core/providers.dart';
+import '../../../core/themes/app_theme.dart';
+import '../../../core/widgets/room_outline.dart';
+import '../../rooms/view_models/rooms_view_model.dart';
+import '../../rooms/views/room_dialog.dart';
+import 'rect_dialog.dart';
+
+class RoomScreen extends ConsumerWidget {
+  const RoomScreen({super.key, required this.id});
+  final int id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final room = ref.watch(roomProvider(id));
+    return switch (room) {
+      AsyncData(:final value?) => _RoomView(value),
+      AsyncData() => const Scaffold(body: Center(child: Text('Oda bulunamadı'))),
+      AsyncError(:final error) => Scaffold(body: Center(child: Text('$error'))),
+      _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
+    };
+  }
+}
+
+class _RoomView extends ConsumerWidget {
+  const _RoomView(this.room);
+  final Room room;
+
+  Future<void> _edit(BuildContext context, WidgetRef ref) async {
+    final r = await showRoomDialog(context,
+        title: 'Odayı düzenle',
+        initialName: room.name,
+        initialCeiling: room.ceilingHeight);
+    if (r == null) return;
+    await ref
+        .read(roomRepositoryProvider)
+        .update(room.id, name: r.name, ceilingHeight: r.ceiling);
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('"${room.name}" silinsin mi?'),
+        content: const Text('Ölçüler ve plan kalıcı olarak silinir.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Vazgeç')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Sil')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(roomRepositoryProvider).delete(room.id);
+    if (context.mounted) context.pop();
+  }
+
+  Future<void> _manual(BuildContext context, WidgetRef ref) async {
+    final r = await showRectDialog(context);
+    if (r == null) return;
+    await ref.read(roomRepositoryProvider).update(room.id, polygon: [
+      const Vec2(0, 0),
+      Vec2(r.width, 0),
+      Vec2(r.width, r.length),
+      Vec2(0, r.length),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = OdaPalette.of(context);
+    final t = Theme.of(context).textTheme;
+    final ar = ref.watch(arStatusProvider).value;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(room.name),
+        actions: [
+          PopupMenuButton<String>(
+            onSelected: (v) => v == 'edit' ? _edit(context, ref) : _delete(context, ref),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'edit', child: Text('Düzenle')),
+              PopupMenuItem(value: 'delete', child: Text('Sil')),
+            ],
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        children: [
+          AspectRatio(
+            aspectRatio: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                  color: p.card, border: Border.all(color: p.grid)),
+              child: GridPaper(
+                color: p.grid,
+                interval: 80,
+                divisions: 2,
+                subdivisions: 5,
+                child: room.isMeasured
+                    ? Padding(
+                        padding: const EdgeInsets.all(28),
+                        child: RoomOutline(polygon: room.polygon, strokeWidth: 3),
+                      )
+                    : Center(
+                        child: Text('Plan, ölçümden sonra burada çizilir',
+                            style: t.bodyMedium?.copyWith(color: p.inkSoft))),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              _Stat('ALAN', room.isMeasured ? squareMeters(room.area) : '—'),
+              _Stat('ÇEVRE', room.isMeasured ? meters(room.perimeter) : '—'),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _Stat('TAVAN', meters(room.ceilingHeight)),
+              _Stat('DUVAR', room.isMeasured ? squareMeters(room.wallArea) : '—'),
+            ],
+          ),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: ar == ArStatus.ready
+                ? () => ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('AR ölçüm bir sonraki aşamada')))
+                : null,
+            icon: const Icon(Icons.view_in_ar),
+            label: const Text('AR ile köşeleri ölç'),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _manual(context, ref),
+            icon: const Icon(Icons.edit_square),
+            label: const Text('Ölçüleri elle gir'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat(this.label, this.value);
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = OdaPalette.of(context);
+    final t = Theme.of(context).textTheme;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: p.dimension, width: 2)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: t.labelSmall?.copyWith(color: p.inkSoft)),
+              const SizedBox(height: 2),
+              Text(value,
+                  style: t.titleLarge?.copyWith(fontFeatures: AppTheme.figures)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
