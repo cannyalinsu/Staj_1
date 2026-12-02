@@ -7,6 +7,7 @@ import '../../../../data/repositories/trip_repository.dart';
 import '../../../../domain/models/field_note.dart';
 import '../../../../domain/models/photo.dart';
 import '../../../../domain/models/trip.dart';
+import '../../../../domain/stats.dart';
 
 class TripDetailViewModel extends ChangeNotifier {
   TripDetailViewModel(this._repo, this._photos, this._notes, this.tripId);
@@ -18,13 +19,22 @@ class TripDetailViewModel extends ChangeNotifier {
 
   Trip? trip;
   List<LatLng> route = const [];
+
+  /// Yükseklik profili; rakım verisi yoksa boş.
+  List<ElevationPoint> profile = const [];
+
+  /// Toplam tırmanış (m).
+  double climbM = 0;
   List<Photo> photos = const [];
   List<FieldNote> notes = const [];
   bool loading = true;
 
   Future<void> load() async {
     trip = await _repo.byId(tripId);
-    route = (await _repo.points(tripId)).map((p) => p.latLng).toList();
+    final points = await _repo.points(tripId);
+    route = points.map((p) => p.latLng).toList();
+    profile = elevationProfile(points);
+    climbM = elevationGain(points);
     photos = await _photos.ofTrip(tripId);
     notes = await _notes.ofTrip(tripId);
     loading = false;

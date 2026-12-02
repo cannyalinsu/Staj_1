@@ -6,6 +6,7 @@ import '../../../../domain/models/trip.dart';
 import '../../../core/format.dart';
 import '../../../core/themes/app_theme.dart';
 import '../view_models/trips_view_model.dart';
+import '../../stats/views/stats_screen.dart';
 import 'trip_detail_screen.dart';
 
 class TripsScreen extends StatefulWidget {
@@ -44,6 +45,14 @@ class _TripsScreenState extends State<TripsScreen> {
             'Gezilerim',
             style: TextStyle(fontFamily: AppTheme.serif, color: p.ink),
           ),
+          actions: [
+            IconButton(
+              tooltip: 'İstatistik',
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const StatsScreen())),
+              icon: const Icon(Icons.insights_rounded),
+            ),
+          ],
         ),
         body: _vm.loading
             ? const Center(child: CircularProgressIndicator())

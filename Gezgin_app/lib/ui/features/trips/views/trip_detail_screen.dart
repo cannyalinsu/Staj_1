@@ -14,6 +14,7 @@ import '../../notes/views/note_sheets.dart';
 import '../../photos/views/photo_screen.dart';
 import '../../../core/format.dart';
 import '../../../core/themes/app_theme.dart';
+import '../../../core/widgets/charts.dart';
 import '../../../core/widgets/map_parts.dart';
 import '../../../core/widgets/stat.dart';
 import '../view_models/trip_detail_view_model.dart';
@@ -242,11 +243,44 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                                   ),
                                 ],
                               ),
-                              if (trip.steps != null) ...[
+                              if (trip.steps != null ||
+                                  _vm.profile.isNotEmpty) ...[
                                 const SizedBox(height: 16),
-                                Stat(
-                                  label: 'Adım',
-                                  value: Fmt.count(trip.steps!),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Stat(
+                                        label: 'Adım',
+                                        value: trip.steps == null
+                                            ? '—'
+                                            : Fmt.count(trip.steps!),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Stat(
+                                        label: 'Tırmanış',
+                                        value: _vm.profile.isEmpty
+                                            ? '—'
+                                            : '${_vm.climbM.round()} m',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              if (_vm.profile.isNotEmpty) ...[
+                                const SizedBox(height: 24),
+                                Text(
+                                  'Yükseklik (m)',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.serif,
+                                    fontSize: 18,
+                                    color: p.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                SizedBox(
+                                  height: 150,
+                                  child: ElevationChart(profile: _vm.profile),
                                 ),
                               ],
                               if (_vm.photos.isNotEmpty) ...[

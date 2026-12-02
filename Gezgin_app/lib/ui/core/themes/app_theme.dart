@@ -32,7 +32,7 @@ class GezginPalette extends ThemeExtension<GezginPalette> {
     paper: Color(0xFF14201A),
     ink: Color(0xFFE9E4D2),
     inkSoft: Color(0xFF9DAA9F),
-    trail: Color(0xFFF08A52),
+    trail: Color(0xFFE8783D),
     panel: Color(0xFF1C2B23),
     line: Color(0xFF2E4137),
   );
@@ -76,6 +76,17 @@ class AppTheme {
       dialogTheme: DialogThemeData(backgroundColor: p.panel),
       popupMenuTheme: PopupMenuThemeData(color: p.panel),
       bottomSheetTheme: BottomSheetThemeData(backgroundColor: p.panel),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? p.ink : p.panel,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? p.paper : p.ink,
+          ),
+          side: WidgetStatePropertyAll(BorderSide(color: p.line)),
+        ),
+      ),
       extensions: [p],
     );
   }
