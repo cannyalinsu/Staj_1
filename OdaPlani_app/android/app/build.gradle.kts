@@ -7,6 +7,10 @@ plugins {
 android {
     namespace = "com.murekkep.oda_plani"
     compileSdk = 37
+    androidResources {
+        // MediaPipe modeli belleğe doğrudan eşlenebilsin.
+        noCompress += "tflite"
+    }
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -50,4 +54,5 @@ flutter {
 
 dependencies {
     implementation("com.google.ar:core:1.57.0")
+    implementation("com.google.mediapipe:tasks-vision:1.2.3")
 }

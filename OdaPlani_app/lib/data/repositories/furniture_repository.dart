@@ -56,6 +56,11 @@ class FurnitureRepository {
         ),
       );
 
+  /// Kullanıcının düzeltmediği tarama tahminlerini siler.
+  Future<void> deleteDetected(int roomId) => (_db.delete(
+    _db.furnitureItems,
+  )..where((r) => r.roomId.equals(roomId) & r.detected.equals(true))).go();
+
   Future<void> delete(int id) =>
       (_db.delete(_db.furnitureItems)..where((r) => r.id.equals(id))).go();
 

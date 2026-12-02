@@ -178,7 +178,7 @@ class _RoomView extends ConsumerWidget {
                 : null,
             icon: const Icon(Icons.view_in_ar),
             label: Text(
-              room.isMeasured ? 'AR ile yeniden ölç' : 'AR ile köşeleri ölç',
+              room.isMeasured ? 'Odayı yeniden tara' : 'Odayı kamerayla tara',
             ),
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(48),

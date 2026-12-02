@@ -17,7 +17,8 @@ class MeasureScreen extends ConsumerWidget {
 
   Future<void> _finish(BuildContext context, WidgetRef ref) async {
     await ref.read(measureViewModelProvider.notifier).save(roomId);
-    if (context.mounted) context.pop();
+    // Taranan oda doğrudan 3B görünümde açılır.
+    if (context.mounted) context.pushReplacement('/room/$roomId/furniture');
   }
 
   @override
@@ -43,7 +44,11 @@ class MeasureScreen extends ConsumerWidget {
         children: [
           _ArView(onCreated: () => vm.attach(dpr)),
           IgnorePointer(
-            child: MeasureOverlay(frame: s.frame, nearStart: s.nearStart),
+            child: MeasureOverlay(
+              frame: s.frame,
+              nearStart: s.nearStart,
+              objects: s.objects,
+            ),
           ),
         ],
       );
@@ -143,7 +148,9 @@ class _TopBar extends StatelessWidget {
     }
     if (!f.planeFound) return 'Zemini bulmak için telefonu yere doğru gezdir';
     if (f.aim == null) return 'Nişangâhı zemine getir';
-    if (state.corners.isEmpty) return 'İlk köşeye nişan al, + bas';
+    if (state.corners.isEmpty) {
+      return 'İlk köşeye nişan al, + bas. Eşyalar gezinirken kendiliğinden bulunur.';
+    }
     if (state.nearStart) return 'Odayı kapatmak için + bas';
     return 'Sonraki köşeye nişan al';
   }
@@ -185,6 +192,14 @@ class _TopBar extends StatelessWidget {
                         color: p.tape,
                         fontFeatures: AppTheme.figures,
                       ),
+                    ),
+                  if (state.foundCount > 0)
+                    Text(
+                      '${state.foundCount} eşya bulundu: '
+                      '${state.objects.where((o) => o.confirmed).map((o) => o.kind.label).toSet().join(', ')}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.labelMedium?.copyWith(color: p.paper),
                     ),
                 ],
               ),

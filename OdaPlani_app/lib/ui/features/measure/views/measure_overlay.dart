@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/ar_frame.dart';
+import '../../../../domain/scan_tracker.dart';
 import '../../../core/format.dart';
 import '../../../core/themes/app_theme.dart';
 
@@ -10,10 +11,12 @@ class MeasureOverlay extends StatelessWidget {
     super.key,
     required this.frame,
     required this.nearStart,
+    this.objects = const [],
   });
 
   final ArFrame? frame;
   final bool nearStart;
+  final List<TrackedObject> objects;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +25,7 @@ class MeasureOverlay extends StatelessWidget {
       painter: _OverlayPainter(
         frame: frame,
         nearStart: nearStart,
+        objects: objects,
         palette: OdaPalette.of(context),
         labelStyle: Theme.of(context).textTheme.labelMedium!,
       ),
@@ -33,12 +37,14 @@ class _OverlayPainter extends CustomPainter {
   _OverlayPainter({
     required this.frame,
     required this.nearStart,
+    required this.objects,
     required this.palette,
     required this.labelStyle,
   });
 
   final ArFrame? frame;
   final bool nearStart;
+  final List<TrackedObject> objects;
   final OdaPalette palette;
   final TextStyle labelStyle;
 
@@ -51,6 +57,7 @@ class _OverlayPainter extends CustomPainter {
 
     if (f != null && f.tracking) {
       _planes(canvas, f);
+      _objects(canvas, f);
       _edges(canvas, f, center);
     }
 
@@ -65,6 +72,45 @@ class _OverlayPainter extends CustomPainter {
         ..strokeWidth = 2.5,
     );
     canvas.drawCircle(center, 3, Paint()..color = color);
+  }
+
+  /// Bulunan eşyaları kameraya oturan tel kafes kutular olarak çizer.
+  void _objects(Canvas canvas, ArFrame f) {
+    final floor = f.floorY;
+    if (floor == null) return;
+    final p = palette;
+    for (final o in objects) {
+      final base = o.corners;
+      final bottom = [for (final c in base) f.project(c.x, floor, c.y)];
+      final top = [for (final c in base) f.project(c.x, floor + o.height, c.y)];
+      if (bottom.any((e) => e == null) || top.any((e) => e == null)) continue;
+      final b = bottom.cast<Offset>(), t = top.cast<Offset>();
+      final paint = Paint()
+        ..color = o.confirmed ? p.tape : p.paper.withValues(alpha: 0.5)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = o.confirmed ? 2 : 1;
+      canvas.drawPath(Path()..addPolygon(b, true), paint);
+      canvas.drawPath(Path()..addPolygon(t, true), paint);
+      for (var i = 0; i < 4; i++) {
+        canvas.drawLine(b[i], t[i], paint);
+      }
+      if (!o.confirmed) continue;
+      final label = TextPainter(
+        text: TextSpan(
+          text: o.kind.label,
+          style: labelStyle.copyWith(color: p.onTape),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final anchor = t.reduce((a, c) => a + c) / 4;
+      final box = Rect.fromCenter(
+        center: anchor - const Offset(0, 14),
+        width: label.width + 12,
+        height: label.height + 4,
+      );
+      canvas.drawRect(box, Paint()..color = p.tape);
+      label.paint(canvas, box.topLeft + const Offset(6, 2));
+    }
   }
 
   void _planes(Canvas canvas, ArFrame f) {
@@ -164,5 +210,7 @@ class _OverlayPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_OverlayPainter old) =>
-      old.frame != frame || old.nearStart != nearStart;
+      old.frame != frame ||
+      old.nearStart != nearStart ||
+      old.objects != objects;
 }

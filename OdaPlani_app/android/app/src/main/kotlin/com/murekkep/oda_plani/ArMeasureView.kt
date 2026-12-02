@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import com.google.ar.core.Anchor
+import com.google.ar.core.Coordinates2d
 import com.google.ar.core.Config
 import com.google.ar.core.Plane
 import com.google.ar.core.Pose
@@ -23,6 +24,8 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -38,6 +41,9 @@ class ArViewFactory(
  * ARCore oturumu + kamera görüntüsü. Ekran ortasından zemine ışın atar, köşeleri
  * çapa (anchor) olarak tutar ve her kamera karesinde dünya/ekran konumlarını
  * Flutter'a yollar. Çizgiler ve yazılar Flutter tarafında çizilir.
+ *
+ * Aynı anda kamera karesinde eşya arar ([SceneDetector], arka planda) ve
+ * bulduklarını sıradaki kareyle birlikte yollar.
  *
  * Köşe listesi yalnızca GL iş parçacığında değişir (queueEvent).
  */
@@ -69,6 +75,13 @@ class ArMeasureView(
     private val viewProj = FloatArray(16)
     private val vecIn = FloatArray(4)
     private val vecOut = FloatArray(4)
+
+    // Eşya tanıma: tek iş parçacığı, aynı anda bir kare.
+    private val detector = SceneDetector.create(activity)
+    private val worker = Executors.newSingleThreadExecutor()
+    @Volatile private var detecting = false
+    private var lastDetect = 0L
+    private val detections = AtomicReference<List<Map<String, Any?>>?>(null)
 
     init {
         glView.preserveEGLContextOnPause = true
@@ -220,6 +233,9 @@ class ArMeasureView(
                 it.type == Plane.Type.HORIZONTAL_UPWARD_FACING
         }
         val planeOutlines = planes.take(4).mapNotNull { projectPlane(it) }
+        // Zemin: en alçak yatay düzlem.
+        val floorY = planes.minOfOrNull { it.centerPose.ty() }
+        if (floorY != null) startDetection(frame, floorY)
 
         emit(mapOf(
             "state" to "tracking",
@@ -228,7 +244,64 @@ class ArMeasureView(
             "world" to world,
             "screen" to screen,
             "planes" to planeOutlines,
+            "floorY" to floorY?.toDouble(),
+            "viewProj" to DoubleArray(16) { viewProj[it].toDouble() },
+            "viewport" to doubleArrayOf(width.toDouble(), height.toDouble()),
+            "detections" to detections.getAndSet(null),
         ))
+    }
+
+    /** En fazla ~3 kez/sn kamera görüntüsünü alıp arka planda eşya arar. */
+    private fun startDetection(frame: com.google.ar.core.Frame, floorY: Float) {
+        val d = detector ?: return
+        val now = System.currentTimeMillis()
+        if (detecting || now - lastDetect < 350) return
+        val image = try {
+            frame.acquireCameraImage()
+        } catch (e: Exception) {
+            return
+        }
+        val capture = try {
+            val w = image.width
+            val h = image.height
+            // Görüntünün x ekseni ekranda hangi yöne bakıyor → dikleştirme açısı.
+            val ref = floatArrayOf(0f, 0f, w.toFloat(), 0f)
+            val view = FloatArray(4)
+            frame.transformCoordinates2d(
+                Coordinates2d.IMAGE_PIXELS, ref, Coordinates2d.VIEW, view,
+            )
+            val dx = view[2] - view[0]
+            val dy = view[3] - view[1]
+            val rotation = when {
+                kotlin.math.abs(dx) >= kotlin.math.abs(dy) -> if (dx > 0) 0 else 180
+                else -> if (dy > 0) 90 else 270
+            }
+            val intr = frame.camera.imageIntrinsics
+            SceneDetector.Capture(
+                nv21 = SceneDetector.nv21(image),
+                width = w,
+                height = h,
+                rotation = rotation,
+                pose = frame.camera.pose,
+                focal = intr.focalLength,
+                principal = intr.principalPoint,
+                floorY = floorY,
+            )
+        } finally {
+            image.close()
+        }
+        detecting = true
+        lastDetect = now
+        worker.execute {
+            try {
+                val found = d.detect(capture)
+                if (found.isNotEmpty()) detections.set(found)
+            } catch (e: Exception) {
+                // Tek kare kaçarsa sorun değil.
+            } finally {
+                detecting = false
+            }
+        }
     }
 
     private fun project(x: Float, y: Float, z: Float): DoubleArray? {
@@ -270,6 +343,8 @@ class ArMeasureView(
         events.setStreamHandler(null)
         pause()
         anchors.clear()
+        worker.execute { detector?.close() }
+        worker.shutdown()
         session?.close()
         session = null
     }

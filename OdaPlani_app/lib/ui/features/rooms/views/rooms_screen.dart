@@ -177,8 +177,8 @@ class _Empty extends StatelessWidget {
           Text('Henüz oda yok', style: t.titleLarge),
           const SizedBox(height: 6),
           Text(
-            'Bir oda ekle, köşelerini telefonla ölç; alanı ve planı '
-            'kendiliğinden çıksın.',
+            'Bir oda ekle, kamerayla tara; odanın 3B kopyası ve '
+            'içindeki eşyalar kendiliğinden çıksın.',
             textAlign: TextAlign.center,
             style: t.bodyMedium?.copyWith(color: p.inkSoft),
           ),

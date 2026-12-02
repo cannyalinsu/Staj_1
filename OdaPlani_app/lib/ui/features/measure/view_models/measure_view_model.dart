@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../../../../domain/geometry.dart';
 import '../../../../domain/models/ar_frame.dart';
+import '../../../../domain/scan_tracker.dart';
 import '../../../core/providers.dart';
 
 /// Nişangâh ilk köşeye bu kadar yakınsa (m) yeni köşe odayı kapatır.
@@ -18,11 +19,17 @@ class MeasureState {
     this.camera = CameraAccess.unknown,
     this.frame,
     this.error,
+    this.objects = const [],
   });
 
   final CameraAccess camera;
   final ArFrame? frame;
   final String? error;
+
+  /// Taramada bulunan eşyalar (onaylanmamışlar dahil).
+  final List<TrackedObject> objects;
+
+  int get foundCount => objects.where((o) => o.confirmed).length;
 
   List<Vec2> get corners => frame?.corners ?? const [];
 
@@ -44,15 +51,18 @@ class MeasureState {
     CameraAccess? camera,
     ArFrame? frame,
     String? error,
+    List<TrackedObject>? objects,
   }) => MeasureState(
     camera: camera ?? this.camera,
     frame: frame ?? this.frame,
     error: error ?? this.error,
+    objects: objects ?? this.objects,
   );
 }
 
 class MeasureViewModel extends Notifier<MeasureState> {
   StreamSubscription<ArFrame>? _sub;
+  final _tracker = ScanTracker();
 
   @override
   MeasureState build() {
@@ -77,11 +87,20 @@ class MeasureViewModel extends Notifier<MeasureState> {
         .read(arMeasureServiceProvider)
         .frames(pixelRatio)
         .listen(
-          (f) => state = state.copyWith(frame: f),
+          _onFrame,
           onError: (Object e) => state = state.copyWith(
             error: e is PlatformException ? e.code : e.toString(),
           ),
         );
+  }
+
+  void _onFrame(ArFrame f) {
+    if (f.detections.isEmpty) {
+      state = state.copyWith(frame: f);
+      return;
+    }
+    f.detections.forEach(_tracker.add);
+    state = state.copyWith(frame: f, objects: [..._tracker.objects]);
   }
 
   /// Köşe ekler. Oda kapandıysa (ilk köşeye dönüldüyse) true döner.
@@ -97,9 +116,33 @@ class MeasureViewModel extends Notifier<MeasureState> {
 
   Future<void> reset() => ref.read(arMeasureServiceProvider).reset();
 
-  Future<void> save(int roomId) => ref
-      .read(roomRepositoryProvider)
-      .update(roomId, polygon: normalized(state.corners));
+  /// Odayı ve taramada bulunan eşyaları kaydeder. Önceki taramadan kalan,
+  /// kullanıcının hiç dokunmadığı tahminler silinir.
+  Future<void> save(int roomId) async {
+    final raw = state.corners;
+    final room = normalized(raw);
+    final b = bounds(raw);
+    await ref.read(roomRepositoryProvider).update(roomId, polygon: room);
+    final furniture = ref.read(furnitureRepositoryProvider);
+    await furniture.deleteDetected(roomId);
+    for (final o in objectsInRoom(
+      _tracker.objects,
+      room,
+      Vec2(b.minX, b.minY),
+    )) {
+      await furniture.add(
+        roomId,
+        o.kind,
+        x: o.center.x,
+        y: o.center.y,
+        angle: o.angle,
+        width: o.width,
+        depth: o.depth,
+        height: o.height,
+        detected: true,
+      );
+    }
+  }
 }
 
 final measureViewModelProvider =
