@@ -33,13 +33,6 @@ class MeasureState {
 
   List<Vec2> get corners => frame?.corners ?? const [];
 
-  /// Nişangâh → son köşe mesafesi (m).
-  double? get liveDistance {
-    final aim = frame?.aim;
-    if (aim == null || corners.isEmpty) return null;
-    return (aim - corners.last).length;
-  }
-
   bool get nearStart {
     final aim = frame?.aim;
     return aim != null &&

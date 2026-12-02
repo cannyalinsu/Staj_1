@@ -41,7 +41,6 @@ class SceneDetector private constructor(private val detector: ObjectDetector) {
     fun detect(c: Capture): List<Map<String, Any?>> {
         val upright = toBitmap(c)
         val result = detector.detect(BitmapImageBuilder(upright).build())
-        val uw = upright.width.toFloat()
         val uh = upright.height.toFloat()
         upright.recycle()
         val margin = 4f
@@ -81,16 +80,10 @@ class SceneDetector private constructor(private val detector: ObjectDetector) {
 
             out += mapOf(
                 "label" to cat.categoryName(),
-                "score" to cat.score().toDouble(),
                 "front" to doubleArrayOf(front[0].toDouble(), front[2].toDouble()),
                 "dir" to doubleArrayOf(vx.toDouble(), vz.toDouble()),
                 "width" to width.toDouble(),
                 "height" to height,
-                // Dik görüntüde kutu, 0–1 (ekranda o an göstermek için).
-                "box" to doubleArrayOf(
-                    (b.left / uw).toDouble(), (b.top / uh).toDouble(),
-                    (b.right / uw).toDouble(), (b.bottom / uh).toDouble(),
-                ),
             )
         }
         return out

@@ -25,22 +25,17 @@ IconData furnitureIcon(FurnitureKind k) => switch (k) {
   FurnitureKind.rug => Icons.texture,
 };
 
-/// Mobilyaları plan üstüne çizer: halılar önce, seçili olan en üstte.
-/// Çakışan ya da duvardan taşan mobilyalar ölçü kırmızısıyla gösterilir.
+/// Mobilyaları 2B plan önizlemesine üstten çizer; halılar en altta.
 void paintFurniture(
   Canvas canvas,
   PlanTransform t,
   List<Furniture> items,
-  OdaPalette p, {
-  int? selected,
-  Set<int> invalid = const {},
-  bool labels = true,
-}) {
+  OdaPalette p,
+) {
   final ordered = [...items]
-    ..sort((a, b) {
-      int rank(Furniture f) => f.id == selected ? 2 : (f.kind.overlaps ? 0 : 1);
-      return rank(a).compareTo(rank(b));
-    });
+    ..sort(
+      (a, b) => (a.kind.overlaps ? 0 : 1).compareTo(b.kind.overlaps ? 0 : 1),
+    );
 
   for (final f in ordered) {
     final pts = [for (final c in f.corners) t.toScreen(c)];
@@ -50,22 +45,16 @@ void paintFurniture(
       (pts[0] - pts[1]).distance,
       (pts[1] - pts[2]).distance,
     );
-    final bad = invalid.contains(f.id);
-    final sel = f.id == selected;
-
-    final fill = f.kind.overlaps
-        ? p.tape.withValues(alpha: 0.14)
-        : (bad ? p.dimension.withValues(alpha: 0.18) : p.paper);
+    final fill = f.kind.overlaps ? p.tape.withValues(alpha: 0.14) : p.paper;
     canvas.drawPath(shape, Paint()..color = fill);
     canvas.drawPath(
       shape,
       Paint()
-        ..color = bad ? p.dimension : (sel ? p.tape : p.inkSoft)
+        ..color = p.inkSoft
         ..style = PaintingStyle.stroke
-        ..strokeWidth = sel ? 3 : 1.5,
+        ..strokeWidth = 1.5,
     );
 
-    if (!labels) continue;
     final iconSize = (side * 0.45).clamp(0.0, 28.0);
     if (iconSize < 10) continue;
     final icon = furnitureIcon(f.kind);
@@ -76,7 +65,7 @@ void paintFurniture(
           fontFamily: icon.fontFamily,
           package: icon.fontPackage,
           fontSize: iconSize,
-          color: bad ? p.dimension : p.ink.withValues(alpha: 0.7),
+          color: p.ink.withValues(alpha: 0.7),
         ),
       ),
       textDirection: TextDirection.ltr,

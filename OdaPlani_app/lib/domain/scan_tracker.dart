@@ -9,7 +9,6 @@ import 'plan_edit.dart';
 class Sighting {
   const Sighting({
     required this.label,
-    required this.score,
     required this.front,
     required this.dir,
     required this.width,
@@ -18,7 +17,6 @@ class Sighting {
 
   /// COCO sınıf adı (ör. "couch").
   final String label;
-  final double score;
 
   /// Eşyanın kameraya bakan alt kenarının ortası.
   final Vec2 front;
@@ -39,7 +37,6 @@ class Sighting {
     if (front.length != 2 || dir.length != 2 || label is! String) return null;
     return Sighting(
       label: label,
-      score: (m['score'] as num?)?.toDouble() ?? 0,
       front: Vec2(front[0], front[1]),
       dir: Vec2(dir[0], dir[1]),
       width: (m['width'] as num?)?.toDouble() ?? 0,
@@ -165,8 +162,6 @@ class ScanTracker {
         (beds.contains(a) && beds.contains(b)) ||
         (seats.contains(a) && seats.contains(b));
   }
-
-  void clear() => objects.clear();
 }
 
 /// Onaylı tahminleri plan koordinatına taşır: [origin] ölçülen köşelerin

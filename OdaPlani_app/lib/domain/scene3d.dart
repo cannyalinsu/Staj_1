@@ -41,10 +41,10 @@ class Ray {
 
   Vec3 at(double t) => origin + dir * t;
 
-  /// Yatay düzlemle (y = [height]) kesişim; yoksa null.
-  Vec3? hitFloor([double height = 0]) {
+  /// Zeminle (y = 0) kesişim; yoksa null.
+  Vec3? hitFloor() {
     if (dir.y.abs() < 1e-9) return null;
-    final t = (height - origin.y) / dir.y;
+    final t = -origin.y / dir.y;
     return t > 0 ? at(t) : null;
   }
 }

@@ -10,7 +10,6 @@ import 'package:oda_plani/domain/scan_tracker.dart';
 Sighting see(String label, double x, double z, double width, {double? h}) =>
     Sighting(
       label: label,
-      score: 0.8,
       front: Vec2(x, z),
       dir: const Vec2(0, -1), // kamera +z'de, eşyaya -z yönünde bakıyor
       width: width,
