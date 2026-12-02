@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 13+ temalı (tek renk) ikon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M34,77 C42,64 62,72 60,56 C58,44 44,48 48,38 C50,33 58,33 66,35"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M29.5,77 a4.5,4.5 0 1,0 9.0,0 a4.5,4.5 0 1,0 -9.0,0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M63.5,36 a8.5,8.5 0 1,0 17.0,0 a8.5,8.5 0 1,0 -17.0,0" />
+</vector>

@@ -47,6 +47,10 @@ class LocationService {
                   notificationChannelName: 'Gezi kaydı',
                   enableWakeLock: true,
                   setOngoing: true,
+                  notificationIcon: AndroidResource(
+                    name: 'ic_launcher_monochrome',
+                    defType: 'drawable',
+                  ),
                 )
               : null,
         ),

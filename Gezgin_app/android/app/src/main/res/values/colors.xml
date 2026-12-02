@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GezginPalette.light ile aynı tonlar (lib/ui/core/themes/app_theme.dart). -->
+<resources>
+    <color name="ic_background">#1F3A2E</color>
+    <color name="ic_trail">#F4EFE3</color>
+    <color name="ic_pin">#D9622B</color>
+
+    <color name="splash_background">#F4EFE3</color>
+    <color name="splash_trail">#1F3A2E</color>
+
+    <color name="widget_panel">#FBF8EF</color>
+    <color name="widget_line">#D8D0BC</color>
+    <color name="widget_ink">#1F3A2E</color>
+    <color name="widget_ink_soft">#5E6F63</color>
+    <color name="widget_trail">#D9622B</color>
+</resources>

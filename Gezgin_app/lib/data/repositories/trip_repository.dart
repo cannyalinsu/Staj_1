@@ -40,6 +40,10 @@ class LocalTripRepository implements TripRepository {
 
   final DatabaseService _dbService;
 
+  /// Bitmiş geziler değişince (kaydet, sil, ad) çağrılır; ana ekran
+  /// widget'ını tazelemek için.
+  void Function()? onChanged;
+
   @override
   Future<Trip> start(DateTime at) async {
     final db = await _dbService.db;
@@ -83,6 +87,7 @@ class LocalTripRepository implements TripRepository {
       where: 'id = ?',
       whereArgs: [tripId],
     );
+    onChanged?.call();
     return (await byId(tripId))!;
   }
 
@@ -90,6 +95,7 @@ class LocalTripRepository implements TripRepository {
   Future<void> delete(int tripId) async {
     final db = await _dbService.db;
     await db.delete('trips', where: 'id = ?', whereArgs: [tripId]);
+    onChanged?.call();
   }
 
   @override

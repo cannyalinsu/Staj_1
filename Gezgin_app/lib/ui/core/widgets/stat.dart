@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/tr_text.dart';
 import '../themes/app_theme.dart';
 
 /// Küçük etiket + büyük serif değer (saha defteri ölçümü).
@@ -17,7 +18,7 @@ class Stat extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          label.toUpperCase(),
+          trUpper(label),
           style: TextStyle(
             fontSize: 11,
             letterSpacing: 1.2,

@@ -7,6 +7,7 @@ import 'data/repositories/note_repository.dart';
 import 'data/repositories/photo_repository.dart';
 import 'data/repositories/trip_repository.dart';
 import 'data/services/database_service.dart';
+import 'data/services/home_widget_service.dart';
 import 'data/services/labeling_service.dart';
 import 'data/services/location_service.dart';
 import 'data/services/photo_service.dart';
@@ -21,6 +22,10 @@ Future<void> main() async {
   final photos = LocalPhotoRepository(db, PhotoService(), LabelingService());
   // Kayıt sırasında uygulama kapandıysa yarım geziyi kapat.
   await trips.closeDangling();
+  // Ana ekran widget'ı: açılışta ve her gezi değişikliğinde tazelenir.
+  final homeWidget = HomeWidgetService();
+  trips.onChanged = () async => homeWidget.refresh(await trips.trips());
+  trips.onChanged!();
   // Silinen gezilerden kalan fotoğraf dosyalarını temizle.
   await photos.cleanOrphans();
   runApp(

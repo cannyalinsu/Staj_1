@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GezginPalette.dark ile aynı tonlar. -->
+<resources>
+    <color name="splash_background">#14201A</color>
+    <color name="splash_trail">#E9E4D2</color>
+
+    <color name="widget_panel">#1C2B23</color>
+    <color name="widget_line">#2E4137</color>
+    <color name="widget_ink">#E9E4D2</color>
+    <color name="widget_ink_soft">#9DAA9F</color>
+    <color name="widget_trail">#E8783D</color>
+</resources>
