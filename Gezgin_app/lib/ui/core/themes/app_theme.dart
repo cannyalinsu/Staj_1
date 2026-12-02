@@ -75,6 +75,7 @@ class AppTheme {
       ).copyWith(primary: p.trail, onSurface: p.ink),
       dialogTheme: DialogThemeData(backgroundColor: p.panel),
       popupMenuTheme: PopupMenuThemeData(color: p.panel),
+      bottomSheetTheme: BottomSheetThemeData(backgroundColor: p.panel),
       extensions: [p],
     );
   }

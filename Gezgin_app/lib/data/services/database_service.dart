@@ -4,7 +4,7 @@ import 'package:sqflite/sqflite.dart';
 /// Uygulamanın yerel veritabanı. Şema değişince [version]'ı artır ve
 /// [_onUpgrade]'e adım ekle.
 class DatabaseService {
-  static const version = 2;
+  static const version = 3;
 
   Database? _db;
 
@@ -42,6 +42,22 @@ class DatabaseService {
       )''');
     await db.execute('CREATE INDEX idx_points_trip ON points(trip_id, time)');
     await _createPhotos(db);
+    await _v3(db);
+  }
+
+  /// v3: saha notları ve gezi adım sayısı.
+  Future<void> _v3(Database db) async {
+    await db.execute('ALTER TABLE trips ADD COLUMN steps INTEGER');
+    await db.execute('''
+      CREATE TABLE notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        trip_id INTEGER REFERENCES trips(id) ON DELETE CASCADE,
+        text TEXT NOT NULL,
+        lat REAL NOT NULL,
+        lng REAL NOT NULL,
+        created_at INTEGER NOT NULL
+      )''');
+    await db.execute('CREATE INDEX idx_notes_trip ON notes(trip_id)');
   }
 
   Future<void> _createPhotos(Database db) async {
@@ -60,5 +76,6 @@ class DatabaseService {
 
   Future<void> _onUpgrade(Database db, int from, int to) async {
     if (from < 2) await _createPhotos(db); // v2: fotoğraflar
+    if (from < 3) await _v3(db);
   }
 }

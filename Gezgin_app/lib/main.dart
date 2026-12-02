@@ -3,12 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
+import 'data/repositories/note_repository.dart';
 import 'data/repositories/photo_repository.dart';
 import 'data/repositories/trip_repository.dart';
 import 'data/services/database_service.dart';
 import 'data/services/labeling_service.dart';
 import 'data/services/location_service.dart';
 import 'data/services/photo_service.dart';
+import 'data/services/sensor_service.dart';
+import 'data/services/speech_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,6 +28,9 @@ Future<void> main() async {
       providers: [
         Provider<TripRepository>.value(value: trips),
         Provider<PhotoRepository>.value(value: photos),
+        Provider<NoteRepository>.value(value: LocalNoteRepository(db)),
+        Provider<SensorService>.value(value: SensorService()),
+        Provider<SpeechService>.value(value: SpeechService()),
         Provider<LocationService>.value(value: LocationService()),
       ],
       child: const GezginApp(),

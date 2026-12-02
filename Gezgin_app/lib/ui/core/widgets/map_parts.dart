@@ -1,11 +1,90 @@
 import 'dart:io';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/photo.dart';
 import '../themes/app_theme.dart';
+
+/// Saha notu iğnesi: mürekkep daire içinde not simgesi.
+Marker noteMarker(BuildContext context, LatLng at, VoidCallback onTap) {
+  final p = GezginPalette.of(context);
+  return Marker(
+    point: at,
+    width: 34,
+    height: 34,
+    child: GestureDetector(
+      onTap: onTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: p.ink,
+          shape: BoxShape.circle,
+          border: Border.all(color: p.panel, width: 2.5),
+        ),
+        child: Icon(Icons.edit_note_rounded, size: 18, color: p.paper),
+      ),
+    ),
+  );
+}
+
+/// Konum noktası; [heading] varsa baktığı yöne doğru ışık konisi.
+class PositionDot extends StatelessWidget {
+  const PositionDot({super.key, required this.heading});
+  final ValueListenable<double?> heading;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GezginPalette.of(context);
+    return ValueListenableBuilder<double?>(
+      valueListenable: heading,
+      builder: (context, deg, _) => Stack(
+        alignment: Alignment.center,
+        children: [
+          if (deg != null)
+            Transform.rotate(
+              angle: deg * math.pi / 180,
+              child: CustomPaint(
+                size: const Size(64, 64),
+                painter: _Cone(p.trail),
+              ),
+            ),
+          Container(
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(
+              color: p.trail,
+              shape: BoxShape.circle,
+              border: Border.all(color: p.panel, width: 3),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Cone extends CustomPainter {
+  _Cone(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final rect = Rect.fromCircle(center: c, radius: size.width / 2);
+    final paint = Paint()
+      ..shader = RadialGradient(
+        colors: [color.withValues(alpha: 0.6), color.withValues(alpha: 0)],
+      ).createShader(rect);
+    // Yukarı (kuzey) bakan 60°'lik dilim.
+    canvas.drawArc(rect, -math.pi / 2 - math.pi / 6, math.pi / 3, true, paint);
+  }
+
+  @override
+  bool shouldRepaint(_Cone old) => old.color != color;
+}
 
 /// Fotoğraf iğnesi: kağıt çerçeveli küçük resim, altında sivri uç.
 /// Grupta birden çok fotoğraf varsa köşede sayı rozeti çıkar.

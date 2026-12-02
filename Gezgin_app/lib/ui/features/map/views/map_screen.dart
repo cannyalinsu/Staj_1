@@ -1,17 +1,24 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../data/repositories/note_repository.dart';
 import '../../../../data/repositories/photo_repository.dart';
 import '../../../../data/repositories/trip_repository.dart';
 import '../../../../data/services/location_service.dart';
+import '../../../../data/services/sensor_service.dart';
+import '../../../../domain/heading.dart';
+import '../../../../domain/models/field_note.dart';
 import '../../../../domain/models/photo.dart';
 import '../../../core/format.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/map_parts.dart';
 import '../../../core/widgets/stat.dart';
+import '../../notes/views/note_sheets.dart';
 import '../../photos/views/photo_screen.dart';
 import '../../trips/views/trip_detail_screen.dart';
 import '../../trips/views/trips_screen.dart';
@@ -29,6 +36,8 @@ class _MapScreenState extends State<MapScreen> {
     context.read<LocationService>(),
     context.read<TripRepository>(),
     context.read<PhotoRepository>(),
+    context.read<NoteRepository>(),
+    context.read<SensorService>(),
   )..start();
   final _controller = MapController();
 
@@ -91,6 +100,10 @@ class _MapBody extends StatelessWidget {
           options: MapOptions(
             initialCenter: pos,
             initialZoom: 16,
+            // Döndürme kapalı: kuzey hep yukarı, pusula konisi doğru kalır.
+            interactionOptions: const InteractionOptions(
+              flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+            ),
             onPositionChanged: (_, byGesture) {
               if (byGesture) vm.setFollow(false);
             },
@@ -119,6 +132,12 @@ class _MapBody extends StatelessWidget {
                     group,
                     () => _openPhotos(context, group, group.length - 1),
                   ),
+                for (final note in vm.notes)
+                  noteMarker(
+                    context,
+                    note.latLng,
+                    () => _openNote(context, note),
+                  ),
               ],
             ),
             MarkerLayer(
@@ -127,19 +146,22 @@ class _MapBody extends StatelessWidget {
                   endpointMarker(context, vm.track.first, start: true),
                 Marker(
                   point: pos,
-                  width: 22,
-                  height: 22,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: p.trail,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: p.panel, width: 3),
-                    ),
-                  ),
+                  width: 64,
+                  height: 64,
+                  child: IgnorePointer(child: PositionDot(heading: vm.heading)),
                 ),
               ],
             ),
           ],
+        ),
+        SafeArea(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: _CompassChip(heading: vm.heading),
+            ),
+          ),
         ),
         if (!vm.isRecording)
           SafeArea(
@@ -171,6 +193,15 @@ class _MapBody extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
+                  FloatingActionButton.small(
+                    heroTag: null,
+                    tooltip: 'Not ekle',
+                    backgroundColor: p.panel,
+                    foregroundColor: p.ink,
+                    onPressed: () => _addNote(context),
+                    child: const Icon(Icons.edit_note_rounded),
+                  ),
+                  const SizedBox(height: 8),
                   FloatingActionButton.small(
                     heroTag: null,
                     tooltip: 'Fotoğraf ekle',
@@ -223,6 +254,22 @@ class _MapBody extends StatelessWidget {
       ),
     );
     if (deleted == true) await vm.loadPhotos();
+  }
+
+  Future<void> _addNote(BuildContext context) async {
+    final vm = context.read<MapViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    final text = await showNoteEditor(context);
+    if (text == null) return;
+    final note = await vm.addNote(text);
+    if (note != null) {
+      messenger.showSnackBar(const SnackBar(content: Text('Not iğnelendi')));
+    }
+  }
+
+  Future<void> _openNote(BuildContext context, FieldNote note) async {
+    final vm = context.read<MapViewModel>();
+    if (await showNoteDetail(context, note) == true) await vm.deleteNote(note);
   }
 
   Future<void> _addPhoto(BuildContext context) async {
@@ -308,15 +355,7 @@ class _RecordPanel extends StatelessWidget {
                 'Kaydediliyor',
                 style: TextStyle(color: p.trail, fontWeight: FontWeight.w600),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(child: _ElapsedStat(since: vm.recordingStartedAt!)),
-              Expanded(
-                child: Stat(label: 'Mesafe', value: Fmt.distance(vm.distanceM)),
-              ),
+              const Spacer(),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: p.ink,
@@ -325,6 +364,21 @@ class _RecordPanel extends StatelessWidget {
                 onPressed: () => _finish(context, vm),
                 icon: const Icon(Icons.stop_rounded),
                 label: const Text('Bitir'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(child: _ElapsedStat(since: vm.recordingStartedAt!)),
+              Expanded(
+                child: Stat(label: 'Mesafe', value: Fmt.distance(vm.distanceM)),
+              ),
+              Expanded(
+                child: Stat(
+                  label: 'Adım',
+                  value: vm.steps == null ? '—' : Fmt.count(vm.steps!),
+                ),
               ),
             ],
           ),
@@ -530,6 +584,50 @@ class _Problem extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Sol üstte pusula: kuzeyi gösteren ok + yön (ör. "KD 47°").
+class _CompassChip extends StatelessWidget {
+  const _CompassChip({required this.heading});
+  final ValueListenable<double?> heading;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GezginPalette.of(context);
+    return ValueListenableBuilder<double?>(
+      valueListenable: heading,
+      builder: (context, deg, _) {
+        if (deg == null) return const SizedBox.shrink();
+        return Container(
+          padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+          decoration: BoxDecoration(
+            color: p.panel,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: p.line),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Ok her zaman gerçek kuzeyi gösterir.
+              Transform.rotate(
+                angle: -deg * math.pi / 180,
+                child: Icon(Icons.navigation_rounded, size: 18, color: p.trail),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${compassLabel(deg)} ${deg.round()}°',
+                style: TextStyle(
+                  color: p.ink,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

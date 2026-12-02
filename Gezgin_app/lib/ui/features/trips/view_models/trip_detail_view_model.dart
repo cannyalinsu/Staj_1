@@ -1,27 +1,32 @@
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../data/repositories/note_repository.dart';
 import '../../../../data/repositories/photo_repository.dart';
 import '../../../../data/repositories/trip_repository.dart';
+import '../../../../domain/models/field_note.dart';
 import '../../../../domain/models/photo.dart';
 import '../../../../domain/models/trip.dart';
 
 class TripDetailViewModel extends ChangeNotifier {
-  TripDetailViewModel(this._repo, this._photos, this.tripId);
+  TripDetailViewModel(this._repo, this._photos, this._notes, this.tripId);
 
   final TripRepository _repo;
   final PhotoRepository _photos;
+  final NoteRepository _notes;
   final int tripId;
 
   Trip? trip;
   List<LatLng> route = const [];
   List<Photo> photos = const [];
+  List<FieldNote> notes = const [];
   bool loading = true;
 
   Future<void> load() async {
     trip = await _repo.byId(tripId);
     route = (await _repo.points(tripId)).map((p) => p.latLng).toList();
     photos = await _photos.ofTrip(tripId);
+    notes = await _notes.ofTrip(tripId);
     loading = false;
     notifyListeners();
   }
@@ -35,6 +40,12 @@ class TripDetailViewModel extends ChangeNotifier {
 
   Future<void> reloadPhotos() async {
     photos = await _photos.ofTrip(tripId);
+    notifyListeners();
+  }
+
+  Future<void> deleteNote(FieldNote note) async {
+    await _notes.delete(note.id);
+    notes = notes.where((n) => n.id != note.id).toList();
     notifyListeners();
   }
 

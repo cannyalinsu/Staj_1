@@ -11,7 +11,13 @@ abstract class TripRepository {
   /// Noktayı kaydeder ve gezinin toplam mesafesini günceller.
   Future<void> addPoint(int tripId, TrackPoint point, double totalM);
 
-  Future<Trip> finish(int tripId, {required String title, DateTime? endedAt});
+  /// [steps] verilirse kaydedilir; verilmezse eski değer korunur.
+  Future<Trip> finish(
+    int tripId, {
+    required String title,
+    DateTime? endedAt,
+    int? steps,
+  });
 
   Future<void> delete(int tripId);
 
@@ -64,6 +70,7 @@ class LocalTripRepository implements TripRepository {
     int tripId, {
     required String title,
     DateTime? endedAt,
+    int? steps,
   }) async {
     final db = await _dbService.db;
     await db.update(
@@ -71,6 +78,7 @@ class LocalTripRepository implements TripRepository {
       {
         'title': title,
         'ended_at': (endedAt ?? DateTime.now()).millisecondsSinceEpoch,
+        'steps': ?steps,
       },
       where: 'id = ?',
       whereArgs: [tripId],

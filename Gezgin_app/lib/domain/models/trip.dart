@@ -6,6 +6,7 @@ class Trip {
     required this.startedAt,
     this.endedAt,
     this.distanceM = 0,
+    this.steps,
   });
 
   final int id;
@@ -13,6 +14,9 @@ class Trip {
   final DateTime startedAt;
   final DateTime? endedAt;
   final double distanceM;
+
+  /// Kayıt boyunca atılan adım; sensör/izin yoksa null.
+  final int? steps;
 
   bool get isFinished => endedAt != null;
 
@@ -32,5 +36,6 @@ class Trip {
         ? null
         : DateTime.fromMillisecondsSinceEpoch(r['ended_at'] as int),
     distanceM: (r['distance_m'] as num).toDouble(),
+    steps: r['steps'] as int?,
   );
 }

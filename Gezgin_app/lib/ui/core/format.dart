@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 abstract final class Fmt {
   static final _km = NumberFormat('0.00', 'tr');
   static final _speed = NumberFormat('0.0', 'tr');
+  static final _count = NumberFormat.decimalPattern('tr');
 
   /// 850 m · 2,41 km
   static String distance(double m) =>
@@ -22,6 +23,9 @@ abstract final class Fmt {
     if (h == 0) return '${d.inMinutes < 1 ? '<1' : m} dk';
     return '$h sa ${m.toString().padLeft(2, '0')} dk';
   }
+
+  /// 12.408
+  static String count(int n) => _count.format(n);
 
   static String speed(double kmh) => '${_speed.format(kmh)} km/sa';
 

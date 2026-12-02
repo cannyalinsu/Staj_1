@@ -5,9 +5,12 @@ import 'package:provider/provider.dart';
 
 import 'dart:io';
 
+import '../../../../data/repositories/note_repository.dart';
 import '../../../../data/repositories/photo_repository.dart';
 import '../../../../data/repositories/trip_repository.dart';
+import '../../../../domain/models/field_note.dart';
 import '../../../../domain/models/photo.dart';
+import '../../notes/views/note_sheets.dart';
 import '../../photos/views/photo_screen.dart';
 import '../../../core/format.dart';
 import '../../../core/themes/app_theme.dart';
@@ -27,6 +30,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
   late final TripDetailViewModel _vm = TripDetailViewModel(
     context.read<TripRepository>(),
     context.read<PhotoRepository>(),
+    context.read<NoteRepository>(),
     widget.tripId,
   )..load();
 
@@ -70,7 +74,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Gezi silinsin mi?'),
         content: const Text(
-          'Rota, noktaları ve fotoğrafları kalıcı olarak silinir.',
+          'Rota, noktaları, fotoğrafları ve notları kalıcı olarak silinir.',
         ),
         actions: [
           TextButton(
@@ -87,6 +91,12 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
     if (ok != true || !mounted) return;
     await _vm.delete();
     if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _openNote(FieldNote note) async {
+    if (await showNoteDetail(context, note) == true) {
+      await _vm.deleteNote(note);
+    }
   }
 
   Future<void> _openPhotos(List<Photo> photos, int index) async {
@@ -154,6 +164,12 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                                   group,
                                   () => _openPhotos(group, group.length - 1),
                                 ),
+                              for (final note in _vm.notes)
+                                noteMarker(
+                                  context,
+                                  note.latLng,
+                                  () => _openNote(note),
+                                ),
                               endpointMarker(
                                 context,
                                 _vm.route.first,
@@ -176,9 +192,12 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                         color: p.panel,
                         border: Border(top: BorderSide(color: p.line)),
                       ),
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+                      ),
                       child: SafeArea(
                         top: false,
-                        child: Padding(
+                        child: SingleChildScrollView(
                           padding: const EdgeInsets.all(20),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,6 +242,13 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                                   ),
                                 ],
                               ),
+                              if (trip.steps != null) ...[
+                                const SizedBox(height: 16),
+                                Stat(
+                                  label: 'Adım',
+                                  value: Fmt.count(trip.steps!),
+                                ),
+                              ],
                               if (_vm.photos.isNotEmpty) ...[
                                 const SizedBox(height: 16),
                                 SizedBox(
@@ -239,6 +265,11 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                                   ),
                                 ),
                               ],
+                              for (final note in _vm.notes)
+                                _NoteTile(
+                                  note: note,
+                                  onTap: () => _openNote(note),
+                                ),
                             ],
                           ),
                         ),
@@ -269,6 +300,47 @@ class _Thumb extends StatelessWidget {
           height: 72,
           fit: BoxFit.cover,
           cacheWidth: 216,
+        ),
+      ),
+    );
+  }
+}
+
+class _NoteTile extends StatelessWidget {
+  const _NoteTile({required this.note, required this.onTap});
+  final FieldNote note;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GezginPalette.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.edit_note_rounded, size: 20, color: p.trail),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    DateFormat.Hm().format(note.createdAt),
+                    style: TextStyle(fontSize: 12, color: p.inkSoft),
+                  ),
+                  Text(
+                    note.text,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: p.ink, height: 1.35),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
