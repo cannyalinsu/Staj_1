@@ -1,4 +1,5 @@
 import 'package:geolocator/geolocator.dart';
+import 'package:permission_handler/permission_handler.dart' as ph;
 
 enum LocationStatus { granted, denied, deniedForever, serviceOff }
 
@@ -19,14 +20,41 @@ class LocationService {
     };
   }
 
-  Future<Position> current() => Geolocator.getCurrentPosition();
-
-  Stream<Position> stream() => Geolocator.getPositionStream(
+  /// Taze konum; GPS sinyali gelmezse [TimeoutException] fırlatır.
+  Future<Position> current() => Geolocator.getCurrentPosition(
     locationSettings: const LocationSettings(
       accuracy: LocationAccuracy.high,
-      distanceFilter: 5,
+      timeLimit: Duration(seconds: 20),
     ),
   );
+
+  /// Cihazın bildiği son konum (anında döner, olmayabilir).
+  Future<Position?> lastKnown() => Geolocator.getLastKnownPosition();
+
+  /// Canlı konum. [recording] açıkken Android ön plan servisi başlar:
+  /// ekran kapansa ya da uygulama arka plana geçse de konum gelmeye devam
+  /// eder (bildirimde "Gezi kaydediliyor" görünür).
+  Stream<Position> stream({bool recording = false}) =>
+      Geolocator.getPositionStream(
+        locationSettings: AndroidSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: recording ? 3 : 5,
+          intervalDuration: const Duration(seconds: 2),
+          foregroundNotificationConfig: recording
+              ? const ForegroundNotificationConfig(
+                  notificationTitle: 'Gezi kaydediliyor',
+                  notificationText: 'Rotan arka planda çiziliyor.',
+                  notificationChannelName: 'Gezi kaydı',
+                  enableWakeLock: true,
+                  setOngoing: true,
+                )
+              : null,
+        ),
+      );
+
+  /// Android 13+ kayıt bildirimini gösterebilmek için izin ister.
+  /// Verilmese de kayıt çalışır; yalnızca bildirim görünmez.
+  Future<void> requestNotifications() => ph.Permission.notification.request();
 
   Future<void> openAppSettings() => Geolocator.openAppSettings();
   Future<void> openLocationSettings() => Geolocator.openLocationSettings();

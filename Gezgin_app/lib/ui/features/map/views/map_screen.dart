@@ -1,9 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../data/repositories/trip_repository.dart';
 import '../../../../data/services/location_service.dart';
+import '../../../core/format.dart';
 import '../../../core/themes/app_theme.dart';
+import '../../../core/widgets/map_parts.dart';
+import '../../../core/widgets/stat.dart';
+import '../../trips/views/trip_detail_screen.dart';
+import '../../trips/views/trips_screen.dart';
 import '../view_models/map_view_model.dart';
 
 class MapScreen extends StatefulWidget {
@@ -14,7 +22,10 @@ class MapScreen extends StatefulWidget {
 }
 
 class _MapScreenState extends State<MapScreen> {
-  late final MapViewModel _vm = MapViewModel(LocationService())..start();
+  late final MapViewModel _vm = MapViewModel(
+    context.read<LocationService>(),
+    context.read<TripRepository>(),
+  )..start();
   final _controller = MapController();
 
   @override
@@ -29,14 +40,26 @@ class _MapScreenState extends State<MapScreen> {
     return ChangeNotifierProvider.value(
       value: _vm,
       child: Consumer<MapViewModel>(
-        builder: (context, vm, _) => Scaffold(
-          body: switch (vm.status) {
-            MapStatus.ready => _MapBody(controller: _controller),
-            MapStatus.loading => const Center(
-              child: CircularProgressIndicator(),
-            ),
-            _ => _Problem(status: vm.status),
+        builder: (context, vm, _) => PopScope(
+          canPop: !vm.isRecording,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Kayıt sürüyor. Çıkmadan önce geziyi bitir.'),
+                ),
+              );
+            }
           },
+          child: Scaffold(
+            body: switch (vm.status) {
+              MapStatus.ready => _MapBody(controller: _controller),
+              MapStatus.loading => const Center(
+                child: CircularProgressIndicator(),
+              ),
+              _ => _Problem(status: vm.status),
+            },
+          ),
         ),
       ),
     );
@@ -69,10 +92,9 @@ class _MapBody extends StatelessWidget {
             },
           ),
           children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.murekkep.gezgin',
-            ),
+            osmTiles(),
+            if (vm.track.length >= 2)
+              PolylineLayer(polylines: [trailLine(context, vm.track)]),
             CircleLayer(
               circles: [
                 CircleMarker(
@@ -87,6 +109,8 @@ class _MapBody extends StatelessWidget {
             ),
             MarkerLayer(
               markers: [
+                if (vm.track.isNotEmpty)
+                  endpointMarker(context, vm.track.first, start: true),
                 Marker(
                   point: pos,
                   width: 22,
@@ -101,37 +125,254 @@ class _MapBody extends StatelessWidget {
                 ),
               ],
             ),
-            SafeArea(
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: Container(
-                  margin: const EdgeInsets.all(6),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
+          ],
+        ),
+        if (!vm.isRecording)
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: p.panel,
+                    foregroundColor: p.ink,
+                    side: BorderSide(color: p.line),
                   ),
-                  color: p.panel.withValues(alpha: 0.85),
-                  child: Text(
-                    '© OpenStreetMap katkıda bulunanlar',
-                    style: TextStyle(fontSize: 10, color: p.inkSoft),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const TripsScreen()),
                   ),
+                  icon: const Icon(Icons.menu_book_outlined, size: 20),
+                  label: const Text('Gezilerim'),
                 ),
               ),
             ),
+          ),
+        SafeArea(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  FloatingActionButton.small(
+                    heroTag: null,
+                    backgroundColor: p.panel,
+                    foregroundColor: vm.follow ? p.trail : p.ink,
+                    onPressed: () {
+                      vm.setFollow(true);
+                      controller.move(pos, 16);
+                    },
+                    child: const Icon(Icons.my_location),
+                  ),
+                  const SizedBox(height: 12),
+                  const _RecordPanel(),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const OsmAttribution(),
+      ],
+    );
+  }
+}
+
+class _RecordPanel extends StatelessWidget {
+  const _RecordPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = context.watch<MapViewModel>();
+    final p = GezginPalette.of(context);
+    if (!vm.isRecording) {
+      return SizedBox(
+        width: double.infinity,
+        height: 56,
+        child: FilledButton.icon(
+          onPressed: vm.busy ? null : vm.startRecording,
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: const Text('Gezi başlat', style: TextStyle(fontSize: 16)),
+        ),
+      );
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: p.panel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.fiber_manual_record, size: 12, color: p.trail),
+              const SizedBox(width: 6),
+              Text(
+                'Kaydediliyor',
+                style: TextStyle(color: p.trail, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(child: _ElapsedStat(since: vm.recordingStartedAt!)),
+              Expanded(
+                child: Stat(label: 'Mesafe', value: Fmt.distance(vm.distanceM)),
+              ),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.ink,
+                  foregroundColor: p.paper,
+                ),
+                onPressed: () => _finish(context, vm),
+                icon: const Icon(Icons.stop_rounded),
+                label: const Text('Bitir'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _finish(BuildContext context, MapViewModel vm) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    if (!vm.canSave) {
+      final end = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Rota çok kısa'),
+          content: const Text(
+            'Henüz kaydedilecek kadar yol alınmadı. Gezi silinsin mi?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Devam et'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Sil'),
+            ),
           ],
         ),
-        Positioned(
-          right: 16,
-          bottom: 56,
-          child: FloatingActionButton(
-            backgroundColor: p.panel,
-            foregroundColor: vm.follow ? p.trail : p.ink,
-            onPressed: () {
-              vm.setFollow(true);
-              controller.move(pos, 16);
-            },
-            child: const Icon(Icons.my_location),
+      );
+      if (end == true) await vm.discardRecording();
+      return;
+    }
+    final result = await showDialog<_FinishResult>(
+      context: context,
+      builder: (_) => _FinishDialog(initialTitle: vm.activeTitle!),
+    );
+    if (result == null) return;
+    if (result.title == null) {
+      await vm.discardRecording();
+      messenger.showSnackBar(const SnackBar(content: Text('Gezi silindi')));
+      return;
+    }
+    final trip = await vm.finishRecording(result.title!);
+    if (trip == null) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('${trip.title} kaydedildi'),
+        action: SnackBarAction(
+          label: 'Gör',
+          onPressed: () => navigator.push(
+            MaterialPageRoute(
+              builder: (_) => TripDetailScreen(tripId: trip.id),
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Kendi kendine saniyede bir yenilenen süre (haritayı yeniden çizmeden).
+class _ElapsedStat extends StatefulWidget {
+  const _ElapsedStat({required this.since});
+  final DateTime since;
+
+  @override
+  State<_ElapsedStat> createState() => _ElapsedStatState();
+}
+
+class _ElapsedStatState extends State<_ElapsedStat> {
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stat(
+    label: 'Süre',
+    value: Fmt.clock(DateTime.now().difference(widget.since)),
+  );
+}
+
+/// title null → sil.
+class _FinishResult {
+  const _FinishResult(this.title);
+  final String? title;
+}
+
+class _FinishDialog extends StatefulWidget {
+  const _FinishDialog({required this.initialTitle});
+  final String initialTitle;
+
+  @override
+  State<_FinishDialog> createState() => _FinishDialogState();
+}
+
+class _FinishDialogState extends State<_FinishDialog> {
+  late final _title = TextEditingController(text: widget.initialTitle);
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Geziyi bitir'),
+      content: TextField(
+        controller: _title,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(labelText: 'Gezinin adı'),
+        onSubmitted: (v) => Navigator.pop(context, _FinishResult(v)),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, const _FinishResult(null)),
+          child: const Text('Sil'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Devam et'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _FinishResult(_title.text)),
+          child: const Text('Kaydet'),
         ),
       ],
     );

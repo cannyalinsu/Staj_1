@@ -73,6 +73,8 @@ class AppTheme {
         brightness: b,
         surface: p.paper,
       ).copyWith(primary: p.trail, onSurface: p.ink),
+      dialogTheme: DialogThemeData(backgroundColor: p.panel),
+      popupMenuTheme: PopupMenuThemeData(color: p.panel),
       extensions: [p],
     );
   }
