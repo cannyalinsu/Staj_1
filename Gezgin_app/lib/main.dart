@@ -12,6 +12,7 @@ import 'data/services/labeling_service.dart';
 import 'data/services/location_service.dart';
 import 'data/services/photo_service.dart';
 import 'data/services/sensor_service.dart';
+import 'data/services/share_service.dart';
 import 'data/services/speech_service.dart';
 
 Future<void> main() async {
@@ -35,6 +36,7 @@ Future<void> main() async {
         Provider<PhotoRepository>.value(value: photos),
         Provider<NoteRepository>.value(value: LocalNoteRepository(db)),
         Provider<SensorService>.value(value: SensorService()),
+        Provider<ShareService>.value(value: ShareService()),
         Provider<SpeechService>.value(value: SpeechService()),
         Provider<LocationService>.value(value: LocationService()),
       ],

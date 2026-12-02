@@ -8,6 +8,7 @@ import 'dart:io';
 import '../../../../data/repositories/note_repository.dart';
 import '../../../../data/repositories/photo_repository.dart';
 import '../../../../data/repositories/trip_repository.dart';
+import '../../../../data/services/share_service.dart';
 import '../../../../domain/models/field_note.dart';
 import '../../../../domain/models/photo.dart';
 import '../../notes/views/note_sheets.dart';
@@ -32,6 +33,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
     context.read<TripRepository>(),
     context.read<PhotoRepository>(),
     context.read<NoteRepository>(),
+    context.read<ShareService>(),
     widget.tripId,
   )..load();
 
@@ -126,8 +128,16 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
             actions: [
               if (trip != null)
                 PopupMenuButton<String>(
-                  onSelected: (v) => v == 'rename' ? _rename() : _delete(),
+                  onSelected: (v) => switch (v) {
+                    'share' => _vm.shareGpx(),
+                    'rename' => _rename(),
+                    _ => _delete(),
+                  },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'share',
+                      child: Text('GPX olarak paylaş'),
+                    ),
                     PopupMenuItem(
                       value: 'rename',
                       child: Text('Adını değiştir'),
