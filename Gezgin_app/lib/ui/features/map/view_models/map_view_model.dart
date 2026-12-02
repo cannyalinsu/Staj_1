@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../data/repositories/photo_repository.dart';
 import '../../../../data/repositories/trip_repository.dart';
 import '../../../../data/services/location_service.dart';
+import '../../../../domain/models/photo.dart';
 import '../../../../domain/models/track_point.dart';
 import '../../../../domain/models/trip.dart';
 import '../../../../domain/track_filter.dart';
@@ -13,10 +15,44 @@ import '../../../../domain/track_filter.dart';
 enum MapStatus { loading, ready, denied, deniedForever, serviceOff, error }
 
 class MapViewModel extends ChangeNotifier {
-  MapViewModel(this._location, this._trips);
+  MapViewModel(this._location, this._trips, this._photos);
 
   final LocationService _location;
   final TripRepository _trips;
+  final PhotoRepository _photos;
+
+  /// Haritadaki tüm fotoğraf iğneleri.
+  List<Photo> photos = const [];
+
+  /// Fotoğraf kopyalanıp etiketlenirken true.
+  bool addingPhoto = false;
+
+  Future<void> loadPhotos() async {
+    photos = await _photos.all();
+    notifyListeners();
+  }
+
+  /// Fotoğraf seçtirir, etiketler ve iğneler. Kayıt sürüyorsa geziye bağlar.
+  Future<Photo?> addPhoto({required bool camera}) async {
+    if (addingPhoto || position == null) return null;
+    final source = await _photos.pick(camera: camera);
+    if (source == null) return null;
+    addingPhoto = true;
+    notifyListeners();
+    try {
+      final photo = await _photos.add(
+        source,
+        tripId: _active?.id,
+        fallback: position!,
+      );
+      photos = [...photos, photo];
+      return photo;
+    } finally {
+      addingPhoto = false;
+      notifyListeners();
+    }
+  }
+
   StreamSubscription<Position>? _sub;
 
   MapStatus status = MapStatus.loading;
@@ -37,6 +73,7 @@ class MapViewModel extends ChangeNotifier {
   String? get activeTitle => _active?.title;
 
   Future<void> start() async {
+    unawaited(loadPhotos());
     status = MapStatus.loading;
     notifyListeners();
     final access = await _location.ensureAccess();
@@ -121,7 +158,10 @@ class MapViewModel extends ChangeNotifier {
             title: title.trim().isEmpty ? trip.title : title.trim(),
           )
         : null;
-    if (saved == null) await _trips.delete(trip.id);
+    if (saved == null) {
+      await _photos.detach(trip.id);
+      await _trips.delete(trip.id);
+    }
     await _reset();
     return saved;
   }
@@ -129,6 +169,7 @@ class MapViewModel extends ChangeNotifier {
   Future<void> discardRecording() async {
     final trip = _active;
     if (trip == null) return;
+    await _photos.detach(trip.id);
     await _trips.delete(trip.id);
     await _reset();
   }

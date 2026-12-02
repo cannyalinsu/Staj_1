@@ -4,12 +4,15 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../data/repositories/photo_repository.dart';
 import '../../../../data/repositories/trip_repository.dart';
 import '../../../../data/services/location_service.dart';
+import '../../../../domain/models/photo.dart';
 import '../../../core/format.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/map_parts.dart';
 import '../../../core/widgets/stat.dart';
+import '../../photos/views/photo_screen.dart';
 import '../../trips/views/trip_detail_screen.dart';
 import '../../trips/views/trips_screen.dart';
 import '../view_models/map_view_model.dart';
@@ -25,6 +28,7 @@ class _MapScreenState extends State<MapScreen> {
   late final MapViewModel _vm = MapViewModel(
     context.read<LocationService>(),
     context.read<TripRepository>(),
+    context.read<PhotoRepository>(),
   )..start();
   final _controller = MapController();
 
@@ -109,6 +113,16 @@ class _MapBody extends StatelessWidget {
             ),
             MarkerLayer(
               markers: [
+                for (final group in groupNearby(vm.photos))
+                  photoMarker(
+                    context,
+                    group,
+                    () => _openPhotos(context, group, group.length - 1),
+                  ),
+              ],
+            ),
+            MarkerLayer(
+              markers: [
                 if (vm.track.isNotEmpty)
                   endpointMarker(context, vm.track.first, start: true),
                 Marker(
@@ -159,6 +173,24 @@ class _MapBody extends StatelessWidget {
                 children: [
                   FloatingActionButton.small(
                     heroTag: null,
+                    tooltip: 'Fotoğraf ekle',
+                    backgroundColor: p.panel,
+                    foregroundColor: p.ink,
+                    onPressed: vm.addingPhoto ? null : () => _addPhoto(context),
+                    child: vm.addingPhoto
+                        ? SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: p.trail,
+                            ),
+                          )
+                        : const Icon(Icons.add_a_photo_outlined),
+                  ),
+                  const SizedBox(height: 8),
+                  FloatingActionButton.small(
+                    heroTag: null,
+                    tooltip: 'Konumuma dön',
                     backgroundColor: p.panel,
                     foregroundColor: vm.follow ? p.trail : p.ink,
                     onPressed: () {
@@ -177,6 +209,65 @@ class _MapBody extends StatelessWidget {
         const OsmAttribution(),
       ],
     );
+  }
+
+  Future<void> _openPhotos(
+    BuildContext context,
+    List<Photo> photos,
+    int index,
+  ) async {
+    final vm = context.read<MapViewModel>();
+    final deleted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PhotoScreen(photos: photos, initialIndex: index),
+      ),
+    );
+    if (deleted == true) await vm.loadPhotos();
+  }
+
+  Future<void> _addPhoto(BuildContext context) async {
+    final vm = context.read<MapViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    final camera = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Fotoğraf çek'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Galeriden seç'),
+              subtitle: const Text('Fotoğrafta konum varsa oraya iğnelenir'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (camera == null) return;
+    try {
+      final photo = await vm.addPhoto(camera: camera);
+      if (photo == null) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            photo.labels.isEmpty
+                ? 'Fotoğraf iğnelendi'
+                : 'İğnelendi · ${photo.labels.take(3).join(', ')}',
+          ),
+        ),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Fotoğraf eklenemedi')),
+      );
+    }
   }
 }
 

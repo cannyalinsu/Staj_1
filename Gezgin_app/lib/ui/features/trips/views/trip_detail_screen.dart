@@ -3,7 +3,12 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'dart:io';
+
+import '../../../../data/repositories/photo_repository.dart';
 import '../../../../data/repositories/trip_repository.dart';
+import '../../../../domain/models/photo.dart';
+import '../../photos/views/photo_screen.dart';
 import '../../../core/format.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/map_parts.dart';
@@ -21,6 +26,7 @@ class TripDetailScreen extends StatefulWidget {
 class _TripDetailScreenState extends State<TripDetailScreen> {
   late final TripDetailViewModel _vm = TripDetailViewModel(
     context.read<TripRepository>(),
+    context.read<PhotoRepository>(),
     widget.tripId,
   )..load();
 
@@ -63,7 +69,9 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Gezi silinsin mi?'),
-        content: const Text('Rota ve tüm noktaları kalıcı olarak silinir.'),
+        content: const Text(
+          'Rota, noktaları ve fotoğrafları kalıcı olarak silinir.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -79,6 +87,15 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
     if (ok != true || !mounted) return;
     await _vm.delete();
     if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _openPhotos(List<Photo> photos, int index) async {
+    final deleted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PhotoScreen(photos: photos, initialIndex: index),
+      ),
+    );
+    if (deleted == true) await _vm.reloadPhotos();
   }
 
   @override
@@ -131,6 +148,12 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                           ),
                           MarkerLayer(
                             markers: [
+                              for (final group in groupNearby(_vm.photos))
+                                photoMarker(
+                                  context,
+                                  group,
+                                  () => _openPhotos(group, group.length - 1),
+                                ),
                               endpointMarker(
                                 context,
                                 _vm.route.first,
@@ -200,6 +223,22 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                                   ),
                                 ],
                               ),
+                              if (_vm.photos.isNotEmpty) ...[
+                                const SizedBox(height: 16),
+                                SizedBox(
+                                  height: 72,
+                                  child: ListView.separated(
+                                    scrollDirection: Axis.horizontal,
+                                    itemCount: _vm.photos.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(width: 8),
+                                    itemBuilder: (context, i) => _Thumb(
+                                      photo: _vm.photos[i],
+                                      onTap: () => _openPhotos(_vm.photos, i),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -209,6 +248,29 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                 ),
         );
       },
+    );
+  }
+}
+
+class _Thumb extends StatelessWidget {
+  const _Thumb({required this.photo, required this.onTap});
+  final Photo photo;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.file(
+          File(photo.path),
+          width: 72,
+          height: 72,
+          fit: BoxFit.cover,
+          cacheWidth: 216,
+        ),
+      ),
     );
   }
 }
