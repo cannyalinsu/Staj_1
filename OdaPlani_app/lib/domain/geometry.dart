@@ -54,3 +54,10 @@ double polygonPerimeter(List<Vec2> pts) {
   }
   return (minX: minX, minY: minY, maxX: maxX, maxY: maxY);
 }
+
+/// Çokgeni sol üst köşesi (0, 0) olacak şekilde kaydırır.
+List<Vec2> normalized(List<Vec2> pts) {
+  if (pts.isEmpty) return pts;
+  final b = bounds(pts);
+  return [for (final p in pts) Vec2(p.x - b.minX, p.y - b.minY)];
+}

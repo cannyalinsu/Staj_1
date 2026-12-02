@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ui/core/themes/app_theme.dart';
+import 'ui/features/measure/views/measure_screen.dart';
 import 'ui/features/room/views/room_screen.dart';
 import 'ui/features/rooms/views/rooms_screen.dart';
 
@@ -14,6 +15,13 @@ final router = GoRouter(
         GoRoute(
           path: 'room/:id',
           builder: (_, s) => RoomScreen(id: int.parse(s.pathParameters['id']!)),
+          routes: [
+            GoRoute(
+              path: 'measure',
+              builder: (_, s) =>
+                  MeasureScreen(roomId: int.parse(s.pathParameters['id']!)),
+            ),
+          ],
         ),
       ],
     ),

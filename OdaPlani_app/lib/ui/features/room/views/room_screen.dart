@@ -135,11 +135,12 @@ class _RoomView extends ConsumerWidget {
           const SizedBox(height: 20),
           FilledButton.icon(
             onPressed: ar == ArStatus.ready
-                ? () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('AR ölçüm bir sonraki aşamada')))
+                ? () => context.push('/room/${room.id}/measure')
                 : null,
             icon: const Icon(Icons.view_in_ar),
-            label: const Text('AR ile köşeleri ölç'),
+            label: Text(room.isMeasured
+                ? 'AR ile yeniden ölç'
+                : 'AR ile köşeleri ölç'),
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
           ),
           const SizedBox(height: 8),
