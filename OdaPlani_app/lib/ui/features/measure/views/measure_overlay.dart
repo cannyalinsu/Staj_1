@@ -6,7 +6,11 @@ import '../../../core/themes/app_theme.dart';
 
 /// Kamera görüntüsünün üstüne zemin, köşeler, kenar ölçüleri ve nişangâh çizer.
 class MeasureOverlay extends StatelessWidget {
-  const MeasureOverlay({super.key, required this.frame, required this.nearStart});
+  const MeasureOverlay({
+    super.key,
+    required this.frame,
+    required this.nearStart,
+  });
 
   final ArFrame? frame;
   final bool nearStart;
@@ -53,12 +57,13 @@ class _OverlayPainter extends CustomPainter {
     // Nişangâh
     final color = onFloor ? p.tape : p.paper.withValues(alpha: 0.8);
     canvas.drawCircle(
-        center,
-        16,
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5);
+      center,
+      16,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
     canvas.drawCircle(center, 3, Paint()..color = color);
   }
 
@@ -103,20 +108,22 @@ class _OverlayPainter extends CustomPainter {
       if (o == null) continue;
       canvas.drawCircle(o, 7, Paint()..color = palette.paper);
       canvas.drawCircle(
-          o,
-          7,
-          Paint()
-            ..color = palette.ink
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2);
+        o,
+        7,
+        Paint()
+          ..color = palette.ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
       if (i == 0 && nearStart) {
         canvas.drawCircle(
-            o,
-            22,
-            Paint()
-              ..color = palette.tape
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 3);
+          o,
+          22,
+          Paint()
+            ..color = palette.tape
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3,
+        );
       }
     }
   }
@@ -144,9 +151,14 @@ class _OverlayPainter extends CustomPainter {
       textDirection: TextDirection.ltr,
     )..layout();
     final r = Rect.fromCenter(
-        center: at, width: tp.width + 14, height: tp.height + 6);
-    canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(3)),
-        Paint()..color = palette.ink.withValues(alpha: 0.85));
+      center: at,
+      width: tp.width + 14,
+      height: tp.height + 6,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(r, const Radius.circular(3)),
+      Paint()..color = palette.ink.withValues(alpha: 0.85),
+    );
     tp.paint(canvas, r.topLeft + const Offset(7, 3));
   }
 

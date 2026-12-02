@@ -36,6 +36,7 @@ class Room {
     ];
   }
 
-  static String encodePolygon(List<Vec2> polygon) =>
-      jsonEncode([for (final p in polygon) [p.x, p.y]]);
+  static String encodePolygon(List<Vec2> polygon) => jsonEncode([
+    for (final p in polygon) [p.x, p.y],
+  ]);
 }

@@ -16,7 +16,12 @@ void main() {
 
   test('L biçimli oda', () {
     const l = [
-      Vec2(0, 0), Vec2(5, 0), Vec2(5, 2), Vec2(2, 2), Vec2(2, 4), Vec2(0, 4),
+      Vec2(0, 0),
+      Vec2(5, 0),
+      Vec2(5, 2),
+      Vec2(2, 2),
+      Vec2(2, 4),
+      Vec2(0, 4),
     ];
     expect(polygonArea(l), 14);
   });

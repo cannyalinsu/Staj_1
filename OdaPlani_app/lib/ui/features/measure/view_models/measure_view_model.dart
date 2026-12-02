@@ -40,12 +40,15 @@ class MeasureState {
         (aim - corners.first).length < closeDistance;
   }
 
-  MeasureState copyWith({CameraAccess? camera, ArFrame? frame, String? error}) =>
-      MeasureState(
-        camera: camera ?? this.camera,
-        frame: frame ?? this.frame,
-        error: error ?? this.error,
-      );
+  MeasureState copyWith({
+    CameraAccess? camera,
+    ArFrame? frame,
+    String? error,
+  }) => MeasureState(
+    camera: camera ?? this.camera,
+    frame: frame ?? this.frame,
+    error: error ?? this.error,
+  );
 }
 
 class MeasureViewModel extends Notifier<MeasureState> {
@@ -61,7 +64,8 @@ class MeasureViewModel extends Notifier<MeasureState> {
   Future<void> _askCamera() async {
     final s = await Permission.camera.request();
     state = state.copyWith(
-        camera: s.isGranted ? CameraAccess.granted : CameraAccess.denied);
+      camera: s.isGranted ? CameraAccess.granted : CameraAccess.denied,
+    );
   }
 
   Future<void> openSettings() => openAppSettings();
@@ -69,10 +73,14 @@ class MeasureViewModel extends Notifier<MeasureState> {
   /// AR görünümü oluşunca çağrılır.
   void attach(double pixelRatio) {
     _sub?.cancel();
-    _sub = ref.read(arMeasureServiceProvider).frames(pixelRatio).listen(
+    _sub = ref
+        .read(arMeasureServiceProvider)
+        .frames(pixelRatio)
+        .listen(
           (f) => state = state.copyWith(frame: f),
           onError: (Object e) => state = state.copyWith(
-              error: e is PlatformException ? e.code : e.toString()),
+            error: e is PlatformException ? e.code : e.toString(),
+          ),
         );
   }
 
@@ -96,4 +104,5 @@ class MeasureViewModel extends Notifier<MeasureState> {
 
 final measureViewModelProvider =
     NotifierProvider.autoDispose<MeasureViewModel, MeasureState>(
-        MeasureViewModel.new);
+      MeasureViewModel.new,
+    );

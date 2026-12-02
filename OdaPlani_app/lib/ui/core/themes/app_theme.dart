@@ -77,32 +77,34 @@ abstract final class AppTheme {
   static ThemeData dark() => _build(OdaPalette.dark, Brightness.dark);
 
   static ThemeData _build(OdaPalette p, Brightness b) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: p.tape,
-      brightness: b,
-    ).copyWith(
-      primary: p.ink,
-      onPrimary: p.paper,
-      secondary: p.tape,
-      onSecondary: p.onTape,
-      surface: p.paper,
-      onSurface: p.ink,
-      onSurfaceVariant: p.inkSoft,
-      error: p.dimension,
-      outline: p.grid,
-      outlineVariant: p.grid,
-    );
+    final scheme = ColorScheme.fromSeed(seedColor: p.tape, brightness: b)
+        .copyWith(
+          primary: p.ink,
+          onPrimary: p.paper,
+          secondary: p.tape,
+          onSecondary: p.onTape,
+          surface: p.paper,
+          onSurface: p.ink,
+          onSurfaceVariant: p.inkSoft,
+          error: p.dimension,
+          outline: p.grid,
+          outlineVariant: p.grid,
+        );
     final base = ThemeData(colorScheme: scheme, useMaterial3: true);
     final text = base.textTheme.apply(bodyColor: p.ink, displayColor: p.ink);
     return base.copyWith(
       scaffoldBackgroundColor: p.paper,
       extensions: [p],
       textTheme: text.copyWith(
-        headlineMedium: text.headlineMedium
-            ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5),
+        headlineMedium: text.headlineMedium?.copyWith(
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.5,
+        ),
         titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-        labelSmall: text.labelSmall
-            ?.copyWith(letterSpacing: 1.4, fontWeight: FontWeight.w700),
+        labelSmall: text.labelSmall?.copyWith(
+          letterSpacing: 1.4,
+          fontWeight: FontWeight.w700,
+        ),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: p.paper,
@@ -131,8 +133,7 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: p.ink,
           foregroundColor: p.paper,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(

@@ -26,7 +26,8 @@ class _RoomDialog extends StatefulWidget {
 class _RoomDialogState extends State<_RoomDialog> {
   late final _name = TextEditingController(text: widget.name);
   late final _ceiling = TextEditingController(
-      text: widget.ceiling.toStringAsFixed(2).replaceAll('.', ','));
+    text: widget.ceiling.toStringAsFixed(2).replaceAll('.', ','),
+  );
   final _form = GlobalKey<FormState>();
 
   @override
@@ -40,8 +41,10 @@ class _RoomDialogState extends State<_RoomDialog> {
 
   void _submit() {
     if (!_form.currentState!.validate()) return;
-    Navigator.pop(
-        context, (name: _name.text.trim(), ceiling: _parse(_ceiling.text)!));
+    Navigator.pop(context, (
+      name: _name.text.trim(),
+      ceiling: _parse(_ceiling.text)!,
+    ));
   }
 
   @override
@@ -59,16 +62,21 @@ class _RoomDialogState extends State<_RoomDialog> {
               maxLength: 80,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(
-                  labelText: 'Oda adı', hintText: 'Örn. Salon'),
+                labelText: 'Oda adı',
+                hintText: 'Örn. Salon',
+              ),
               validator: (v) => (v ?? '').trim().isEmpty ? 'Bir ad yaz' : null,
             ),
             const SizedBox(height: 8),
             TextFormField(
               controller: _ceiling,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(
-                  labelText: 'Tavan yüksekliği', suffixText: 'm'),
+                labelText: 'Tavan yüksekliği',
+                suffixText: 'm',
+              ),
               validator: (v) {
                 final d = _parse(v ?? '');
                 if (d == null || d < 1.5 || d > 10) return '1,5 – 10 m arası';
@@ -81,8 +89,9 @@ class _RoomDialogState extends State<_RoomDialog> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Vazgeç')),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Vazgeç'),
+        ),
         FilledButton(onPressed: _submit, child: const Text('Kaydet')),
       ],
     );

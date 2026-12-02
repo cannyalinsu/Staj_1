@@ -87,14 +87,14 @@ class MeasureScreen extends ConsumerWidget {
   }
 
   static String _errorText(String code) => switch (code) {
-        'CameraNotAvailable' => 'Kamera başka bir uygulama tarafından kullanılıyor.',
-        'UnavailableArcoreNotInstalledException' ||
-        'UnavailableApkTooOldException' =>
-          'Google Play Hizmetleri (AR) kurulu değil ya da eski.',
-        'UnavailableDeviceNotCompatibleException' =>
-          'Bu cihaz AR desteklemiyor.',
-        _ => 'AR başlatılamadı ($code).',
-      };
+    'CameraNotAvailable' =>
+      'Kamera başka bir uygulama tarafından kullanılıyor.',
+    'UnavailableArcoreNotInstalledException' ||
+    'UnavailableApkTooOldException' =>
+      'Google Play Hizmetleri (AR) kurulu değil ya da eski.',
+    'UnavailableDeviceNotCompatibleException' => 'Bu cihaz AR desteklemiyor.',
+    _ => 'AR başlatılamadı ($code).',
+  };
 }
 
 /// Hibrit kompozisyon: GLSurfaceView'ın Flutter katmanlarıyla doğru üst üste binmesi için.
@@ -113,12 +113,12 @@ class _ArView extends StatelessWidget {
       ),
       onCreatePlatformView: (params) =>
           PlatformViewsService.initExpensiveAndroidView(
-        id: params.id,
-        viewType: ArMeasureService.viewType,
-        layoutDirection: TextDirection.ltr,
-        creationParamsCodec: const StandardMessageCodec(),
-        onFocus: () => params.onFocusChanged(true),
-      )
+              id: params.id,
+              viewType: ArMeasureService.viewType,
+              layoutDirection: TextDirection.ltr,
+              creationParamsCodec: const StandardMessageCodec(),
+              onFocus: () => params.onFocusChanged(true),
+            )
             ..addOnPlatformViewCreatedListener(params.onPlatformViewCreated)
             ..addOnPlatformViewCreatedListener((_) => onCreated())
             ..create(),
@@ -176,14 +176,15 @@ class _TopBar extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(_hint,
-                      style: t.bodyMedium?.copyWith(color: p.paper)),
+                  Text(_hint, style: t.bodyMedium?.copyWith(color: p.paper)),
                   if (corners.isNotEmpty)
                     Text(
                       '${corners.length} köşe'
                       '${area != null ? ' · ${squareMeters(area)}' : ''}',
                       style: t.labelMedium?.copyWith(
-                          color: p.tape, fontFeatures: AppTheme.figures),
+                        color: p.tape,
+                        fontFeatures: AppTheme.figures,
+                      ),
                     ),
                 ],
               ),
@@ -213,17 +214,17 @@ class _Controls extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = OdaPalette.of(context);
     Widget side(IconData icon, String label, VoidCallback? onTap) => SizedBox(
-          width: 88,
-          child: TextButton.icon(
-            onPressed: onTap,
-            icon: Icon(icon),
-            label: Text(label),
-            style: TextButton.styleFrom(
-              foregroundColor: p.paper,
-              disabledForegroundColor: p.paper.withValues(alpha: 0.35),
-            ),
-          ),
-        );
+      width: 88,
+      child: TextButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon),
+        label: Text(label),
+        style: TextButton.styleFrom(
+          foregroundColor: p.paper,
+          disabledForegroundColor: p.paper.withValues(alpha: 0.35),
+        ),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
       child: Row(
@@ -265,18 +266,20 @@ class _Message extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(text,
-                textAlign: TextAlign.center,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(color: p.paper)),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(color: p.paper),
+            ),
             if (action case (final label, final onTap)) ...[
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: onTap,
                 style: FilledButton.styleFrom(
-                    backgroundColor: p.tape, foregroundColor: p.onTape),
+                  backgroundColor: p.tape,
+                  foregroundColor: p.onTape,
+                ),
                 child: Text(label),
               ),
             ],

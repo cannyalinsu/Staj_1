@@ -12,8 +12,9 @@ final databaseProvider = Provider<AppDatabase>((ref) {
   return db;
 });
 
-final roomRepositoryProvider =
-    Provider((ref) => RoomRepository(ref.watch(databaseProvider)));
+final roomRepositoryProvider = Provider(
+  (ref) => RoomRepository(ref.watch(databaseProvider)),
+);
 
 final arServiceProvider = Provider((ref) => ArService());
 

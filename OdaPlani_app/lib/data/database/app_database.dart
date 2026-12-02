@@ -18,7 +18,7 @@ class Rooms extends Table {
 @DriftDatabase(tables: [Rooms])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
-      : super(executor ?? driftDatabase(name: 'oda_plani'));
+    : super(executor ?? driftDatabase(name: 'oda_plani'));
 
   @override
   int get schemaVersion => 1;

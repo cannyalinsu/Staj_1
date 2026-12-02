@@ -8,7 +8,7 @@ import '../../../../domain/models/room.dart';
 import '../../../core/format.dart';
 import '../../../core/providers.dart';
 import '../../../core/themes/app_theme.dart';
-import '../../../core/widgets/room_outline.dart';
+import '../../../core/widgets/plan_painter.dart';
 import '../../rooms/view_models/rooms_view_model.dart';
 import '../../rooms/views/room_dialog.dart';
 import 'rect_dialog.dart';
@@ -22,7 +22,9 @@ class RoomScreen extends ConsumerWidget {
     final room = ref.watch(roomProvider(id));
     return switch (room) {
       AsyncData(:final value?) => _RoomView(value),
-      AsyncData() => const Scaffold(body: Center(child: Text('Oda bulunamadı'))),
+      AsyncData() => const Scaffold(
+        body: Center(child: Text('Oda bulunamadı')),
+      ),
       AsyncError(:final error) => Scaffold(body: Center(child: Text('$error'))),
       _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
     };
@@ -34,10 +36,12 @@ class _RoomView extends ConsumerWidget {
   final Room room;
 
   Future<void> _edit(BuildContext context, WidgetRef ref) async {
-    final r = await showRoomDialog(context,
-        title: 'Odayı düzenle',
-        initialName: room.name,
-        initialCeiling: room.ceilingHeight);
+    final r = await showRoomDialog(
+      context,
+      title: 'Odayı düzenle',
+      initialName: room.name,
+      initialCeiling: room.ceilingHeight,
+    );
     if (r == null) return;
     await ref
         .read(roomRepositoryProvider)
@@ -52,11 +56,13 @@ class _RoomView extends ConsumerWidget {
         content: const Text('Ölçüler ve plan kalıcı olarak silinir.'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Vazgeç')),
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Vazgeç'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Sil')),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Sil'),
+          ),
         ],
       ),
     );
@@ -68,12 +74,17 @@ class _RoomView extends ConsumerWidget {
   Future<void> _manual(BuildContext context, WidgetRef ref) async {
     final r = await showRectDialog(context);
     if (r == null) return;
-    await ref.read(roomRepositoryProvider).update(room.id, polygon: [
-      const Vec2(0, 0),
-      Vec2(r.width, 0),
-      Vec2(r.width, r.length),
-      Vec2(0, r.length),
-    ]);
+    await ref
+        .read(roomRepositoryProvider)
+        .update(
+          room.id,
+          polygon: [
+            const Vec2(0, 0),
+            Vec2(r.width, 0),
+            Vec2(r.width, r.length),
+            Vec2(0, r.length),
+          ],
+        );
   }
 
   @override
@@ -86,7 +97,8 @@ class _RoomView extends ConsumerWidget {
         title: Text(room.name),
         actions: [
           PopupMenuButton<String>(
-            onSelected: (v) => v == 'edit' ? _edit(context, ref) : _delete(context, ref),
+            onSelected: (v) =>
+                v == 'edit' ? _edit(context, ref) : _delete(context, ref),
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'edit', child: Text('Düzenle')),
               PopupMenuItem(value: 'delete', child: Text('Sil')),
@@ -101,21 +113,39 @@ class _RoomView extends ConsumerWidget {
             aspectRatio: 1,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                  color: p.card, border: Border.all(color: p.grid)),
-              child: GridPaper(
-                color: p.grid,
-                interval: 80,
-                divisions: 2,
-                subdivisions: 5,
-                child: room.isMeasured
-                    ? Padding(
-                        padding: const EdgeInsets.all(28),
-                        child: RoomOutline(polygon: room.polygon, strokeWidth: 3),
-                      )
-                    : Center(
-                        child: Text('Plan, ölçümden sonra burada çizilir',
-                            style: t.bodyMedium?.copyWith(color: p.inkSoft))),
+                color: p.card,
+                border: Border.all(color: p.grid),
               ),
+              child: room.isMeasured
+                  ? InkWell(
+                      onTap: () => context.push('/room/${room.id}/plan'),
+                      child: LayoutBuilder(
+                        builder: (context, c) => CustomPaint(
+                          size: Size.infinite,
+                          painter: PlanPainter(
+                            points: room.polygon,
+                            transform: PlanTransform.fit(
+                              room.polygon,
+                              c.biggest,
+                            ),
+                            palette: p,
+                            labelStyle: t.labelMedium!,
+                          ),
+                        ),
+                      ),
+                    )
+                  : GridPaper(
+                      color: p.grid,
+                      interval: 80,
+                      divisions: 2,
+                      subdivisions: 5,
+                      child: Center(
+                        child: Text(
+                          'Plan, ölçümden sonra burada çizilir',
+                          style: t.bodyMedium?.copyWith(color: p.inkSoft),
+                        ),
+                      ),
+                    ),
             ),
           ),
           const SizedBox(height: 16),
@@ -129,7 +159,10 @@ class _RoomView extends ConsumerWidget {
           Row(
             children: [
               _Stat('TAVAN', meters(room.ceilingHeight)),
-              _Stat('DUVAR', room.isMeasured ? squareMeters(room.wallArea) : '—'),
+              _Stat(
+                'DUVAR',
+                room.isMeasured ? squareMeters(room.wallArea) : '—',
+              ),
             ],
           ),
           const SizedBox(height: 20),
@@ -138,17 +171,32 @@ class _RoomView extends ConsumerWidget {
                 ? () => context.push('/room/${room.id}/measure')
                 : null,
             icon: const Icon(Icons.view_in_ar),
-            label: Text(room.isMeasured
-                ? 'AR ile yeniden ölç'
-                : 'AR ile köşeleri ölç'),
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            label: Text(
+              room.isMeasured ? 'AR ile yeniden ölç' : 'AR ile köşeleri ölç',
+            ),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
           ),
           const SizedBox(height: 8),
+          if (room.isMeasured) ...[
+            OutlinedButton.icon(
+              onPressed: () => context.push('/room/${room.id}/plan'),
+              icon: const Icon(Icons.architecture),
+              label: const Text('Planı düzenle'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           OutlinedButton.icon(
             onPressed: () => _manual(context, ref),
             icon: const Icon(Icons.edit_square),
             label: const Text('Ölçüleri elle gir'),
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
           ),
         ],
       ),
@@ -178,8 +226,10 @@ class _Stat extends StatelessWidget {
             children: [
               Text(label, style: t.labelSmall?.copyWith(color: p.inkSoft)),
               const SizedBox(height: 2),
-              Text(value,
-                  style: t.titleLarge?.copyWith(fontFeatures: AppTheme.figures)),
+              Text(
+                value,
+                style: t.titleLarge?.copyWith(fontFeatures: AppTheme.figures),
+              ),
             ],
           ),
         ),

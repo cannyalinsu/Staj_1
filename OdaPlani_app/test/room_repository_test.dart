@@ -20,8 +20,10 @@ void main() {
     expect(room.name, 'Salon');
     expect(room.isMeasured, isFalse);
 
-    await repo.update(id,
-        polygon: const [Vec2(0, 0), Vec2(5, 0), Vec2(5, 4), Vec2(0, 4)]);
+    await repo.update(
+      id,
+      polygon: const [Vec2(0, 0), Vec2(5, 0), Vec2(5, 4), Vec2(0, 4)],
+    );
     room = (await repo.watch(id).first)!;
     expect(room.area, 20);
     expect(room.wallArea, closeTo(18 * 2.8, 1e-9));

@@ -38,8 +38,10 @@ class RoomsScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('ODA PLANI',
-                        style: t.labelSmall?.copyWith(color: p.inkSoft)),
+                    Text(
+                      'ODA PLANI',
+                      style: t.labelSmall?.copyWith(color: p.inkSoft),
+                    ),
                     const SizedBox(height: 4),
                     Text('Odalarım', style: t.headlineMedium),
                     if (rooms.value case final list? when list.isNotEmpty)
@@ -47,7 +49,9 @@ class RoomsScreen extends ConsumerWidget {
                         '${list.length} oda · toplam '
                         '${squareMeters(list.fold(0.0, (s, r) => s + r.area))}',
                         style: t.bodyMedium?.copyWith(
-                            color: p.inkSoft, fontFeatures: AppTheme.figures),
+                          color: p.inkSoft,
+                          fontFeatures: AppTheme.figures,
+                        ),
                       ),
                   ],
                 ),
@@ -57,25 +61,28 @@ class RoomsScreen extends ConsumerWidget {
             switch (rooms) {
               AsyncData(:final value) when value.isEmpty =>
                 const SliverFillRemaining(
-                    hasScrollBody: false, child: _Empty()),
-              AsyncData(:final value) => SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-                  sliver: SliverGrid.builder(
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 0.82,
-                    ),
-                    itemCount: value.length,
-                    itemBuilder: (_, i) => _RoomTile(value[i]),
-                  ),
+                  hasScrollBody: false,
+                  child: _Empty(),
                 ),
+              AsyncData(:final value) => SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                sliver: SliverGrid.builder(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 0.82,
+                  ),
+                  itemCount: value.length,
+                  itemBuilder: (_, i) => _RoomTile(value[i]),
+                ),
+              ),
               AsyncError(:final error) => SliverFillRemaining(
-                  child: Center(child: Text('Odalar yüklenemedi: $error'))),
+                child: Center(child: Text('Odalar yüklenemedi: $error')),
+              ),
               _ => const SliverFillRemaining(
-                  child: Center(child: CircularProgressIndicator())),
+                child: Center(child: CircularProgressIndicator()),
+              ),
             },
           ],
         ),
@@ -116,8 +123,12 @@ class _RoomTile extends StatelessWidget {
                         child: RoomOutline(polygon: room.polygon),
                       )
                     : Center(
-                        child:
-                            Icon(Icons.straighten, color: p.inkSoft, size: 28)),
+                        child: Icon(
+                          Icons.straighten,
+                          color: p.inkSoft,
+                          size: 28,
+                        ),
+                      ),
               ),
             ),
             Divider(height: 1, color: p.grid),
@@ -126,15 +137,18 @@ class _RoomTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(room.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    room.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  ),
                   Text(
                     room.isMeasured ? squareMeters(room.area) : 'Ölçülmedi',
                     style: t.bodySmall?.copyWith(
-                        color: p.inkSoft, fontFeatures: AppTheme.figures),
+                      color: p.inkSoft,
+                      fontFeatures: AppTheme.figures,
+                    ),
                   ),
                 ],
               ),

@@ -35,8 +35,10 @@ class _OutlinePainter extends CustomPainter {
     final w = b.maxX - b.minX, h = b.maxY - b.minY;
     if (w <= 0 || h <= 0) return;
     final pad = stroke * 3;
-    final scale = ((size.width - pad * 2) / w)
-        .clamp(0.0, (size.height - pad * 2) / h);
+    final scale = ((size.width - pad * 2) / w).clamp(
+      0.0,
+      (size.height - pad * 2) / h,
+    );
     final ox = (size.width - w * scale) / 2, oy = (size.height - h * scale) / 2;
     Offset map(Vec2 v) =>
         Offset(ox + (v.x - b.minX) * scale, oy + (v.y - b.minY) * scale);

@@ -16,15 +16,15 @@ class ArStatusCard extends ConsumerWidget {
     final p = OdaPalette.of(context);
     final (text, canInstall) = switch (status) {
       ArStatus.needsInstall => (
-          'AR ölçüm için "Google Play Hizmetleri (AR)" gerekli.',
-          true,
-        ),
+        'AR ölçüm için "Google Play Hizmetleri (AR)" gerekli.',
+        true,
+      ),
       ArStatus.installing => ("Kurulum Play Store'da sürüyor…", false),
       ArStatus.checking => ('AR desteği kontrol ediliyor…', false),
       _ => (
-          'Bu cihaz AR desteklemiyor. Odaları elle çizerek ekleyebilirsin.',
-          false,
-        ),
+        'Bu cihaz AR desteklemiyor. Odaları elle çizerek ekleyebilirsin.',
+        false,
+      ),
     };
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

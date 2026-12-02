@@ -19,14 +19,21 @@ class RoomRepository {
     return q.watchSingleOrNull().map((r) => r == null ? null : _toRoom(r));
   }
 
-  Future<int> create(String name, {double ceilingHeight = 2.7}) =>
-      _db.into(_db.rooms).insert(RoomsCompanion.insert(
-            name: name.trim(),
-            ceilingHeight: Value(ceilingHeight),
-          ));
+  Future<int> create(String name, {double ceilingHeight = 2.7}) => _db
+      .into(_db.rooms)
+      .insert(
+        RoomsCompanion.insert(
+          name: name.trim(),
+          ceilingHeight: Value(ceilingHeight),
+        ),
+      );
 
-  Future<void> update(int id,
-      {String? name, double? ceilingHeight, List<Vec2>? polygon}) {
+  Future<void> update(
+    int id, {
+    String? name,
+    double? ceilingHeight,
+    List<Vec2>? polygon,
+  }) {
     return (_db.update(_db.rooms)..where((r) => r.id.equals(id))).write(
       RoomsCompanion(
         name: name == null ? const Value.absent() : Value(name.trim()),
@@ -43,11 +50,11 @@ class RoomRepository {
       (_db.delete(_db.rooms)..where((r) => r.id.equals(id))).go();
 
   Room _toRoom(RoomRow r) => Room(
-        id: r.id,
-        name: r.name,
-        ceilingHeight: r.ceilingHeight,
-        polygon: Room.decodePolygon(r.polygon),
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
-      );
+    id: r.id,
+    name: r.name,
+    ceilingHeight: r.ceilingHeight,
+    polygon: Room.decodePolygon(r.polygon),
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  );
 }

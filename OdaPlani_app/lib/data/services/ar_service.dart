@@ -20,7 +20,7 @@ class ArService {
       _parse(await _channel.invokeMethod<String>('requestInstall'));
 
   ArStatus _parse(String? v) => ArStatus.values.firstWhere(
-        (s) => s.name == v,
-        orElse: () => ArStatus.unsupported,
-      );
+    (s) => s.name == v,
+    orElse: () => ArStatus.unsupported,
+  );
 }

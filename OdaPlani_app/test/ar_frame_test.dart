@@ -4,7 +4,10 @@ import 'package:oda_plani/domain/models/ar_frame.dart';
 
 void main() {
   test('izleme yoksa sebep okunur', () {
-    final f = ArFrame.fromMap({'state': 'limited', 'reason': 'INSUFFICIENT_LIGHT'}, 2);
+    final f = ArFrame.fromMap({
+      'state': 'limited',
+      'reason': 'INSUFFICIENT_LIGHT',
+    }, 2);
     expect(f.tracking, isFalse);
     expect(f.failureReason, 'INSUFFICIENT_LIGHT');
   });
@@ -28,7 +31,9 @@ void main() {
   });
 
   test('normalized sol üstü sıfıra taşır', () {
-    expect(normalized(const [Vec2(-1, 2), Vec2(3, 5)]),
-        const [Vec2(0, 0), Vec2(4, 3)]);
+    expect(normalized(const [Vec2(-1, 2), Vec2(3, 5)]), const [
+      Vec2(0, 0),
+      Vec2(4, 3),
+    ]);
   });
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'ui/core/themes/app_theme.dart';
 import 'ui/features/measure/views/measure_screen.dart';
+import 'ui/features/plan/views/plan_editor_screen.dart';
 import 'ui/features/room/views/room_screen.dart';
 import 'ui/features/rooms/views/rooms_screen.dart';
 
@@ -20,6 +21,11 @@ final router = GoRouter(
               path: 'measure',
               builder: (_, s) =>
                   MeasureScreen(roomId: int.parse(s.pathParameters['id']!)),
+            ),
+            GoRoute(
+              path: 'plan',
+              builder: (_, s) =>
+                  PlanEditorScreen(roomId: int.parse(s.pathParameters['id']!)),
             ),
           ],
         ),

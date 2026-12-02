@@ -49,8 +49,10 @@ class _RectDialogState extends State<_RectDialog> {
                 controller: _w,
                 autofocus: true,
                 keyboardType: kb,
-                decoration:
-                    const InputDecoration(labelText: 'En', suffixText: 'm'),
+                decoration: const InputDecoration(
+                  labelText: 'En',
+                  suffixText: 'm',
+                ),
                 validator: _validate,
               ),
             ),
@@ -62,8 +64,10 @@ class _RectDialogState extends State<_RectDialog> {
               child: TextFormField(
                 controller: _l,
                 keyboardType: kb,
-                decoration:
-                    const InputDecoration(labelText: 'Boy', suffixText: 'm'),
+                decoration: const InputDecoration(
+                  labelText: 'Boy',
+                  suffixText: 'm',
+                ),
                 validator: _validate,
                 onFieldSubmitted: (_) => _submit(),
               ),
@@ -73,8 +77,9 @@ class _RectDialogState extends State<_RectDialog> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Vazgeç')),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Vazgeç'),
+        ),
         FilledButton(onPressed: _submit, child: const Text('Kaydet')),
       ],
     );

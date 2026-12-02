@@ -31,8 +31,9 @@ class ArFrame {
     if (m['state'] != 'tracking') {
       return ArFrame(tracking: false, failureReason: m['reason'] as String?);
     }
-    List<double> nums(Object? v) =>
-        [for (final n in (v as List? ?? const [])) (n as num).toDouble()];
+    List<double> nums(Object? v) => [
+      for (final n in (v as List? ?? const [])) (n as num).toDouble(),
+    ];
 
     final world = nums(m['world']);
     final screen = nums(m['screen']);
