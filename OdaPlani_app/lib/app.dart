@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ui/core/themes/app_theme.dart';
+import 'ui/features/furniture/views/furniture_screen.dart';
 import 'ui/features/measure/views/measure_screen.dart';
 import 'ui/features/plan/views/plan_editor_screen.dart';
 import 'ui/features/room/views/room_screen.dart';
@@ -26,6 +27,11 @@ final router = GoRouter(
               path: 'plan',
               builder: (_, s) =>
                   PlanEditorScreen(roomId: int.parse(s.pathParameters['id']!)),
+            ),
+            GoRoute(
+              path: 'furniture',
+              builder: (_, s) =>
+                  FurnitureScreen(roomId: int.parse(s.pathParameters['id']!)),
             ),
           ],
         ),

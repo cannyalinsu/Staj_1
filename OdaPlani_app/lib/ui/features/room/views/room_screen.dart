@@ -8,7 +8,9 @@ import '../../../../domain/models/room.dart';
 import '../../../core/format.dart';
 import '../../../core/providers.dart';
 import '../../../core/themes/app_theme.dart';
+import '../../../core/widgets/furniture_painter.dart';
 import '../../../core/widgets/plan_painter.dart';
+import '../../furniture/view_models/furniture_view_model.dart';
 import '../../rooms/view_models/rooms_view_model.dart';
 import '../../rooms/views/room_dialog.dart';
 import 'rect_dialog.dart';
@@ -92,6 +94,8 @@ class _RoomView extends ConsumerWidget {
     final p = OdaPalette.of(context);
     final t = Theme.of(context).textTheme;
     final ar = ref.watch(arStatusProvider).value;
+    final furniture =
+        ref.watch(furnitureListProvider(room.id)).value ?? const [];
     return Scaffold(
       appBar: AppBar(
         title: Text(room.name),
@@ -130,6 +134,8 @@ class _RoomView extends ConsumerWidget {
                             ),
                             palette: p,
                             labelStyle: t.labelMedium!,
+                            extra: (canvas, tr) =>
+                                paintFurniture(canvas, tr, furniture, p),
                           ),
                         ),
                       ),
@@ -180,6 +186,19 @@ class _RoomView extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           if (room.isMeasured) ...[
+            FilledButton.icon(
+              onPressed: () => context.push('/room/${room.id}/furniture'),
+              icon: const Icon(Icons.chair),
+              label: Text(
+                furniture.isEmpty
+                    ? 'Mobilya yerleştir'
+                    : 'Mobilyalar (${furniture.length})',
+              ),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+            ),
+            const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: () => context.push('/room/${room.id}/plan'),
               icon: const Icon(Icons.architecture),

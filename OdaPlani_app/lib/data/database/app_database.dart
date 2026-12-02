@@ -15,11 +15,37 @@ class Rooms extends Table {
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 }
 
-@DriftDatabase(tables: [Rooms])
+@DataClassName('FurnitureRow')
+class FurnitureItems extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get roomId =>
+      integer().references(Rooms, #id, onDelete: KeyAction.cascade)();
+  TextColumn get kind => text()();
+  TextColumn get name => text()();
+  RealColumn get width => real()();
+  RealColumn get depth => real()();
+
+  /// Merkez, oda planı koordinatında (m).
+  RealColumn get x => real()();
+  RealColumn get y => real()();
+  IntColumn get quarterTurns => integer().withDefault(const Constant(0))();
+}
+
+@DriftDatabase(tables: [Rooms, FurnitureItems])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'oda_plani'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) await m.createTable(furnitureItems);
+    },
+    // Oda silinince mobilyaları da silinsin (onDelete: cascade).
+    beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
+  );
 }

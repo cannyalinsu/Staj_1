@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database/app_database.dart';
+import '../../data/repositories/furniture_repository.dart';
 import '../../data/repositories/room_repository.dart';
 import '../../data/services/ar_measure_service.dart';
 import '../../data/services/ar_service.dart';
@@ -19,3 +20,7 @@ final roomRepositoryProvider = Provider(
 final arServiceProvider = Provider((ref) => ArService());
 
 final arMeasureServiceProvider = Provider((ref) => ArMeasureService());
+
+final furnitureRepositoryProvider = Provider(
+  (ref) => FurnitureRepository(ref.watch(databaseProvider)),
+);
