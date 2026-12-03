@@ -1,0 +1,28 @@
+{
+  "anahtar_kelimeler": [
+    "yazılım mühendisi",
+    "software engineer",
+    "yazılım geliştirici",
+    "backend developer",
+    "frontend developer",
+    "mobile developer",
+    "flutter",
+    "devops",
+    "sistem yöneticisi",
+    "network",
+    "siber güvenlik",
+    "veri analisti",
+    "IT destek",
+    "yazılım stajyeri"
+  ],
+  "konum": "Türkiye",
+  "sehirler": [],
+  "haric_kelimeler": ["satış", "muhasebe", "sekreter"],
+  "sayfa_sayisi": 2,
+  "linkedin_son_gun": 7,
+  "linkedin_seviye": [],
+  "linkedin_calisma_modeli": [],
+  "istek_arasi_saniye": 2.5,
+  "otomatik_tarama_saat": 6,
+  "port": 5050
+}

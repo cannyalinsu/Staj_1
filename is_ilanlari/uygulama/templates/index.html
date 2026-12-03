@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>İş İlanları</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='stil.css') }}">
+</head>
+<body data-durum="{{ f.durum }}">
+<header class="ust">
+  <div>
+    <h1>İş İlanları</h1>
+    <p class="alt" id="tarama-bilgi">
+      {% if son %}Son tarama {{ son.zaman|zaman }} · {{ son.toplam }} ilan, {{ son.yeni }} yeni{% if son.hata %} · <span class="uyari" title="{{ son.hata }}">kısmi hata</span>{% endif %}
+      {% else %}Henüz tarama yapılmadı{% endif %}
+    </p>
+  </div>
+  <button id="tara" class="btn birincil">Şimdi tara</button>
+</header>
+
+<nav class="sekmeler">
+  {% for key, ad in [('aktif','Aktif'),('takip','Başvurularım'),('kaydedildi','Kaydedilenler'),('gizlendi','Gizlenenler'),('tumu','Tümü')] %}
+  <a href="?durum={{ key }}&kaynak={{ f.kaynak }}&q={{ f.q }}"
+     class="{{ 'secili' if f.durum == key }}">{{ ad }}
+     {% if key != 'tumu' %}<span class="sayi" data-sayi="{{ key }}">{{ sayi.get(key, 0) }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+
+<form class="filtre" method="get">
+  <input type="hidden" name="durum" value="{{ f.durum }}">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Başlık, şirket veya şehir ara">
+  <select name="kaynak" onchange="this.form.submit()">
+    <option value="">Tüm siteler</option>
+    {% for k, ad in kaynak_adi.items() %}<option value="{{ k }}" {{ 'selected' if f.kaynak == k }}>{{ ad }}</option>{% endfor %}
+  </select>
+  <select name="sirala" onchange="this.form.submit()">
+    {% for k, ad in [('tarih','İlan tarihi'),('yeni','Bulunma sırası'),('sirket','Şirket'),('basvuru','Başvuru tarihi')] %}
+    <option value="{{ k }}" {{ 'selected' if f.sirala == k }}>{{ ad }}</option>{% endfor %}
+  </select>
+</form>
+
+<main id="liste">
+{% for i in ilanlar %}
+  <article class="ilan durum-{{ i.durum }}" data-id="{{ i.id }}">
+    <div class="govde">
+      <div class="ust-satir">
+        <span class="rozet {{ i.kaynak }}">{{ kaynak_adi[i.kaynak] }}</span>
+        {% if i.durum == 'yeni' %}<span class="yeni-nokta" title="Yeni"></span>{% endif %}
+        <span class="tarih">{{ i.tarih|gun }}</span>
+      </div>
+      <h2><a href="{{ i.url }}" target="_blank" rel="noopener">{{ i.baslik }}</a></h2>
+      <p class="meta">
+        <strong>{{ i.sirket }}</strong>
+        {% if i.konum %}<span>{{ i.konum }}</span>{% endif %}
+        {% if i.calisma %}<span>{{ i.calisma }}</span>{% endif %}
+      </p>
+      {% if i.durum in takip_durumlari %}
+      <div class="takip">
+        <select class="asama" aria-label="Aşama">
+          {% for d in takip_durumlari %}<option value="{{ d }}" {{ 'selected' if i.durum == d }}>{{ durum_adi[d] }}</option>{% endfor %}
+        </select>
+        <span class="basvuru-t">Başvuru: {{ i.basvuru_zamani|zaman }}</span>
+        <input class="not" value="{{ i.notu }}" placeholder="Not ekle (ör. İK ile görüştüm)">
+      </div>
+      {% endif %}
+    </div>
+    <div class="eylemler">
+      {% if i.durum not in takip_durumlari %}
+      <a class="btn birincil basvur" href="{{ i.url }}" target="_blank" rel="noopener">Başvur ↗</a>
+      <button class="btn" data-durum-yap="{{ 'yeni' if i.durum == 'kaydedildi' else 'kaydedildi' }}">{{ 'Kaydedildi ★' if i.durum == 'kaydedildi' else 'Kaydet ☆' }}</button>
+      {% endif %}
+      {% if i.durum == 'gizlendi' %}
+      <button class="btn sessiz" data-durum-yap="yeni">Geri al</button>
+      {% else %}
+      <button class="btn sessiz" data-durum-yap="gizlendi">Gizle</button>
+      {% endif %}
+    </div>
+    <div class="onay" hidden>
+      <span>Başvuruyu tamamladın mı?</span>
+      <button class="btn birincil" data-durum-yap="basvuruldu">Evet, başvurdum</button>
+      <button class="btn sessiz onay-kapat">Hayır</button>
+    </div>
+  </article>
+{% else %}
+  <p class="bos">{% if f.q or f.kaynak %}Filtreye uyan ilan yok.{% elif f.durum == 'takip' %}Henüz başvuru işaretlemedin.{% else %}Burada ilan yok. “Şimdi tara” ile ilanları getir.{% endif %}</p>
+{% endfor %}
+</main>
+
+<script src="{{ url_for('static', filename='panel.js') }}"></script>
+</body>
+</html>
