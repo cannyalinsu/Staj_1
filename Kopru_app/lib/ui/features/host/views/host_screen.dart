@@ -227,9 +227,20 @@ class _LinkPanel extends ConsumerWidget {
           else
             StreamBuilder(
               stream: Stream.periodic(const Duration(seconds: 1)),
-              builder: (context, _) => Text(
-                'Oturum ${clock(DateTime.now().difference(s.since!))}',
-                style: AppTheme.number(p, 20, color: p.muted),
+              builder: (context, _) => Column(
+                children: [
+                  Text(
+                    'Oturum ${clock(DateTime.now().difference(s.since!))}',
+                    style: AppTheme.number(p, 20, color: p.muted),
+                  ),
+                  if (s.activity != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Son komut: ${s.activity} · ${ago(s.activityAt!)}',
+                      style: TextStyle(color: p.muted, fontSize: 14),
+                    ),
+                  ],
+                ],
               ),
             ),
           if (phone != null) ...[

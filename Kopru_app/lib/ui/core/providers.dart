@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:path_provider/path_provider.dart';
 
 import '../../data/crypto/identity.dart';
+import '../../data/input/input_sink.dart';
+import '../../data/input/windows_input_sink.dart';
 import '../../data/repositories/device_repository.dart';
 
 /// main() içinde [bootstrap] ile doldurulur.
@@ -15,6 +17,11 @@ final identityProvider = Provider<Identity>(
 
 final deviceRepositoryProvider = Provider<DeviceRepository>(
   (ref) => throw UnimplementedError('bootstrap çağrılmadı'),
+);
+
+/// Telefondan gelen fare/klavye olaylarını uygulayan taraf.
+final inputSinkProvider = Provider<InputSink>(
+  (ref) => Platform.isWindows ? WindowsInputSink() : const NoopInputSink(),
 );
 
 /// Bu cihaz bilgisayar mı (sunucu) yoksa telefon mu (kumanda)?

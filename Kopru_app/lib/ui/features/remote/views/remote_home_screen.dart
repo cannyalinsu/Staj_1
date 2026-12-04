@@ -9,6 +9,7 @@ import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/connect_beam.dart';
 import '../../../core/widgets/ring_gauge.dart';
 import '../../../core/widgets/surfaces.dart';
+import '../../control/views/control_shell.dart';
 import '../view_models/remote_view_model.dart';
 import 'manual_pair_sheet.dart';
 import 'pair_screen.dart';
@@ -23,7 +24,11 @@ class RemoteHomeScreen extends ConsumerWidget {
     final s = ref.watch(remoteViewModelProvider);
     final Widget body;
     if (s.phase == LinkPhase.connected && !s.justPaired) {
-      body = _Dashboard(s, key: const ValueKey('dash'));
+      body = ControlShell(
+        key: const ValueKey('dash'),
+        dashboard: _Dashboard(s),
+        keyboardOpen: MediaQuery.viewInsetsOf(context).bottom > 0,
+      );
     } else if (s.busy || s.justPaired || s.phase == LinkPhase.failed) {
       // Aynı anahtar: bağlanma → kutlama geçişinde ışın animasyonu sürer.
       body = _LinkView(s, key: const ValueKey('link'));
@@ -117,7 +122,7 @@ class _TopBar extends StatelessWidget {
 // Pano
 
 class _Dashboard extends ConsumerWidget {
-  const _Dashboard(this.s, {super.key});
+  const _Dashboard(this.s);
   final RemoteState s;
 
   @override
@@ -126,7 +131,7 @@ class _Dashboard extends ConsumerWidget {
     final host = s.target!;
     final others = s.hosts.where((h) => h.id != host.id).toList();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
       children: [
         Center(
           child: Text(

@@ -295,6 +295,11 @@ class RemoteViewModel extends Notifier<RemoteState> {
     s?.channel.close();
   }
 
+  /// Bağlıysa paketi bilgisayara yollar (touchpad, klavye, sunum).
+  void send(Packet p) {
+    _session?.channel.send(p).catchError((_) {});
+  }
+
   /// Kutlama ekranından panoya geç.
   void dismissPaired() => state = state.copyWith(justPaired: false);
 

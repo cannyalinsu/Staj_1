@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../data/input/input_dispatcher.dart';
 import '../../../../data/net/host_server.dart';
 import '../../../../domain/models/paired_device.dart';
 import '../../../../domain/models/pairing_invite.dart';
+import '../../../../domain/protocol/packet.dart';
 import '../../../core/providers.dart';
 
 /// Elle kodla gelen, kullanıcı onayı bekleyen eşleşme.
@@ -24,6 +26,8 @@ class HostState {
     this.since,
     this.pending,
     this.error,
+    this.activity,
+    this.activityAt,
   });
 
   final PairingInvite? invite;
@@ -36,6 +40,10 @@ class HostState {
   final PendingPairing? pending;
   final String? error;
 
+  /// Telefondan gelen son komut türü ("Touchpad", "Klavye").
+  final String? activity;
+  final DateTime? activityAt;
+
   HostState copyWith({
     PairingInvite? invite,
     String? code,
@@ -44,6 +52,8 @@ class HostState {
     DateTime? since,
     PendingPairing? pending,
     String? error,
+    String? activity,
+    DateTime? activityAt,
     bool clearConnected = false,
     bool clearPending = false,
   }) => HostState(
@@ -54,6 +64,8 @@ class HostState {
     since: clearConnected ? null : since ?? this.since,
     pending: clearPending ? null : pending ?? this.pending,
     error: error ?? this.error,
+    activity: clearConnected ? null : activity ?? this.activity,
+    activityAt: clearConnected ? null : activityAt ?? this.activityAt,
   );
 }
 
@@ -138,11 +150,33 @@ class HostViewModel extends Notifier<HostState> {
     _session = s;
     old?.channel.close();
     state = state.copyWith(connected: s.device, since: DateTime.now());
+    final input = InputDispatcher(ref.read(inputSinkProvider));
+    final sub = s.channel.packets.listen((p) {
+      if (input.handle(p)) _noteActivity(p);
+    });
     s.channel.done.then((_) {
+      sub.cancel();
       if (_session != s) return;
       _session = null;
       state = state.copyWith(clearConnected: true);
     });
+  }
+
+  /// Son komut bilgisini günceller; her fare hareketinde değil, tür
+  /// değişince ya da saniyede bir.
+  void _noteActivity(Packet p) {
+    final kind = switch (p) {
+      TypeText() || KeyPress() => 'Klavye',
+      _ => 'Touchpad',
+    };
+    final now = DateTime.now();
+    final last = state.activityAt;
+    if (kind == state.activity &&
+        last != null &&
+        now.difference(last) < const Duration(seconds: 1)) {
+      return;
+    }
+    state = state.copyWith(activity: kind, activityAt: now);
   }
 
   void disconnect() => _session?.channel.close();
