@@ -54,7 +54,7 @@ public class Hud : MonoBehaviour
         BuildSettings();
     }
 
-    void Start() => zones = FindFirstObjectByType<ZoneManager>();
+    void Start() => zones = FindAnyObjectByType<ZoneManager>();
 
     // ---------------- Kurulum yardımcıları ----------------
 
@@ -119,6 +119,7 @@ public class Hud : MonoBehaviour
         cb.pressedColor = new Color(0.75f, 0.75f, 0.75f);
         cb.disabledColor = new Color(0.45f, 0.45f, 0.45f, 0.7f);
         b.colors = cb;
+        b.onClick.AddListener(() => SoundFx.Play(SoundFx.Id.Click, 0.8f));
         b.onClick.AddListener(onClick);
         text = Label(rt, "Text", label, fontSize, new Vector2(0.5f, 0.5f), Vector2.zero, size, TextAnchor.MiddleCenter, true, false);
         if (bg == Accent) text.color = new Color(0.12f, 0.05f, 0.03f); // turuncu üstünde koyu yazı daha okunur
@@ -147,7 +148,7 @@ public class Hud : MonoBehaviour
         scaler.matchWidthOrHeight = 0f; // dikey ekran: genişlik her telefonda 1080 birim, uzun ekranda yükseklik artar
         gameObject.AddComponent<GraphicRaycaster>();
 
-        if (!FindFirstObjectByType<EventSystem>())
+        if (!FindAnyObjectByType<EventSystem>())
             new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
 
         // Hasar parlaması tüm ekranı kaplar (güvenli alan dışı dahil).
@@ -303,6 +304,7 @@ public class Hud : MonoBehaviour
     {
         if (!Upgrades.TryBuy(id)) return;
         GameFeel.Vibrate(30);
+        SoundFx.Play(SoundFx.Id.Combo, 0.9f, 0f);
         RefreshWorkshop();
         RefreshDeathScrap();
     }

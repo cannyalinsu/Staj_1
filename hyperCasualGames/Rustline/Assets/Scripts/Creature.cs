@@ -173,6 +173,27 @@ public class Creature : MonoBehaviour
         if (Variant == Type.Thrower) CreateProjectile();
     }
 
+    // Ritim: atılış bir sonraki 8'lik vuruşta başlar (120 BPM'de en çok 0,25 sn bekler).
+    // Beklerken oyuncuyla aynı mesafede kalır; müzik yoksa hemen atılır.
+    int beatWait = int.MinValue;
+    float beatAhead;
+
+    void LeapOnBeat()
+    {
+        int beat = MusicDirector.EighthIndex;
+        if (beat < 0) { BeginLeap(); return; }
+        if (beatWait == int.MinValue)
+        {
+            beatWait = beat;
+            beatAhead = transform.position.z - player.position.z;
+        }
+        if (beat != beatWait) { BeginLeap(); return; }
+        var p = transform.position;
+        p.z = player.position.z + beatAhead;
+        transform.position = p;
+        lurkBase.z = p.z;
+    }
+
     void Update()
     {
         UpdateWarnLight();
@@ -184,7 +205,7 @@ public class Creature : MonoBehaviour
                 Idle();
                 if (transform.position.z - player.position.z < triggerDistance)
                 {
-                    if (!waitForCall) BeginLeap();
+                    if (!waitForCall) LeapOnBeat();
                     else KeepPaceAhead(); // sırasını bekleyen sürü üyesi oyuncunun önünde koşar, geride kalmaz
                 }
                 break;

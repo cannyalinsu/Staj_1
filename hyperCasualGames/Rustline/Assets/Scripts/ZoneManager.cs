@@ -99,7 +99,11 @@ public class ZoneManager : MonoBehaviour
         while (i + 1 < zones.Length && d >= zones[i + 1].startDistance) i++;
         if (i != current)
         {
-            if (current >= 0 && QteManager.I) QteManager.I.OnZoneEntered(); // ilk bölge hariç, girişte hurda
+            if (current >= 0)
+            {
+                if (QteManager.I) QteManager.I.OnZoneEntered(); // ilk bölge hariç, girişte hurda
+                SoundFx.Play(SoundFx.Id.Gong, 1f, 0f);
+            }
             current = i;
             banner = zones[i].name;
             bannerStart = Time.time;

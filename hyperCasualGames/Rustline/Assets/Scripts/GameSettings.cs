@@ -51,7 +51,7 @@ public static class GameSettings
         CameraFollow.ShakeScale = Shake == 0 ? 1f : Shake == 1 ? 0.5f : 0f;
         RetroCamera.Mode = Filter;
         Application.targetFrameRate = Fps;
-        AudioListener.volume = Effects; // müzik eklenince kendi kaynağı Music'i okuyacak
+        // Ses: müzik (MusicDirector) ve efektler (SoundFx) kendi düzeylerini her çalışta okur.
         PlayerPrefs.Save();
     }
 }

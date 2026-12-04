@@ -77,6 +77,7 @@ public class QteManager : MonoBehaviour
     public bool Leaping => active != null && active.Current == Creature.State.Leaping;
     public float LeapProgress => active != null ? active.Progress : 0f;
     public float HeadWindowShare => headWindow;
+    public float SpeedLevel => speedLevel; // müzik yoğunluğu bunu okur
     public string Feedback => Time.time < feedbackUntil ? feedback : null;
     public string ComboText => Time.time < comboUntil ? comboText : null;
     public string IntroTitle => Time.time < introUntil ? introTitle : null;
@@ -155,7 +156,7 @@ public class QteManager : MonoBehaviour
         if (Tapped() && Time.unscaledTime >= lockUntil)
         {
             if (active != null && active.Current == Creature.State.Leaping) Hit(active.Progress <= headWindow);
-            else { lockUntil = Time.unscaledTime + earlyTapLock; Show("ERKEN"); }
+            else { lockUntil = Time.unscaledTime + earlyTapLock; Show("ERKEN"); SoundFx.Play(SoundFx.Id.Buzz); }
         }
         if (active != null && active.Current == Creature.State.Done) Miss();
         UpdateMultiHitSlowMo();
@@ -360,6 +361,9 @@ public class QteManager : MonoBehaviour
             chain.Clear();
         }
 
+        SoundFx.Play(SoundFx.Id.Shot, 0.8f);
+        SoundFx.Play(flyer && !morePoints ? SoundFx.Id.Shatter : head ? SoundFx.Id.HeadHit : SoundFx.Id.BodyHit);
+
         var feel = GameFeel.I;
         if (feel == null) return;
         feel.MuzzleFlash(player.transform.position + Vector3.up * 0.8f);
@@ -402,7 +406,7 @@ public class QteManager : MonoBehaviour
     void Miss()
     {
         bool beam = active.Variant == Creature.Type.Flyer;
-        if (beam) FireBeam(active.EyePosition);
+        if (beam) { FireBeam(active.EyePosition); SoundFx.Play(SoundFx.Id.Beam); }
         Destroy(active.gameObject);
         active = null;
         chain.Clear();
@@ -415,6 +419,7 @@ public class QteManager : MonoBehaviour
         {
             shield = false;
             Show("KALKAN!");
+            SoundFx.Play(SoundFx.Id.Shield);
             if (feel != null) feel.Shake(0.2f, 0.2f);
             GameFeel.Vibrate(40);
             return;
@@ -422,6 +427,7 @@ public class QteManager : MonoBehaviour
 
         // Gözcü'nün ışını tek atışta öldürür (kalkan varsa yukarıda affedildi).
         health = beam ? 0 : Mathf.Max(0, health - 1);
+        SoundFx.Play(SoundFx.Id.Miss, 1f, 0.02f);
         streak = 0; // tepki süresi rahatlar (nefes)
         AddSpeed(-missSpeedPenalty);
         Show("ISKA  −1");
@@ -505,6 +511,7 @@ public class QteManager : MonoBehaviour
 
         comboText = reward.name + "\n" + reward.Describe(healAsScrap);
         comboUntil = Time.time + 1.4f;
+        SoundFx.Play(SoundFx.Id.Combo, 0.9f, 0f);
         GameFeel.Vibrate(60);
     }
 
