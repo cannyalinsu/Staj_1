@@ -66,25 +66,32 @@ class SecureChannel {
   /// İki ekranda karşılaştırılan 6 haneli kod.
   String get verification => _keys.verification;
 
-  /// Paketler gönderiliş sırasıyla şifrelenip yollanır.
+  /// Paketler gönderiliş sırasıyla yollanır. Şifreleme hemen başlar (sıra
+  /// numarası şimdi alınır), çerçeveler yine sırayla gider: Android'de yerel
+  /// şifrelemenin gidiş-dönüş gecikmesi üst üste biner, dosya hızlanır.
   Future<void> send(Packet p) {
-    final next = _tail.then((_) => _send(p));
+    if (_closed) return Future.error(StateError('Kanal kapalı'));
+    final box = _aead.encrypt(
+      p.encode(),
+      secretKey: _keys.send,
+      nonce: _nonce(_sent++),
+    )..ignore();
+    final next = _tail.then((_) async {
+      final b = await box;
+      if (_closed) throw StateError('Kanal kapalı');
+      _ws.add(
+        Uint8List(b.cipherText.length + _macLength)
+          ..setAll(0, b.cipherText)
+          ..setAll(b.cipherText.length, b.mac.bytes),
+      );
+    });
     _tail = next.catchError((_) {});
     return next;
   }
 
-  Future<void> _send(Packet p) async {
-    if (_closed) throw StateError('Kanal kapalı');
-    final clear = utf8.encode(jsonEncode(p.toJson()));
-    final box = await _aead.encrypt(
-      clear,
-      secretKey: _keys.send,
-      nonce: _nonce(_sent++),
-    );
-    _ws.add(Uint8List.fromList([...box.cipherText, ...box.mac.bytes]));
-  }
-
+  /// Gelen çerçevelerin çözümü de paralel başlar, paketler sırayla verilir.
   Future<void> _pump() async {
+    var order = Future<void>.value();
     try {
       while (await _it.moveNext()) {
         final data = _it.current;
@@ -92,7 +99,7 @@ class SecureChannel {
           throw const FormatException('Beklenmeyen çerçeve');
         }
         final cut = data.length - _macLength;
-        final clear = await _aead.decrypt(
+        final clear = _aead.decrypt(
           SecretBox(
             data.sublist(0, cut),
             nonce: _nonce(_received++),
@@ -100,13 +107,21 @@ class SecureChannel {
           ),
           secretKey: _keys.receive,
         );
-        final m = jsonDecode(utf8.decode(clear));
-        if (m is Map<String, Object?> && !_closed) {
-          _incoming.add(Packet.fromJson(m));
-        }
+        // Hata sırası gelince ele alınır; o zamana dek "yakalanmadı" sayılmasın.
+        clear.ignore();
+        // Çözülemeyen paket: saldırı ya da bozulma, bağlantı kesilir.
+        order = order
+            .then((_) async {
+              final c = await clear;
+              if (!_closed) _incoming.add(Packet.decode(c));
+            })
+            .catchError((Object _) {
+              close();
+            });
       }
+      await order;
     } on Object {
-      // Çözülemeyen paket: saldırı ya da bozulma, bağlantı kesilir.
+      // Bozuk çerçeve: bağlantı kesilir.
     } finally {
       await close();
     }

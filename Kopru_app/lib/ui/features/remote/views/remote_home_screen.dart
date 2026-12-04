@@ -11,6 +11,7 @@ import '../../../core/widgets/ring_gauge.dart';
 import '../../../core/widgets/surfaces.dart';
 import '../../clipboard/view_models/clipboard_view_model.dart';
 import '../../control/views/control_shell.dart';
+import '../../transfer/view_models/transfer_view_model.dart';
 import '../view_models/remote_view_model.dart';
 import 'manual_pair_sheet.dart';
 import 'pair_screen.dart';
@@ -25,13 +26,12 @@ class RemoteHomeScreen extends ConsumerWidget {
     final s = ref.watch(remoteViewModelProvider);
     // Pano her zaman dinlesin (paylaşılan metin, gelen pano); bilgileri
     // hangi sekmede olursa olsun alt şeritte göster.
-    ref.listen(clipboardViewModelProvider, (before, now) {
-      if (now.notice == null || now.noticeId == before?.noticeId) return;
+    void notify(String text) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(now.notice!),
+            content: Text(text),
             duration: const Duration(seconds: 2),
             // Bağlıyken alttaki yüzen menünün üstünde dursun.
             margin:
@@ -40,7 +40,19 @@ class RemoteHomeScreen extends ConsumerWidget {
                 : null,
           ),
         );
-    });
+    }
+
+    ref
+      ..listen(clipboardViewModelProvider, (before, now) {
+        if (now.notice != null && now.noticeId != before?.noticeId) {
+          notify(now.notice!);
+        }
+      })
+      ..listen(transferViewModelProvider, (before, now) {
+        if (now.notice != null && now.noticeId != before?.noticeId) {
+          notify(now.notice!);
+        }
+      });
     final Widget body;
     if (s.phase == LinkPhase.connected && !s.justPaired) {
       body = ControlShell(

@@ -8,7 +8,10 @@ import '../view_models/clipboard_view_model.dart';
 
 /// Pano: son eşitlenen metin, telefon panosunu gönderme ve oturum geçmişi.
 class ClipboardPage extends ConsumerWidget {
-  const ClipboardPage({super.key});
+  const ClipboardPage({super.key, required this.header});
+
+  /// Aktar sekmesinin bölüm seçicisi.
+  final Widget header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,14 +24,23 @@ class ClipboardPage extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
       children: [
+        Align(alignment: Alignment.centerLeft, child: header),
+        const SizedBox(height: 18),
         Row(
           children: [
-            const SectionLabel('Pano'),
-            const Spacer(),
+            Expanded(
+              child: Text(
+                s.autoReceive
+                    ? 'Bilgisayarda kopyalanan, telefona da kopyalanır.'
+                    : 'Bilgisayardan geleni elle kopyalarsın.',
+                style: TextStyle(color: p.muted, fontSize: 14),
+              ),
+            ),
+            const SizedBox(width: 12),
             _AutoToggle(on: s.autoReceive, onTap: vm.toggleAutoReceive),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 260),
           transitionBuilder: (child, a) => FadeTransition(
@@ -51,7 +63,12 @@ class ClipboardPage extends ConsumerWidget {
                 ),
         ),
         const SizedBox(height: 14),
-        _SendPanel(onTap: vm.sendPhoneClipboard),
+        ActionPanel(
+          icon: Icons.north_east_rounded,
+          title: 'Telefon panosunu gönder',
+          subtitle: 'Bilgisayarda Ctrl+V ile yapıştır.',
+          onTap: vm.sendPhoneClipboard,
+        ),
         if (older.isNotEmpty) ...[
           const SizedBox(height: 28),
           Row(
@@ -261,54 +278,6 @@ class _EmptyPanel extends StatelessWidget {
             'Bilgisayarda bir şey kopyala,\nburada belirir.',
             textAlign: TextAlign.center,
             style: TextStyle(color: p.muted, fontSize: 16, height: 1.4),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Büyük gönderme alanı: telefon panosundaki metin bilgisayar panosuna.
-class _SendPanel extends StatelessWidget {
-  const _SendPanel({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = KopruPalette.of(context);
-    return Panel(
-      onTap: onTap,
-      padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
-      child: Row(
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: p.indigo, width: 2.2),
-              boxShadow: [
-                BoxShadow(
-                  color: p.indigo.withValues(alpha: 0.3),
-                  blurRadius: 16,
-                ),
-              ],
-            ),
-            child: Icon(Icons.north_east_rounded, color: p.text, size: 26),
-          ),
-          const SizedBox(width: 18),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SectionLabel('Telefon panosunu gönder', size: 14),
-                const SizedBox(height: 4),
-                Text(
-                  'Bilgisayarda Ctrl+V ile yapıştır.',
-                  style: TextStyle(color: p.muted, fontSize: 14),
-                ),
-              ],
-            ),
           ),
         ],
       ),

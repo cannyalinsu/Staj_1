@@ -11,6 +11,9 @@ import '../../data/crypto/identity.dart';
 import '../../data/input/input_sink.dart';
 import '../../data/input/windows_input_sink.dart';
 import '../../data/repositories/device_repository.dart';
+import '../../data/services/android_files.dart';
+import '../../data/services/windows_files.dart';
+import '../../data/transfer/file_store.dart';
 
 /// main() içinde [bootstrap] ile doldurulur.
 final identityProvider = Provider<Identity>(
@@ -18,6 +21,10 @@ final identityProvider = Provider<Identity>(
 );
 
 final deviceRepositoryProvider = Provider<DeviceRepository>(
+  (ref) => throw UnimplementedError('bootstrap çağrılmadı'),
+);
+
+final fileStoreProvider = Provider<FileStore>(
   (ref) => throw UnimplementedError('bootstrap çağrılmadı'),
 );
 
@@ -44,10 +51,38 @@ Future<List<Override>> bootstrap() async {
   );
   return [
     identityProvider.overrideWithValue(identity),
+    fileStoreProvider.overrideWithValue(await _fileStore()),
     deviceRepositoryProvider.overrideWithValue(
       DeviceRepository(File('${dir.path}/devices.json')),
     ),
   ];
+}
+
+/// Gelen dosyaların yeri. Önceki açılıştan kalan yarım dosyalar silinir.
+Future<FileStore> _fileStore() async {
+  if (Platform.isAndroid) {
+    final cache = await getTemporaryDirectory();
+    // Yarım gelenler geçici. Gönderilmek için kopyalananları (outgoing)
+    // MainActivity siler: paylaşımla açılışta kopyalama bununla yarışmasın.
+    try {
+      await Directory('${cache.path}/incoming').delete(recursive: true);
+    } on FileSystemException {
+      // Zaten yok.
+    }
+    return DirectoryFileStore(
+      Directory('${cache.path}/incoming'),
+      publish: AndroidFiles.publish,
+    );
+  }
+  final inbox = WindowsFiles.inbox;
+  if (await inbox.exists()) {
+    await for (final e in inbox.list()) {
+      if (e is File && e.path.endsWith('.part')) {
+        await e.delete().catchError((_) => e);
+      }
+    }
+  }
+  return DirectoryFileStore(inbox);
 }
 
 Future<String> _deviceName() async {

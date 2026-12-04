@@ -311,6 +311,14 @@ class RemoteViewModel extends Notifier<RemoteState> {
     return true;
   }
 
+  /// [send] gibi, ama sonucu bekler; bağlı değilse hata verir (dosya
+  /// aktarımı yarıda kalmasın diye).
+  Future<void> deliver(Packet p) {
+    final s = _session;
+    if (s == null) return Future.error(StateError('Bağlı değil'));
+    return s.channel.send(p);
+  }
+
   /// Kutlama ekranından panoya geç.
   void dismissPaired() => state = state.copyWith(justPaired: false);
 

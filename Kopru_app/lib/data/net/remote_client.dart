@@ -128,7 +128,10 @@ class RemoteClient {
     final done = Completer<(WebSocket, String)>();
     var failed = 0;
     for (final a in addresses) {
-      WebSocket.connect('ws://$a:$port/kopru')
+      WebSocket.connect(
+            'ws://$a:$port/kopru',
+            compression: CompressionOptions.compressionOff,
+          )
           .timeout(const Duration(seconds: 4))
           .then((ws) {
             if (done.isCompleted) {

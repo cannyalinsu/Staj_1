@@ -88,7 +88,11 @@ class HostServer {
         await req.response.close();
         return;
       }
-      final ws = await WebSocketTransformer.upgrade(req);
+      // Şifreli veri sıkışmaz; sıkıştırma yalnız işlemci yer.
+      final ws = await WebSocketTransformer.upgrade(
+        req,
+        compression: CompressionOptions.compressionOff,
+      );
       unawaited(_handle(ws));
     });
   }

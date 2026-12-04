@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../data/services/share_intake.dart';
 import '../../../../domain/protocol/packet.dart';
 import '../../remote/view_models/remote_view_model.dart';
+import '../../transfer/view_models/transfer_view_model.dart';
 
 class ClipItem {
   const ClipItem(
@@ -79,7 +80,12 @@ class ClipboardViewModel extends Notifier<ClipboardState> {
     ref.listen(remoteViewModelProvider.select((s) => s.phase), (_, phase) {
       if (phase == LinkPhase.connected) _flushQueued();
     });
-    ShareIntake.listen(_onShared);
+    // Paylaşılan dosyalar aktarım tarafına gider.
+    ShareIntake.listen(
+      onText: _onShared,
+      onFiles: (f) =>
+          ref.read(transferViewModelProvider.notifier).sendPicked(f),
+    );
     ref.onDispose(() {
       sub.cancel();
       ShareIntake.stop();

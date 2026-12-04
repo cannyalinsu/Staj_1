@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'keys.dart';
 
 export 'keys.dart';
@@ -10,6 +13,18 @@ sealed class Packet {
   Map<String, Object?> get body => const {};
 
   Map<String, Object?> toJson() => {'t': type, ...body};
+
+  /// Şifrelenecek baytlar. JSON '{' ile başlar; dosya parçası 0 baytıyla.
+  List<int> encode() => utf8.encode(jsonEncode(toJson()));
+
+  static Packet decode(List<int> bytes) {
+    if (bytes.isNotEmpty && bytes[0] == FileChunk.marker) {
+      return FileChunk.decode(bytes);
+    }
+    final m = jsonDecode(utf8.decode(bytes));
+    if (m is! Map<String, Object?>) throw const FormatException('Paket değil');
+    return fromJson(m);
+  }
 
   static Packet fromJson(Map<String, Object?> m) {
     int i(String k) => (m[k] as num?)?.toInt() ?? 0;
@@ -33,6 +48,10 @@ sealed class Packet {
         },
       ),
       'clip' => ClipboardUpdate(s('s') ?? ''),
+      'fo' => FileOffer(i('id'), name: s('n') ?? '', size: i('sz')),
+      'fe' => FileEnd(i('id')),
+      'fk' => FileAck(i('id'), bytes: i('b'), done: m['d'] == true),
+      'fx' => FileCancel(i('id'), reason: s('r')),
       _ => UnknownPacket(m),
     };
   }
@@ -159,6 +178,80 @@ class ClipboardUpdate extends Packet {
   String get type => 'clip';
   @override
   Map<String, Object?> get body => {'s': text};
+}
+
+/// Dosya gönderimi başlıyor; ardından [FileChunk]'lar ve [FileEnd] gelir.
+class FileOffer extends Packet {
+  const FileOffer(this.id, {required this.name, required this.size});
+  final int id;
+  final String name;
+  final int size;
+  @override
+  String get type => 'fo';
+  @override
+  Map<String, Object?> get body => {'id': id, 'n': name, 'sz': size};
+}
+
+/// Dosyanın bir parçası. JSON yerine ikili gider: 0, 4 bayt kimlik, veri.
+class FileChunk extends Packet {
+  const FileChunk(this.id, this.data);
+  final int id;
+  final Uint8List data;
+
+  static const marker = 0;
+
+  @override
+  String get type => 'fc';
+
+  @override
+  List<int> encode() {
+    final out = Uint8List(5 + data.length);
+    out[0] = marker;
+    ByteData.sublistView(out).setUint32(1, id);
+    out.setRange(5, out.length, data);
+    return out;
+  }
+
+  static FileChunk decode(List<int> bytes) {
+    final b = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+    if (b.length < 5) throw const FormatException('Kısa parça');
+    return FileChunk(
+      ByteData.sublistView(b).getUint32(1),
+      Uint8List.sublistView(b, 5),
+    );
+  }
+}
+
+class FileEnd extends Packet {
+  const FileEnd(this.id);
+  final int id;
+  @override
+  String get type => 'fe';
+  @override
+  Map<String, Object?> get body => {'id': id};
+}
+
+/// Alıcının onayı: [bytes] o ana kadar yazılan; [done] dosya kaydedildi.
+class FileAck extends Packet {
+  const FileAck(this.id, {required this.bytes, this.done = false});
+  final int id;
+  final int bytes;
+  final bool done;
+  @override
+  String get type => 'fk';
+  @override
+  Map<String, Object?> get body => {'id': id, 'b': bytes, 'd': done};
+}
+
+/// İki taraf da aktarımı durdurabilir.
+class FileCancel extends Packet {
+  const FileCancel(this.id, {this.reason});
+  final int id;
+  final String? reason;
+  @override
+  String get type => 'fx';
+  @override
+  Map<String, Object?> get body => {'id': id, 'r': ?reason};
 }
 
 double _round(double v) => (v * 100).roundToDouble() / 100;

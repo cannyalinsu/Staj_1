@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/themes/app_theme.dart';
-import '../../clipboard/views/clipboard_page.dart';
+import '../../transfer/views/transfer_hub.dart';
 import 'keyboard_page.dart';
 import 'presentation_page.dart';
 import 'touchpad_page.dart';
 
-/// Bağlıyken: durum, pano, klavye, sunum ve touchpad arasında gezinme. Alt menü
+/// Bağlıyken: durum, aktarım (pano ve dosya), klavye, sunum ve touchpad arasında gezinme. Alt menü
 /// WHOOP'taki gibi yüzen bir hap; touchpad ayrı, parlayan yuvarlak buton.
 class ControlShell extends StatefulWidget {
   const ControlShell({
@@ -34,7 +34,7 @@ class _ControlShellState extends State<ControlShell> {
   Widget build(BuildContext context) {
     final pages = [
       widget.dashboard,
-      const ClipboardPage(),
+      const TransferHub(),
       const KeyboardPage(),
       const PresentationPage(),
       const TouchpadPage(),
@@ -76,7 +76,7 @@ class _NavBar extends StatelessWidget {
 
   static const _items = [
     (Icons.monitor_heart_outlined, 'Durum'),
-    (Icons.content_paste_rounded, 'Pano'),
+    (Icons.swap_vert_rounded, 'Aktar'),
     (Icons.keyboard_outlined, 'Klavye'),
     (Icons.slideshow_outlined, 'Sunum'),
   ];

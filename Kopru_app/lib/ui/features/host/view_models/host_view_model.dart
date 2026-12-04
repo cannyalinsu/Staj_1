@@ -5,9 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../data/clipboard/clipboard_sync.dart';
 import '../../../../data/input/input_dispatcher.dart';
+import '../../../../data/services/windows_files.dart';
+import '../../../../data/transfer/transfer_engine.dart';
 import '../../../../data/net/host_server.dart';
 import '../../../../domain/models/paired_device.dart';
 import '../../../../domain/models/pairing_invite.dart';
+import '../../../../domain/models/transfer.dart';
 import '../../../../domain/protocol/packet.dart';
 import '../../../core/providers.dart';
 
@@ -39,6 +42,7 @@ class HostState {
     this.activity,
     this.activityAt,
     this.clip,
+    this.transfers = const [],
   });
 
   final PairingInvite? invite;
@@ -58,6 +62,9 @@ class HostState {
   /// Son eşitlenen pano metni ve yönü. Yalnız bellekte tutulur.
   final ClipEntry? clip;
 
+  /// Yeniden eskiye dosya aktarımları (bu açılışta).
+  final List<Transfer> transfers;
+
   HostState copyWith({
     PairingInvite? invite,
     String? code,
@@ -69,6 +76,7 @@ class HostState {
     String? activity,
     DateTime? activityAt,
     ClipEntry? clip,
+    List<Transfer>? transfers,
     bool clearConnected = false,
     bool clearPending = false,
   }) => HostState(
@@ -82,12 +90,14 @@ class HostState {
     activity: clearConnected ? null : activity ?? this.activity,
     activityAt: clearConnected ? null : activityAt ?? this.activityAt,
     clip: clip ?? this.clip,
+    transfers: transfers ?? this.transfers,
   );
 }
 
 class HostViewModel extends Notifier<HostState> {
   late HostServer _server;
   HostSession? _session;
+  TransferEngine? _files;
   Completer<bool>? _answer;
   final _subs = <StreamSubscription<Object?>>[];
 
@@ -107,6 +117,7 @@ class HostViewModel extends Notifier<HostState> {
       for (final s in _subs) {
         s.cancel();
       }
+      _files?.close();
       _session?.channel.close();
       _server.stop();
     });
@@ -174,7 +185,14 @@ class HostViewModel extends Notifier<HostState> {
         clip: ClipEntry(t, incoming: incoming, at: DateTime.now()),
       ),
     )..start();
+    _files?.close();
+    final files = _files = TransferEngine(
+      send: s.channel.send,
+      store: ref.read(fileStoreProvider),
+    );
+    files.changes.listen(_onTransfer);
     final sub = s.channel.packets.listen((p) {
+      if (files.handle(p)) return;
       if (p is ClipboardUpdate) {
         clip.receive(p.text);
       } else if (input.handle(p)) {
@@ -183,6 +201,8 @@ class HostViewModel extends Notifier<HostState> {
     });
     s.channel.done.then((_) {
       clip.stop();
+      files.close();
+      if (_files == files) _files = null;
       sub.cancel();
       if (_session != s) return;
       _session = null;
@@ -205,6 +225,42 @@ class HostViewModel extends Notifier<HostState> {
       return;
     }
     state = state.copyWith(activity: kind, activityAt: now);
+  }
+
+  void _onTransfer(Transfer t) {
+    final list = [
+      for (final o in state.transfers)
+        if (o.key != t.key) o,
+    ];
+    final at = state.transfers.indexWhere((o) => o.key == t.key);
+    // Yeni aktarım başa; var olan yerinde güncellenir.
+    if (at < 0) {
+      list.insert(0, t);
+    } else {
+      list.insert(at, t);
+    }
+    state = state.copyWith(
+      transfers: list.length > 30 ? list.sublist(0, 30) : list,
+    );
+  }
+
+  /// Bağlı telefona dosya gönderir (sürükle-bırak ya da seçme penceresi).
+  Future<void> sendFiles(List<String> paths) async {
+    final files = _files;
+    if (files == null) return;
+    for (final p in paths) {
+      final f = File(p);
+      if (await f.exists()) await files.sendFile(f);
+    }
+  }
+
+  Future<void> pickAndSend() => sendFiles(WindowsFiles.pick());
+
+  void cancelTransfer(Transfer t) => _files?.cancel(t);
+
+  void openTransfer(Transfer t) {
+    final where = t.location;
+    if (where != null) WindowsFiles.reveal(where);
   }
 
   void disconnect() => _session?.channel.close();

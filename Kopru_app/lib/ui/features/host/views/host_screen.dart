@@ -1,7 +1,10 @@
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../../domain/file_names.dart';
+import '../../../../domain/models/transfer.dart';
 import '../../../core/format.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/connect_beam.dart';
@@ -19,6 +22,17 @@ class HostScreen extends ConsumerStatefulWidget {
 
 class _HostScreenState extends ConsumerState<HostScreen> {
   var _dialogOpen = false;
+  var _dragging = false;
+
+  /// Pencereye bırakılan dosyalar bağlı telefona gider.
+  void _onDrop(DropDetails d) {
+    setState(() => _dragging = false);
+    final paths = [
+      for (final item in d.items)
+        if (item is DropFileItem && item.localPath != null) item.localPath!,
+    ];
+    ref.read(hostViewModelProvider.notifier).sendFiles(paths);
+  }
 
   void _onPending(PendingPairing? before, PendingPairing? now) {
     if (now != null && !_dialogOpen) {
@@ -42,78 +56,277 @@ class _HostScreenState extends ConsumerState<HostScreen> {
     );
     final s = ref.watch(hostViewModelProvider);
     final p = KopruPalette.of(context);
+    final canDrop = s.connected != null;
     return Scaffold(
-      body: Backdrop(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(32, 26, 32, 32),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  const KopruMark(size: 34),
-                  const SizedBox(width: 14),
-                  Text(
-                    'KÖPRÜ',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 7,
-                      color: p.text,
-                    ),
-                  ),
-                  const Spacer(),
-                  StatusPill(
-                    text: s.connected == null
-                        ? 'Telefon bekleniyor'
-                        : '${s.connected!.name} bağlı',
-                    color: s.connected == null ? p.faint : p.live,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 26),
-              if (s.error != null) ...[
-                Panel(
-                  tint: p.danger,
-                  child: Row(
-                    children: [
-                      Icon(Icons.error_outline_rounded, color: p.danger),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          s.error!,
-                          style: const TextStyle(fontSize: 15),
-                        ),
-                      ),
-                    ],
+      body: DropTarget(
+        enabled: canDrop,
+        acceptedKinds: const {DropItemKind.file},
+        onEnter: (_) => setState(() => _dragging = true),
+        onLeave: () => setState(() => _dragging = false),
+        onDrop: _onDrop,
+        child: Stack(
+          children: [
+            Positioned.fill(child: _body(s, p)),
+            if (_dragging) Positioned.fill(child: _DropVeil(s.connected!.name)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _body(HostState s, KopruPalette p) {
+    return Backdrop(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(32, 26, 32, 32),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                const KopruMark(size: 34),
+                const SizedBox(width: 14),
+                Text(
+                  'KÖPRÜ',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 7,
+                    color: p.text,
                   ),
                 ),
-                const SizedBox(height: 18),
+                const Spacer(),
+                StatusPill(
+                  text: s.connected == null
+                      ? 'Telefon bekleniyor'
+                      : '${s.connected!.name} bağlı',
+                  color: s.connected == null ? p.faint : p.live,
+                ),
               ],
-              Expanded(
+            ),
+            const SizedBox(height: 26),
+            if (s.error != null) ...[
+              Panel(
+                tint: p.danger,
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(width: 360, child: _InvitePanel(s)),
-                    const SizedBox(width: 20),
+                    Icon(Icons.error_outline_rounded, color: p.danger),
+                    const SizedBox(width: 14),
                     Expanded(
-                      child: ListView(
-                        children: [
-                          _LinkPanel(s),
-                          if (s.clip != null) ...[
-                            const SizedBox(height: 20),
-                            _ClipPanel(s.clip!),
-                          ],
-                          const SizedBox(height: 20),
-                          _DevicesPanel(s),
-                        ],
+                      child: Text(
+                        s.error!,
+                        style: const TextStyle(fontSize: 15),
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(height: 18),
             ],
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: 360, child: _InvitePanel(s)),
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        _LinkPanel(s),
+                        if (s.connected != null || s.transfers.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          _FilesPanel(s),
+                        ],
+                        if (s.clip != null) ...[
+                          const SizedBox(height: 20),
+                          _ClipPanel(s.clip!),
+                        ],
+                        const SizedBox(height: 20),
+                        _DevicesPanel(s),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Dosya pencerenin üstündeyken: "telefona bırak" perdesi.
+class _DropVeil extends StatelessWidget {
+  const _DropVeil(this.phone);
+  final String phone;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = KopruPalette.of(context);
+    return IgnorePointer(
+      child: Container(
+        color: p.bgBottom.withValues(alpha: 0.82),
+        padding: const EdgeInsets.all(28),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(color: p.electric, width: 2),
+            color: p.electric.withValues(alpha: 0.06),
+          ),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.south_rounded, size: 56, color: p.electric),
+                const SizedBox(height: 18),
+                Text(
+                  '${upperTr(phone)} TELEFONUNA GÖNDER',
+                  style: AppTheme.label(p, size: 20),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Bırak; İndirilenler/Köprü klasörüne kaydedilir.',
+                  style: TextStyle(color: p.muted, fontSize: 15),
+                ),
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Aktarımlar: gönder düğmesi ve ilerleme çubuklu liste.
+class _FilesPanel extends ConsumerWidget {
+  const _FilesPanel(this.s);
+  final HostState s;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = KopruPalette.of(context);
+    final vm = ref.read(hostViewModelProvider.notifier);
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(26, 24, 18, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const SectionLabel('Dosyalar'),
+              const Spacer(),
+              if (s.connected != null)
+                TextButton.icon(
+                  onPressed: vm.pickAndSend,
+                  icon: Icon(Icons.upload_rounded, size: 18, color: p.text),
+                  label: Text('GÖNDER', style: AppTheme.label(p, size: 13)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (s.transfers.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Dosyaları bu pencereye sürükle; telefona gider. '
+                'Telefondan gelenler İndirilenler/Köprü klasörüne kaydedilir.',
+                style: TextStyle(color: p.muted, fontSize: 15, height: 1.4),
+              ),
+            ),
+          for (final t in s.transfers.take(8))
+            _TransferLine(
+              t,
+              onCancel: () => vm.cancelTransfer(t),
+              onOpen: () => vm.openTransfer(t),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TransferLine extends StatelessWidget {
+  const _TransferLine(this.t, {required this.onCancel, required this.onOpen});
+
+  final Transfer t;
+  final VoidCallback onCancel;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = KopruPalette.of(context);
+    final color = t.outgoing ? p.indigo : p.electric;
+    final speed = t.speed();
+    final note = switch (t.status) {
+      TransferStatus.waiting => 'Sırada',
+      TransferStatus.running =>
+        '${fileSize(t.bytes)} / ${fileSize(t.size)}'
+            '${speed == null ? '' : ' · ${fileSize(speed.round())}/s'}',
+      TransferStatus.done => '${fileSize(t.size)} · ${ago(t.endedAt!)}',
+      _ => t.error ?? 'Yarım kaldı',
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(
+            t.outgoing ? Icons.north_east_rounded : Icons.south_west_rounded,
+            size: 18,
+            color: color,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                if (t.status == TransferStatus.running) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: t.progress,
+                      minHeight: 5,
+                      color: color,
+                      backgroundColor: p.track,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                ],
+                Text(
+                  note,
+                  style: TextStyle(
+                    color:
+                        t.status == TransferStatus.failed ||
+                            t.status == TransferStatus.canceled
+                        ? p.danger
+                        : p.muted,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (t.active)
+            IconButton(
+              tooltip: 'Durdur',
+              onPressed: onCancel,
+              icon: Icon(Icons.close_rounded, color: p.muted),
+            )
+          else if (t.status == TransferStatus.done && !t.outgoing)
+            IconButton(
+              tooltip: 'Klasörde göster',
+              onPressed: onOpen,
+              icon: Icon(Icons.folder_open_rounded, color: p.muted),
+            ),
+        ],
       ),
     );
   }

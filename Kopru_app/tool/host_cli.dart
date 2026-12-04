@@ -2,6 +2,9 @@
 // Kullanım: dart run tool/host_cli.dart [--yes]
 // --yes: elle kodla gelen eşleşmeleri sormadan onaylar.
 // --dry: fare/klavye olaylarını uygulamaz, yalnız yazdırır.
+// --yes ile çalışırken her satır bir dosya yolu: o dosya telefona gönderilir.
+// Gelen dosyalar %TEMP%/kopru_cli/received klasörüne yazılır.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:kopru/data/clipboard/clipboard_sync.dart';
@@ -12,6 +15,10 @@ import 'package:kopru/data/input/windows_input_sink.dart';
 import 'package:kopru/data/crypto/identity.dart';
 import 'package:kopru/data/net/host_server.dart';
 import 'package:kopru/data/repositories/device_repository.dart';
+import 'package:kopru/data/transfer/file_store.dart';
+import 'package:kopru/data/transfer/transfer_engine.dart';
+import 'package:kopru/domain/file_names.dart';
+import 'package:kopru/domain/models/transfer.dart';
 import 'package:kopru/domain/protocol/packet.dart';
 
 Future<void> main(List<String> args) async {
@@ -33,6 +40,19 @@ Future<void> main(List<String> args) async {
   await server.start();
   server.secretChanges.listen((s) => stdout.writeln('Yeni kod: ${s.code}'));
   final dry = args.contains('--dry');
+  TransferEngine? files;
+  if (args.contains('--yes')) {
+    stdin.transform(utf8.decoder).transform(const LineSplitter()).listen((l) {
+      final path = l.trim().replaceAll('"', '');
+      if (path.isEmpty) return;
+      final f = File(path);
+      if (files == null || !f.existsSync()) {
+        stdout.writeln('Gönderilemedi: $path');
+      } else {
+        files!.sendFile(f);
+      }
+    });
+  }
   server.sessions.listen((s) {
     stdout.writeln('Bağlandı: ${s.device.name}');
     final input = InputDispatcher(WindowsInputSink());
@@ -42,9 +62,27 @@ Future<void> main(List<String> args) async {
       onChange: (t, {required incoming}) =>
           stdout.writeln('Pano ${incoming ? '<-' : '->'} ${t.length} karakter'),
     )..start();
-    s.channel.done.then((_) => clip.stop());
+    final engine = files = TransferEngine(
+      send: s.channel.send,
+      store: DirectoryFileStore(Directory('${dir.path}/received')),
+    );
+    engine.changes.listen((t) {
+      if (t.active) return;
+      final rate = t.speed();
+      stdout.writeln(
+        'Dosya ${t.outgoing ? '->' : '<-'} ${t.name} ${fileSize(t.size)} '
+        '${t.status.name}${rate == null ? '' : ' ${fileSize(rate.round())}/s'}'
+        '${t.error == null ? '' : ' (${t.error})'}'
+        '${t.status == TransferStatus.done && !t.outgoing ? ' ${t.location}' : ''}',
+      );
+    });
+    s.channel.done.then((_) {
+      clip.stop();
+      engine.close();
+    });
     s.channel.packets.listen((p) {
       if (p is Ping || p is Pong) return;
+      if (engine.handle(p)) return;
       if (p is ClipboardUpdate) {
         clip.receive(p.text);
         return;

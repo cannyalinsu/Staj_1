@@ -266,3 +266,130 @@ class _MarkPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MarkPainter old) => old.color != color;
 }
+
+/// Büyük dokunma alanı: indigo halkalı ikon, başlık ve açıklama
+/// ("Telefon panosunu gönder", "Dosya gönder").
+class ActionPanel extends StatelessWidget {
+  const ActionPanel({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = KopruPalette.of(context);
+    return Panel(
+      onTap: onTap,
+      padding: const EdgeInsets.all(22),
+      child: Row(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: p.indigo, width: 2.2),
+              boxShadow: [
+                BoxShadow(
+                  color: p.indigo.withValues(alpha: 0.3),
+                  blurRadius: 16,
+                ),
+              ],
+            ),
+            child: Icon(icon, color: p.text, size: 26),
+          ),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SectionLabel(title, size: 14),
+                const SizedBox(height: 4),
+                Text(subtitle, style: TextStyle(color: p.muted, fontSize: 14)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// İki ya da daha fazla bölüm arasında geçiş: seçili olan beyaz hap.
+class SegmentSwitch extends StatelessWidget {
+  const SegmentSwitch({
+    super.key,
+    required this.labels,
+    required this.index,
+    required this.onSelect,
+    this.dots = const {},
+  });
+
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onSelect;
+
+  /// Yanında canlı nokta gösterilecek bölümler (ör. süren aktarım).
+  final Set<int> dots;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = KopruPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: ShapeDecoration(
+        color: p.panelHigh,
+        shape: StadiumBorder(side: BorderSide(color: p.stroke)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            GestureDetector(
+              onTap: () => onSelect(i),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 9,
+                ),
+                decoration: ShapeDecoration(
+                  color: i == index ? p.text : Colors.transparent,
+                  shape: const StadiumBorder(),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SectionLabel(
+                      labels[i],
+                      size: 12,
+                      color: i == index ? p.bgBottom : p.muted,
+                    ),
+                    if (dots.contains(i)) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: p.electric,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
