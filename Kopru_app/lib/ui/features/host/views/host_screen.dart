@@ -1,0 +1,388 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import '../../../core/format.dart';
+import '../../../core/themes/app_theme.dart';
+import '../../../core/widgets/connect_beam.dart';
+import '../../../core/widgets/surfaces.dart';
+import '../view_models/host_view_model.dart';
+
+/// Bilgisayar penceresi: solda eşleşme QR'ı ve kodu, sağda bağlantı ve
+/// eşleşmiş telefonlar.
+class HostScreen extends ConsumerStatefulWidget {
+  const HostScreen({super.key});
+
+  @override
+  ConsumerState<HostScreen> createState() => _HostScreenState();
+}
+
+class _HostScreenState extends ConsumerState<HostScreen> {
+  var _dialogOpen = false;
+
+  void _onPending(PendingPairing? before, PendingPairing? now) {
+    if (now != null && !_dialogOpen) {
+      _dialogOpen = true;
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _ConfirmDialog(now),
+      ).whenComplete(() => _dialogOpen = false);
+    } else if (now == null && _dialogOpen) {
+      // Süre doldu ya da telefon vazgeçti.
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<PendingPairing?>(
+      hostViewModelProvider.select((s) => s.pending),
+      _onPending,
+    );
+    final s = ref.watch(hostViewModelProvider);
+    final p = KopruPalette.of(context);
+    return Scaffold(
+      body: Backdrop(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(32, 26, 32, 32),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  const KopruMark(size: 34),
+                  const SizedBox(width: 14),
+                  Text(
+                    'KÖPRÜ',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 7,
+                      color: p.text,
+                    ),
+                  ),
+                  const Spacer(),
+                  StatusPill(
+                    text: s.connected == null
+                        ? 'Telefon bekleniyor'
+                        : '${s.connected!.name} bağlı',
+                    color: s.connected == null ? p.faint : p.live,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 26),
+              if (s.error != null) ...[
+                Panel(
+                  tint: p.danger,
+                  child: Row(
+                    children: [
+                      Icon(Icons.error_outline_rounded, color: p.danger),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          s.error!,
+                          style: const TextStyle(fontSize: 15),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+              ],
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 360, child: _InvitePanel(s)),
+                    const SizedBox(width: 20),
+                    Expanded(
+                      child: ListView(
+                        children: [
+                          _LinkPanel(s),
+                          const SizedBox(height: 20),
+                          _DevicesPanel(s),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InvitePanel extends ConsumerWidget {
+  const _InvitePanel(this.s);
+  final HostState s;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = KopruPalette.of(context);
+    final invite = s.invite;
+    return Panel(
+      padding: const EdgeInsets.all(26),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SectionLabel('Telefonu eşle'),
+          const SizedBox(height: 20),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: p.text,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: invite == null
+                  ? const SizedBox.square(dimension: 240)
+                  : QrImageView(
+                      data: invite.toUri(),
+                      size: 240,
+                      padding: EdgeInsets.zero,
+                      eyeStyle: QrEyeStyle(
+                        eyeShape: QrEyeShape.square,
+                        color: p.bgBottom,
+                      ),
+                      dataModuleStyle: QrDataModuleStyle(
+                        dataModuleShape: QrDataModuleShape.circle,
+                        color: p.bgBottom,
+                      ),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Telefonda Köprü\'yü aç ve bu kodu okut.',
+            style: TextStyle(color: p.muted, fontSize: 15),
+          ),
+          const SizedBox(height: 22),
+          Divider(color: p.stroke, height: 1),
+          const SizedBox(height: 20),
+          SectionLabel('Ya da kodu gir', size: 12, color: p.muted),
+          const SizedBox(height: 12),
+          Text(
+            s.code == null ? '––– –––' : groupCode(s.code!),
+            style: AppTheme.number(p, 46).copyWith(letterSpacing: 5),
+          ),
+          const SizedBox(height: 10),
+          if (invite != null && invite.addresses.isNotEmpty)
+            Text(
+              'Adres  ${invite.addresses.first}',
+              style: AppTheme.label(p, size: 13, color: p.muted),
+            ),
+          if (invite != null && invite.addresses.isEmpty)
+            Text(
+              'Ağ bağlantısı bulunamadı.',
+              style: TextStyle(color: p.danger, fontSize: 14),
+            ),
+          const SizedBox(height: 16),
+          TextButton.icon(
+            onPressed: ref.read(hostViewModelProvider.notifier).renewCode,
+            icon: Icon(Icons.refresh_rounded, size: 18, color: p.text),
+            label: Text('YENİLE', style: AppTheme.label(p, size: 13)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LinkPanel extends ConsumerWidget {
+  const _LinkPanel(this.s);
+  final HostState s;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = KopruPalette.of(context);
+    final phone = s.connected;
+    return Panel(
+      tint: phone == null ? null : p.live,
+      padding: const EdgeInsets.fromLTRB(30, 30, 30, 30),
+      child: Column(
+        children: [
+          ConnectBeam(
+            state: phone == null ? BeamState.searching : BeamState.connected,
+            height: 160,
+          ),
+          const SizedBox(height: 28),
+          Text(
+            phone == null
+                ? 'TELEFON BEKLENİYOR'
+                : '${upperTr(phone.name)}\nBAĞLANDI',
+            textAlign: TextAlign.center,
+            style: AppTheme.label(p, size: 19),
+          ),
+          const SizedBox(height: 12),
+          if (phone == null)
+            Text(
+              'Aynı Wi-Fi ağındaki telefon QR kodu okuttuğunda bağlanır.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: p.muted, fontSize: 15),
+            )
+          else
+            StreamBuilder(
+              stream: Stream.periodic(const Duration(seconds: 1)),
+              builder: (context, _) => Text(
+                'Oturum ${clock(DateTime.now().difference(s.since!))}',
+                style: AppTheme.number(p, 20, color: p.muted),
+              ),
+            ),
+          if (phone != null) ...[
+            const SizedBox(height: 22),
+            PillButton(
+              label: 'Bağlantıyı kes',
+              onPressed: ref.read(hostViewModelProvider.notifier).disconnect,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DevicesPanel extends ConsumerWidget {
+  const _DevicesPanel(this.s);
+  final HostState s;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = KopruPalette.of(context);
+    final vm = ref.read(hostViewModelProvider.notifier);
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(26, 24, 18, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionLabel('Eşleşmiş telefonlar'),
+          const SizedBox(height: 14),
+          if (s.devices.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Henüz yok. İlk eşleşen telefon burada görünür.',
+                style: TextStyle(color: p.muted, fontSize: 15),
+              ),
+            ),
+          for (final d in s.devices)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: s.connected?.id == d.id ? p.live : p.muted,
+                        width: 1.4,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.smartphone_rounded,
+                      size: 19,
+                      color: p.text,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          d.name,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          s.connected?.id == d.id
+                              ? 'Şu an bağlı'
+                              : 'Son bağlantı ${ago(d.lastSeen)}',
+                          style: TextStyle(color: p.muted, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Eşleşmeyi kaldır',
+                    onPressed: () => vm.forget(d),
+                    icon: Icon(Icons.link_off_rounded, color: p.muted),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ConfirmDialog extends ConsumerWidget {
+  const _ConfirmDialog(this.pending);
+  final PendingPairing pending;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = KopruPalette.of(context);
+    final vm = ref.read(hostViewModelProvider.notifier);
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SectionLabel('Eşleşme isteği', size: 14),
+              const SizedBox(height: 16),
+              Text(
+                '${pending.deviceName} bu bilgisayara bağlanmak istiyor.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 17),
+              ),
+              const SizedBox(height: 22),
+              Text(
+                groupCode(pending.verification),
+                style: AppTheme.number(p, 60).copyWith(letterSpacing: 6),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Telefondaki kodla aynıysa onayla. Farklıysa reddet: araya '
+                'başka bir cihaz girmiş olabilir.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: p.muted, fontSize: 15, height: 1.4),
+              ),
+              const SizedBox(height: 28),
+              Row(
+                children: [
+                  Expanded(
+                    child: PillButton(
+                      label: 'Reddet',
+                      danger: true,
+                      onPressed: () => vm.answer(false),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: PillButton(
+                      label: 'Onayla',
+                      solid: true,
+                      onPressed: () => vm.answer(true),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

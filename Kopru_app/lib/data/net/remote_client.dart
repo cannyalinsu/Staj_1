@@ -1,0 +1,148 @@
+import 'dart:async';
+import 'dart:io';
+
+import '../../domain/models/paired_device.dart';
+import '../../domain/models/pairing_invite.dart';
+import '../../domain/protocol/packet.dart';
+import '../crypto/identity.dart';
+import 'secure_channel.dart';
+
+class PairingFailure implements Exception {
+  const PairingFailure(this.message, {this.retryable = false});
+  final String message;
+
+  /// Ağ sorunu: yeniden denemek işe yarayabilir. Değilse bilgisayar
+  /// reddetmiştir ya da kimlik uyuşmamıştır.
+  final bool retryable;
+  @override
+  String toString() => message;
+}
+
+/// Bilgisayara açılmış şifreli oturum.
+class RemoteSession {
+  RemoteSession(this.host, this.channel);
+  final PairedDevice host;
+  final SecureChannel channel;
+}
+
+/// Telefon tarafı: bilgisayara bağlanır ve eşleşir.
+class RemoteClient {
+  RemoteClient(this.identity);
+
+  final Identity identity;
+
+  /// QR davetiyle eşleşme: bilgisayarın anahtarı davette yazılı.
+  Future<RemoteSession> pairWithInvite(PairingInvite invite) => _connect(
+    addresses: invite.addresses,
+    port: invite.port,
+    expectedKey: invite.hostKey,
+    request: PairRequest(token: invite.token),
+  );
+
+  /// Elle adres + 6 hane. Bilgisayarın anahtarı bilinmediği için
+  /// [onVerify] ile doğrulama kodu gösterilir; bilgisayar onaylayana kadar
+  /// beklenir.
+  Future<RemoteSession> pairWithCode({
+    required String address,
+    required String code,
+    int port = defaultPort,
+    required void Function(String verification) onVerify,
+  }) => _connect(
+    addresses: [address],
+    port: port,
+    request: PairRequest(code: code),
+    onVerify: onVerify,
+    answerTimeout: const Duration(seconds: 90),
+  );
+
+  /// Önceden eşleşmiş bilgisayara yeniden bağlanma.
+  Future<RemoteSession> reconnect(PairedDevice host) => _connect(
+    addresses: host.addresses,
+    port: host.port ?? defaultPort,
+    expectedKey: host.publicKey,
+    request: const PairRequest(),
+  );
+
+  Future<RemoteSession> _connect({
+    required List<String> addresses,
+    required int port,
+    required PairRequest request,
+    List<int>? expectedKey,
+    void Function(String verification)? onVerify,
+    Duration answerTimeout = const Duration(seconds: 10),
+  }) async {
+    final (ws, address) = await _open(addresses, port);
+    final SecureChannel ch;
+    try {
+      ch = await SecureChannel.initiate(ws, identity);
+    } on HandshakeException catch (e) {
+      throw PairingFailure(e.message, retryable: true);
+    }
+    try {
+      if (expectedKey != null && !sameBytes(expectedKey, ch.peer.publicKey)) {
+        throw const PairingFailure(
+          'Bilgisayarın kimliği uyuşmuyor. Araya giren bir cihaz olabilir.',
+        );
+      }
+      onVerify?.call(ch.verification);
+      final answer = ch.packets.first.timeout(answerTimeout);
+      await ch.send(request);
+      final result = await answer;
+      if (result is! PairResult) {
+        throw const PairingFailure('Beklenmeyen yanıt');
+      }
+      if (!result.ok) {
+        throw PairingFailure(result.reason ?? 'Eşleşme reddedildi');
+      }
+      final host = PairedDevice(
+        id: ch.peer.id,
+        name: ch.peer.name,
+        publicKey: ch.peer.publicKey,
+        lastSeen: DateTime.now(),
+        // Çalışan adres başa: sonraki bağlantı önce onu dener.
+        addresses: [address, ...addresses.where((a) => a != address)],
+        port: port,
+      );
+      return RemoteSession(host, ch);
+    } on Object catch (e) {
+      await ch.close();
+      if (e is PairingFailure) rethrow;
+      if (e is TimeoutException) {
+        throw const PairingFailure('Yanıt gelmedi', retryable: true);
+      }
+      throw const PairingFailure('Bağlantı koptu', retryable: true);
+    }
+  }
+
+  /// Adreslerin hepsine aynı anda bağlanmayı dener; ilk açılanı alır.
+  static Future<(WebSocket, String)> _open(
+    List<String> addresses,
+    int port,
+  ) async {
+    if (addresses.isEmpty) throw const PairingFailure('Adres yok');
+    const unreachable = PairingFailure(
+      'Bilgisayara ulaşılamadı. Aynı Wi-Fi ağında olmalı ve Köprü açık '
+      'olmalı.',
+      retryable: true,
+    );
+    final done = Completer<(WebSocket, String)>();
+    var failed = 0;
+    for (final a in addresses) {
+      WebSocket.connect('ws://$a:$port/kopru')
+          .timeout(const Duration(seconds: 4))
+          .then((ws) {
+            if (done.isCompleted) {
+              ws.close();
+            } else {
+              done.complete((ws, a));
+            }
+          })
+          .catchError((Object _) {
+            if (++failed == addresses.length && !done.isCompleted) {
+              done.completeError(unreachable);
+            }
+          });
+    }
+    return done.future;
+  }
+}
