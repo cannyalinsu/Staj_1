@@ -6,19 +6,26 @@ import 'package:flutter/services.dart';
 /// değiştirmez, yalnız [listen] ile verilen fonksiyonu çağırır.
 class VolumeKeys {
   static const _channel = MethodChannel('kopru/device');
+  static Object? _owner;
 
-  /// [onPress] true: ses yukarı, false: ses aşağı.
-  static Future<void> listen(void Function(bool up) onPress) async {
-    if (!Platform.isAndroid) return;
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'volume') onPress(call.arguments == 'up');
-    });
-    await _channel.invokeMethod('volumeKeys', true);
+  /// [onPress] true: ses yukarı, false: ses aşağı. Dönen değer [stop]'a
+  /// verilir: sayfa değişirken yeni sayfanın dinlemesini eskisi kapatmasın.
+  static Object listen(void Function(bool up) onPress) {
+    final owner = _owner = Object();
+    if (Platform.isAndroid) {
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'volume') onPress(call.arguments == 'up');
+      });
+      _channel.invokeMethod('volumeKeys', true);
+    }
+    return owner;
   }
 
-  static Future<void> stop() async {
+  static void stop(Object owner) {
+    if (_owner != owner) return;
+    _owner = null;
     if (!Platform.isAndroid) return;
     _channel.setMethodCallHandler(null);
-    await _channel.invokeMethod('volumeKeys', false);
+    _channel.invokeMethod('volumeKeys', false);
   }
 }

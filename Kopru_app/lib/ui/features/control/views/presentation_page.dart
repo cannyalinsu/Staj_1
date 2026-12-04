@@ -11,24 +11,29 @@ import '../view_models/control_view_model.dart';
 /// Sunum kumandası: süre halkası, büyük önceki/sonraki alanları, ses
 /// tuşlarıyla slayt değiştirme.
 class PresentationPage extends ConsumerStatefulWidget {
-  const PresentationPage({super.key});
+  const PresentationPage({super.key, required this.header});
+
+  /// Kumanda sekmesinin bölüm seçicisi.
+  final Widget header;
 
   @override
   ConsumerState<PresentationPage> createState() => _PresentationPageState();
 }
 
 class _PresentationPageState extends ConsumerState<PresentationPage> {
+  late final Object _keys;
+
   @override
   void initState() {
     super.initState();
     // Telefonun ses tuşları: yukarı sonraki, aşağı önceki slayt.
     final vm = ref.read(controlViewModelProvider.notifier);
-    VolumeKeys.listen((up) => up ? vm.nextSlide() : vm.previousSlide());
+    _keys = VolumeKeys.listen((up) => up ? vm.nextSlide() : vm.previousSlide());
   }
 
   @override
   void dispose() {
-    VolumeKeys.stop();
+    VolumeKeys.stop(_keys);
     super.dispose();
   }
 
@@ -43,9 +48,11 @@ class _PresentationPageState extends ConsumerState<PresentationPage> {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 104),
       child: Column(
         children: [
+          Align(alignment: Alignment.centerLeft, child: widget.header),
+          const SizedBox(height: 14),
           Row(
             children: [
-              const SectionLabel('Sunum'),
+              SectionLabel('Süre', size: 12, color: p.muted),
               const Spacer(),
               for (final m in const [5, 10, 15, 20])
                 _MinuteChip(

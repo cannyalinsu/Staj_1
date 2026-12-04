@@ -24,6 +24,11 @@ final deviceRepositoryProvider = Provider<DeviceRepository>(
   (ref) => throw UnimplementedError('bootstrap çağrılmadı'),
 );
 
+/// Ayar dosyalarının klasörü.
+final appDirProvider = Provider<Directory>(
+  (ref) => throw UnimplementedError('bootstrap çağrılmadı'),
+);
+
 final fileStoreProvider = Provider<FileStore>(
   (ref) => throw UnimplementedError('bootstrap çağrılmadı'),
 );
@@ -51,6 +56,7 @@ Future<List<Override>> bootstrap() async {
   );
   return [
     identityProvider.overrideWithValue(identity),
+    appDirProvider.overrideWithValue(dir),
     fileStoreProvider.overrideWithValue(await _fileStore()),
     deviceRepositoryProvider.overrideWithValue(
       DeviceRepository(File('${dir.path}/devices.json')),

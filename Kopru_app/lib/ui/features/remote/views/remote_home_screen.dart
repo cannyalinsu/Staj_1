@@ -11,6 +11,8 @@ import '../../../core/widgets/ring_gauge.dart';
 import '../../../core/widgets/surfaces.dart';
 import '../../clipboard/view_models/clipboard_view_model.dart';
 import '../../control/views/control_shell.dart';
+import '../../mirror/view_models/mirror_view_model.dart';
+import '../../mirror/views/mirror_panel.dart';
 import '../../transfer/view_models/transfer_view_model.dart';
 import '../view_models/remote_view_model.dart';
 import 'manual_pair_sheet.dart';
@@ -43,6 +45,8 @@ class RemoteHomeScreen extends ConsumerWidget {
     }
 
     ref
+      // Bildirim yansıtma uygulama açıldığından beri dinlesin.
+      ..listen(mirrorViewModelProvider, (_, _) {})
       ..listen(clipboardViewModelProvider, (before, now) {
         if (now.notice != null && now.noticeId != before?.noticeId) {
           notify(now.notice!);
@@ -222,6 +226,8 @@ class _Dashboard extends ConsumerWidget {
             ],
           ),
         ),
+        const SizedBox(height: 14),
+        const MirrorPanel(),
         if (others.isNotEmpty) ...[
           const SizedBox(height: 34),
           Text(

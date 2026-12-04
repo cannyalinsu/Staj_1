@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../../domain/file_names.dart';
 import '../../../../domain/models/transfer.dart';
+import '../../../../domain/protocol/packet.dart';
 import '../../../core/format.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/connect_beam.dart';
@@ -131,6 +134,14 @@ class _HostScreenState extends ConsumerState<HostScreen> {
                     child: ListView(
                       children: [
                         _LinkPanel(s),
+                        if (s.phoneMedia?.title != null) ...[
+                          const SizedBox(height: 20),
+                          _PhoneMediaPanel(s.phoneMedia!),
+                        ],
+                        if (s.connected != null || s.notices.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          _NoticesPanel(s),
+                        ],
                         if (s.connected != null || s.transfers.isNotEmpty) ...[
                           const SizedBox(height: 20),
                           _FilesPanel(s),
@@ -327,6 +338,211 @@ class _TransferLine extends StatelessWidget {
               icon: Icon(Icons.folder_open_rounded, color: p.muted),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Telefonda çalan medya ve kumandası.
+class _PhoneMediaPanel extends ConsumerWidget {
+  const _PhoneMediaPanel(this.m);
+  final PhoneMedia m;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = KopruPalette.of(context);
+    final vm = ref.read(hostViewModelProvider.notifier);
+    Widget key(IconData icon, String action, String tip) => IconButton(
+      tooltip: tip,
+      onPressed: () => vm.phoneMedia(action),
+      icon: Icon(icon, color: p.text, size: 30),
+    );
+    return Panel(
+      tint: p.indigo,
+      padding: const EdgeInsets.fromLTRB(26, 22, 18, 22),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SectionLabel(
+                  m.playing ? 'Telefonda çalıyor' : 'Telefonda duraklatıldı',
+                  size: 12,
+                  color: p.indigo,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  m.title!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  [?m.artist, ?m.app].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: p.muted, fontSize: 15),
+                ),
+              ],
+            ),
+          ),
+          key(
+            Icons.skip_previous_rounded,
+            PhoneMediaCommand.previous,
+            'Önceki',
+          ),
+          key(
+            m.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            PhoneMediaCommand.toggle,
+            m.playing ? 'Duraklat' : 'Oynat',
+          ),
+          key(Icons.skip_next_rounded, PhoneMediaCommand.next, 'Sonraki'),
+        ],
+      ),
+    );
+  }
+}
+
+/// Telefondan yansıyan bildirimler.
+class _NoticesPanel extends ConsumerWidget {
+  const _NoticesPanel(this.s);
+  final HostState s;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = KopruPalette.of(context);
+    final vm = ref.read(hostViewModelProvider.notifier);
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(26, 24, 18, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const SectionLabel('Bildirimler'),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: vm.toggleQuiet,
+                icon: Icon(
+                  s.quiet
+                      ? Icons.notifications_off_outlined
+                      : Icons.notifications_active_outlined,
+                  size: 18,
+                  color: s.quiet ? p.muted : p.text,
+                ),
+                label: Text(
+                  s.quiet ? 'SESSİZ' : 'GÖSTER',
+                  style: AppTheme.label(
+                    p,
+                    size: 13,
+                    color: s.quiet ? p.muted : p.text,
+                  ),
+                ),
+              ),
+              if (s.notices.isNotEmpty)
+                TextButton(
+                  onPressed: vm.clearNotices,
+                  child: Text(
+                    'TEMİZLE',
+                    style: AppTheme.label(p, size: 13, color: p.muted),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (s.notices.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Telefona gelen bildirimler burada ve Windows bildirimi olarak '
+                'görünür. Telefonda Durum ekranından izin verilir.',
+                style: TextStyle(color: p.muted, fontSize: 15, height: 1.4),
+              ),
+            ),
+          for (final n in s.notices.take(12))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _AppIcon(bytes: s.icons[n.package], name: n.app),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${upperTr(n.app)} · ${clockOf(n.at)}',
+                          style: AppTheme.label(p, size: 11, color: p.muted),
+                        ),
+                        const SizedBox(height: 4),
+                        if (n.title.isNotEmpty)
+                          Text(
+                            n.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        if (n.text.isNotEmpty)
+                          Text(
+                            n.text,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: p.muted,
+                              fontSize: 15,
+                              height: 1.35,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Telefonda da kapat',
+                    onPressed: () => vm.dismissNotice(n),
+                    icon: Icon(Icons.close_rounded, color: p.muted),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Uygulama simgesi; yoksa baş harfi.
+class _AppIcon extends StatelessWidget {
+  const _AppIcon({required this.bytes, required this.name});
+  final Uint8List? bytes;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = KopruPalette.of(context);
+    final b = bytes;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox.square(
+        dimension: 40,
+        child: b != null
+            ? Image.memory(b, gaplessPlayback: true)
+            : ColoredBox(
+                color: p.panelHigh,
+                child: Center(
+                  child: Text(
+                    name.isEmpty ? '?' : upperTr(name.characters.first),
+                    style: AppTheme.label(p, size: 16),
+                  ),
+                ),
+              ),
       ),
     );
   }

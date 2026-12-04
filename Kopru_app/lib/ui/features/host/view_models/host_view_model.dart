@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../data/clipboard/clipboard_sync.dart';
 import '../../../../data/input/input_dispatcher.dart';
 import '../../../../data/services/windows_files.dart';
+import '../../../../data/services/windows_notifier.dart';
 import '../../../../data/transfer/transfer_engine.dart';
 import '../../../../data/net/host_server.dart';
 import '../../../../domain/models/paired_device.dart';
@@ -30,6 +33,24 @@ class ClipEntry {
   final DateTime at;
 }
 
+/// Telefondan yansıyan bildirim.
+class MirroredNotice {
+  const MirroredNotice({
+    required this.key,
+    required this.app,
+    required this.package,
+    required this.title,
+    required this.text,
+    required this.at,
+  });
+  final String key;
+  final String app;
+  final String package;
+  final String title;
+  final String text;
+  final DateTime at;
+}
+
 class HostState {
   const HostState({
     this.invite,
@@ -43,6 +64,10 @@ class HostState {
     this.activityAt,
     this.clip,
     this.transfers = const [],
+    this.notices = const [],
+    this.icons = const {},
+    this.phoneMedia,
+    this.quiet = false,
   });
 
   final PairingInvite? invite;
@@ -65,6 +90,18 @@ class HostState {
   /// Yeniden eskiye dosya aktarımları (bu açılışta).
   final List<Transfer> transfers;
 
+  /// Yeniden eskiye telefon bildirimleri.
+  final List<MirroredNotice> notices;
+
+  /// Paket adına göre uygulama simgeleri (PNG).
+  final Map<String, Uint8List> icons;
+
+  /// Telefonda çalan medya; başlığı yoksa çalan yok.
+  final PhoneMedia? phoneMedia;
+
+  /// Açıkken Windows bildirimi gösterilmez, yalnız listeye düşer.
+  final bool quiet;
+
   HostState copyWith({
     PairingInvite? invite,
     String? code,
@@ -77,6 +114,10 @@ class HostState {
     DateTime? activityAt,
     ClipEntry? clip,
     List<Transfer>? transfers,
+    List<MirroredNotice>? notices,
+    Map<String, Uint8List>? icons,
+    PhoneMedia? phoneMedia,
+    bool? quiet,
     bool clearConnected = false,
     bool clearPending = false,
   }) => HostState(
@@ -91,6 +132,10 @@ class HostState {
     activityAt: clearConnected ? null : activityAt ?? this.activityAt,
     clip: clip ?? this.clip,
     transfers: transfers ?? this.transfers,
+    notices: notices ?? this.notices,
+    icons: icons ?? this.icons,
+    phoneMedia: clearConnected ? null : phoneMedia ?? this.phoneMedia,
+    quiet: quiet ?? this.quiet,
   );
 }
 
@@ -98,6 +143,7 @@ class HostViewModel extends Notifier<HostState> {
   late HostServer _server;
   HostSession? _session;
   TransferEngine? _files;
+  final _toast = WindowsNotifier();
   Completer<bool>? _answer;
   final _subs = <StreamSubscription<Object?>>[];
 
@@ -118,6 +164,7 @@ class HostViewModel extends Notifier<HostState> {
         s.cancel();
       }
       _files?.close();
+      _toast.dispose();
       _session?.channel.close();
       _server.stop();
     });
@@ -193,6 +240,7 @@ class HostViewModel extends Notifier<HostState> {
     files.changes.listen(_onTransfer);
     final sub = s.channel.packets.listen((p) {
       if (files.handle(p)) return;
+      if (_mirror(p)) return;
       if (p is ClipboardUpdate) {
         clip.receive(p.text);
       } else if (input.handle(p)) {
@@ -226,6 +274,73 @@ class HostViewModel extends Notifier<HostState> {
     }
     state = state.copyWith(activity: kind, activityAt: now);
   }
+
+  /// Bildirim ve telefon medyası paketleri.
+  bool _mirror(Packet p) {
+    switch (p) {
+      case NotificationPosted():
+        final icon = p.icon;
+        if (icon != null) {
+          try {
+            state = state.copyWith(
+              icons: {...state.icons, p.package: base64Decode(icon)},
+            );
+          } on FormatException {
+            // Bozuk simge: baş harfle gösterilir.
+          }
+        }
+        final n = MirroredNotice(
+          key: p.key,
+          app: p.app,
+          package: p.package,
+          title: p.title,
+          text: p.text,
+          at: DateTime.fromMillisecondsSinceEpoch(p.at),
+        );
+        final list = [
+          n,
+          for (final o in state.notices)
+            if (o.key != n.key) o,
+        ];
+        state = state.copyWith(
+          notices: list.length > 50 ? list.sublist(0, 50) : list,
+        );
+        if (!state.quiet) {
+          _toast.show(
+            p.title.isEmpty ? p.app : '${p.app} · ${p.title}',
+            p.text,
+          );
+        }
+      case NotificationRemoved(:final key):
+        _dropNotice(key);
+      case PhoneMedia():
+        state = state.copyWith(phoneMedia: p);
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  void _dropNotice(String key) => state = state.copyWith(
+    notices: [
+      for (final o in state.notices)
+        if (o.key != key) o,
+    ],
+  );
+
+  /// Bilgisayarda kapatılan bildirim telefondan da silinir.
+  void dismissNotice(MirroredNotice n) {
+    _session?.channel.send(NotificationDismiss(n.key)).catchError((_) {});
+    _dropNotice(n.key);
+  }
+
+  void clearNotices() => state = state.copyWith(notices: const []);
+
+  void toggleQuiet() => state = state.copyWith(quiet: !state.quiet);
+
+  /// Telefonda çalan medyaya komut ([PhoneMediaCommand.actions]).
+  void phoneMedia(String action) =>
+      _session?.channel.send(PhoneMediaCommand(action)).catchError((_) {});
 
   void _onTransfer(Transfer t) {
     final list = [

@@ -27,3 +27,7 @@ String clock(Duration d) {
 /// Türkçe büyük harf: "i" → "İ", "ı" → "I" (String.toUpperCase dile bakmaz).
 String upperTr(String s) =>
     s.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
+
+/// Saat:dakika ("09:41").
+String clockOf(DateTime t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';

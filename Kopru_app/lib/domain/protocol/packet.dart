@@ -12,7 +12,8 @@ sealed class Packet {
   String get type;
   Map<String, Object?> get body => const {};
 
-  Map<String, Object?> toJson() => {'t': type, ...body};
+  /// 't' türe ayrılmıştır; gövdede kullanılmaz.
+  Map<String, Object?> toJson() => {...body, 't': type};
 
   /// Şifrelenecek baytlar. JSON '{' ile başlar; dosya parçası 0 baytıyla.
   List<int> encode() => utf8.encode(jsonEncode(toJson()));
@@ -52,6 +53,24 @@ sealed class Packet {
       'fe' => FileEnd(i('id')),
       'fk' => FileAck(i('id'), bytes: i('b'), done: m['d'] == true),
       'fx' => FileCancel(i('id'), reason: s('r')),
+      'np' => NotificationPosted(
+        key: s('k') ?? '',
+        app: s('app') ?? '',
+        package: s('pkg') ?? '',
+        title: s('ti') ?? '',
+        text: s('x') ?? '',
+        at: i('at'),
+        icon: s('ic'),
+      ),
+      'nr' => NotificationRemoved(s('k') ?? ''),
+      'nd' => NotificationDismiss(s('k') ?? ''),
+      'pm' => PhoneMedia(
+        app: s('app'),
+        title: s('ti'),
+        artist: s('a'),
+        playing: m['p'] == true,
+      ),
+      'pmc' => PhoneMediaCommand(s('a') ?? ''),
       _ => UnknownPacket(m),
     };
   }
@@ -252,6 +271,93 @@ class FileCancel extends Packet {
   String get type => 'fx';
   @override
   Map<String, Object?> get body => {'id': id, 'r': ?reason};
+}
+
+/// Telefonda yeni bildirim. [icon] uygulama simgesi (PNG, base64); bir
+/// oturumda her uygulama için yalnız ilk bildirimde gelir.
+class NotificationPosted extends Packet {
+  const NotificationPosted({
+    required this.key,
+    required this.app,
+    required this.package,
+    required this.title,
+    required this.text,
+    required this.at,
+    this.icon,
+  });
+  final String key;
+  final String app;
+  final String package;
+  final String title;
+  final String text;
+  final int at;
+  final String? icon;
+  @override
+  String get type => 'np';
+  @override
+  Map<String, Object?> get body => {
+    'k': key,
+    'app': app,
+    'pkg': package,
+    'ti': title,
+    'x': text,
+    'at': at,
+    'ic': ?icon,
+  };
+}
+
+/// Bildirim telefonda kapandı.
+class NotificationRemoved extends Packet {
+  const NotificationRemoved(this.key);
+  final String key;
+  @override
+  String get type => 'nr';
+  @override
+  Map<String, Object?> get body => {'k': key};
+}
+
+/// Bilgisayarda kapatılan bildirim telefondan da silinsin.
+class NotificationDismiss extends Packet {
+  const NotificationDismiss(this.key);
+  final String key;
+  @override
+  String get type => 'nd';
+  @override
+  Map<String, Object?> get body => {'k': key};
+}
+
+/// Telefonda çalan medya; [title] null ise çalan bir şey yok.
+class PhoneMedia extends Packet {
+  const PhoneMedia({this.app, this.title, this.artist, this.playing = false});
+  final String? app;
+  final String? title;
+  final String? artist;
+  final bool playing;
+  @override
+  String get type => 'pm';
+  @override
+  Map<String, Object?> get body => {
+    'app': ?app,
+    'ti': ?title,
+    'a': ?artist,
+    'p': playing,
+  };
+}
+
+/// Bilgisayardan telefondaki medyaya komut.
+class PhoneMediaCommand extends Packet {
+  const PhoneMediaCommand(this.action);
+  final String action;
+
+  static const toggle = 'toggle';
+  static const next = 'next';
+  static const previous = 'prev';
+  static const actions = {toggle, next, previous};
+
+  @override
+  String get type => 'pmc';
+  @override
+  Map<String, Object?> get body => {'a': action};
 }
 
 double _round(double v) => (v * 100).roundToDouble() / 100;

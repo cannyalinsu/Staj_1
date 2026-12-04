@@ -68,6 +68,30 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        val notify = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kopru/notify")
+        notify.setMethodCallHandler { call, result ->
+            val listener = KopruNotificationListener.instance
+            when (call.method) {
+                "access" -> result.success(hasNotificationAccess())
+                "openSettings" -> {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    result.success(null)
+                }
+                "dismiss" -> {
+                    listener?.dismiss(call.arguments as String)
+                    result.success(null)
+                }
+                "media" -> result.success(listener?.mediaState() ?: emptyMap<String, Any?>())
+                "mediaCommand" -> {
+                    listener?.mediaCommand(call.arguments as String)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        KopruNotificationListener.onPosted = { notify.invokeMethod("posted", it) }
+        KopruNotificationListener.onRemoved = { notify.invokeMethod("removed", it) }
+        KopruNotificationListener.onMedia = { notify.invokeMethod("media", it) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kopru/files").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -96,6 +120,18 @@ class MainActivity : FlutterActivity() {
             }
         }
     }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        KopruNotificationListener.onPosted = null
+        KopruNotificationListener.onRemoved = null
+        KopruNotificationListener.onMedia = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    private fun hasNotificationAccess(): Boolean =
+        Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
+            ?.split(':')
+            ?.any { it.startsWith("$packageName/") } == true
 
     private fun pick(result: MethodChannel.Result) {
         pickResult?.success(emptyList<Any>())

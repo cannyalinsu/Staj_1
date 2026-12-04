@@ -15,6 +15,7 @@ import 'package:kopru/data/input/windows_input_sink.dart';
 import 'package:kopru/data/crypto/identity.dart';
 import 'package:kopru/data/net/host_server.dart';
 import 'package:kopru/data/repositories/device_repository.dart';
+import 'package:kopru/data/services/windows_notifier.dart';
 import 'package:kopru/data/transfer/file_store.dart';
 import 'package:kopru/data/transfer/transfer_engine.dart';
 import 'package:kopru/domain/file_names.dart';
@@ -41,10 +42,22 @@ Future<void> main(List<String> args) async {
   server.secretChanges.listen((s) => stdout.writeln('Yeni kod: ${s.code}'));
   final dry = args.contains('--dry');
   TransferEngine? files;
+  HostSession? current;
+  final toast = WindowsNotifier();
+  final notices = <String>[];
   if (args.contains('--yes')) {
+    // "medya toggle|next|prev", "kapat" (son bildirimi) ya da dosya yolu.
     stdin.transform(utf8.decoder).transform(const LineSplitter()).listen((l) {
       final path = l.trim().replaceAll('"', '');
       if (path.isEmpty) return;
+      if (path.startsWith('medya ')) {
+        current?.channel.send(PhoneMediaCommand(path.substring(6)));
+        return;
+      }
+      if (path == 'kapat' && notices.isNotEmpty) {
+        current?.channel.send(NotificationDismiss(notices.removeLast()));
+        return;
+      }
       final f = File(path);
       if (files == null || !f.existsSync()) {
         stdout.writeln('Gönderilemedi: $path');
@@ -54,6 +67,7 @@ Future<void> main(List<String> args) async {
     });
   }
   server.sessions.listen((s) {
+    current = s;
     stdout.writeln('Bağlandı: ${s.device.name}');
     final input = InputDispatcher(WindowsInputSink());
     final clip = ClipboardSync(
@@ -83,6 +97,29 @@ Future<void> main(List<String> args) async {
     s.channel.packets.listen((p) {
       if (p is Ping || p is Pong) return;
       if (engine.handle(p)) return;
+      if (p is NotificationPosted) {
+        notices.add(p.key);
+        stdout.writeln(
+          'Bildirim: ${p.app} · ${p.title}: ${p.text}'
+          '${p.icon == null ? '' : ' (simge ${p.icon!.length})'}',
+        );
+        toast.show('${p.app} · ${p.title}', p.text);
+        return;
+      }
+      if (p is NotificationRemoved) {
+        notices.remove(p.key);
+        stdout.writeln('Bildirim kapandı');
+        return;
+      }
+      if (p is PhoneMedia) {
+        stdout.writeln(
+          p.title == null
+              ? 'Telefon medyası: yok'
+              : 'Telefon medyası: ${p.app}: ${p.title} - ${p.artist} '
+                    '${p.playing ? 'çalıyor' : 'duraklatıldı'}',
+        );
+        return;
+      }
       if (p is ClipboardUpdate) {
         clip.receive(p.text);
         return;
