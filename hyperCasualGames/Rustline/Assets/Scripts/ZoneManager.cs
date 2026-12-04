@@ -41,6 +41,9 @@ public class ZoneManager : MonoBehaviour
     ParticleSystem embers;
     Camera cam;
     int current = -1;
+
+    /// Müzik bölge karakterini fraz başında buradan okur (0 Kazan, 1 Pres, 2 Çekirdek).
+    public static int CurrentIndex { get; private set; }
     string banner = "";
     float bannerStart = -10f;
     const float BannerTime = 2.5f;
@@ -105,6 +108,7 @@ public class ZoneManager : MonoBehaviour
                 SoundFx.Play(SoundFx.Id.Gong, 1f, 0f);
             }
             current = i;
+            CurrentIndex = i;
             banner = zones[i].name;
             bannerStart = Time.time;
         }

@@ -178,28 +178,40 @@ public static class Synth
         return Clip("Click", d);
     }
 
-    // ---------------- Müzik parçaları ----------------
 
-    /// Bas davul: alçak, sert, dökümhane presi gibi.
-    public static AudioClip Kick()
+    // ---------------- Müzik parçaları ----------------
+    // Telefon hoparlörü ~150 Hz altını vermez: her parçanın duyulan bir orta/tiz kısmı var, 30 Hz'lik alt sinüs yok.
+
+    static float Drive(float x, float amount) => (float)System.Math.Tanh(x * amount) / (float)System.Math.Tanh(amount);
+
+    /// Bas davul: alçak gövde + 2-3 kHz tık + doyurma (telefonda da "pres" gibi duyulsun).
+    public static AudioClip Kick(bool heavy = false)
     {
-        var d = Buffer(0.4f);
+        var d = Buffer(0.38f);
         float phase = 0f;
         for (int i = 0; i < d.Length; i++)
         {
             float t = i / (float)Rate;
-            phase += Mathf.Lerp(120f, 42f, Mathf.Clamp01(t * 12f)) / Rate;
-            d[i] = Mathf.Sin(2 * Mathf.PI * phase) * Env(t, 0.001f, 0.16f) * 1.6f;
+            phase += Mathf.Lerp(160f, 52f, Mathf.Clamp01(t * 14f)) / Rate;
+            float body = Mathf.Sin(2 * Mathf.PI * phase) * Env(t, 0.001f, heavy ? 0.2f : 0.15f);
+            float click = Mathf.Sin(2 * Mathf.PI * 2600f * t) * Env(t, 0.0003f, 0.004f) * 0.6f;
+            d[i] = Drive(body + click, heavy ? 3.5f : 2.2f) * 1.1f;
         }
-        return Clip("Kick", d);
+        return Clip(heavy ? "KickHeavy" : "Kick", d);
     }
 
-    /// Örs: metal çekiç vuruşu (vuruş 2 ve 4).
-    public static AudioClip Anvil()
+    /// Örs: metal çekiç vuruşu. Varyantlar farklı kısmi sesler kullanır, tekrar makineli tüfek gibi duyulmaz.
+    public static AudioClip Anvil(int variant)
     {
         var d = Buffer(0.5f);
-        var rnd = new System.Random(5);
-        float[] f = { 520f, 787f, 1093f, 1600f };
+        var rnd = new System.Random(50 + variant);
+        float[][] sets =
+        {
+            new[] { 520f, 787f, 1093f, 1600f },
+            new[] { 610f, 905f, 1260f, 1880f },
+            new[] { 470f, 699f, 1012f, 1475f },
+        };
+        var f = sets[variant % sets.Length];
         for (int i = 0; i < d.Length; i++)
         {
             float t = i / (float)Rate, s = 0f;
@@ -207,14 +219,14 @@ public static class Synth
             float noise = (float)(rnd.NextDouble() * 2 - 1) * Env(t, 0.001f, 0.015f);
             d[i] = (s * 0.35f + noise * 0.6f) * 0.8f;
         }
-        return Clip("Anvil", d);
+        return Clip("Anvil" + variant, d);
     }
 
-    /// Buhar/hi-hat: kısa tıslama.
-    public static AudioClip Hiss()
+    /// Buhar/hi-hat. open = uzun kuyruklu açık buhar.
+    public static AudioClip Hiss(int seed, bool open = false)
     {
-        var d = Buffer(0.09f);
-        var rnd = new System.Random(6);
+        var d = Buffer(open ? 0.32f : 0.09f);
+        var rnd = new System.Random(60 + seed);
         float prev = 0f;
         for (int i = 0; i < d.Length; i++)
         {
@@ -222,41 +234,81 @@ public static class Synth
             float n = (float)(rnd.NextDouble() * 2 - 1);
             float hp = n - prev; // basit yüksek geçiren: tiz kalsın
             prev = n;
-            d[i] = hp * Env(t, 0.001f, 0.02f) * 0.35f;
+            d[i] = hp * Env(t, 0.001f, open ? 0.11f : 0.02f) * (open ? 0.3f : 0.35f);
         }
-        return Clip("Hiss", d);
+        return Clip((open ? "OpenHiss" : "Hiss") + seed, d);
     }
 
-    /// Uğultu: bir ölçü süren, döngüye tam oturan karanlık drone (iki hafif akortsuz testere + alt oktav).
-    public static AudioClip Drone(float seconds, float freq)
+    /// Zil/çarpma: fraz başlarını işaretler.
+    public static AudioClip Crash()
     {
-        var d = Buffer(seconds);
-        int n = d.Length;
-        // Döngü dikişsiz olsun: frekansları ölçüye tam devir sığacak şekilde yuvarla.
-        float f1 = Mathf.Round(freq * seconds) / seconds;
-        float f2 = Mathf.Round(freq * 1.006f * seconds) / seconds;
-        float f0 = Mathf.Round(freq * 0.5f * seconds) / seconds;
-        for (int i = 0; i < n; i++)
-        {
-            float t = i / (float)Rate;
-            float a = ((f1 * t) % 1f) * 2f - 1f;
-            float b = ((f2 * t) % 1f) * 2f - 1f;
-            float sub = Mathf.Sin(2 * Mathf.PI * f0 * t);
-            d[i] = (a + b) * 0.12f + sub * 0.35f;
-        }
-        return Clip("Drone", d);
-    }
-
-    /// Bas notası: kısa, kirli kare dalga.
-    public static AudioClip Bass(float freq)
-    {
-        var d = Buffer(0.22f);
+        var d = Buffer(1.4f);
+        var rnd = new System.Random(70);
+        float prev = 0f;
         for (int i = 0; i < d.Length; i++)
         {
             float t = i / (float)Rate;
-            float sq = Mathf.Sign(Mathf.Sin(2 * Mathf.PI * freq * t));
-            d[i] = (sq * 0.4f + Mathf.Sin(2 * Mathf.PI * freq * t) * 0.5f) * Env(t, 0.003f, 0.09f);
+            float n = (float)(rnd.NextDouble() * 2 - 1);
+            float hp = n - prev;
+            prev = n;
+            float metal = Mathf.Sin(2 * Mathf.PI * 3170f * t) * Mathf.Sin(2 * Mathf.PI * 4430f * t);
+            d[i] = (hp * 0.5f + metal * 0.25f) * Env(t, 0.002f, 0.45f) * 0.45f;
         }
-        return Clip("Bass" + freq, d);
+        return Clip("Crash", d);
+    }
+
+    /// Bas: 110 Hz (La2) temel, üst harmoniklerle zengin; perde (pitch) ile her akora taşınır.
+    /// dirty = Çekirdek için bozuk, doyurulmuş tını.
+    public const float BassBase = 110f;
+    public static AudioClip Bass(bool dirty)
+    {
+        var d = Buffer(0.26f);
+        for (int i = 0; i < d.Length; i++)
+        {
+            float t = i / (float)Rate;
+            float w = 2 * Mathf.PI * BassBase * t;
+            float s = Mathf.Sin(w) * 0.6f + Mathf.Sin(2 * w) * 0.35f + Mathf.Sin(3 * w) * 0.2f + Mathf.Sin(4 * w) * 0.12f;
+            d[i] = Drive(s * Env(t, 0.003f, 0.11f), dirty ? 4f : 1.6f) * 0.9f;
+        }
+        return Clip(dirty ? "BassDirty" : "Bass", d);
+    }
+
+    /// Metal boru çanı (FM): orta frekansta ostinato ve kombo nağmesi. Temel 440 Hz, perde ile taşınır.
+    public const float PipeBase = 440f;
+    public static AudioClip Pipe()
+    {
+        var d = Buffer(0.7f);
+        for (int i = 0; i < d.Length; i++)
+        {
+            float t = i / (float)Rate;
+            float mod = Mathf.Sin(2 * Mathf.PI * PipeBase * 1.41f * t) * 2.2f * Env(t, 0.001f, 0.12f);
+            d[i] = Mathf.Sin(2 * Mathf.PI * PipeBase * t + mod) * Env(t, 0.002f, 0.28f) * 0.45f;
+        }
+        return Clip("Pipe", d);
+    }
+
+    /// Akor uğultusu: iki akortsuz testere (kök x2) + üst oktav, yavaş nefes alır; alt sinüs yok.
+    /// Uçları 25 ms yumuşak açılıp kapanır: art arda çalınan akorlar tıklamadan birbirine geçer.
+    public const int DroneRate = 22050; // uğultu için yarı örnekleme: bellek yarıya iner
+    public static AudioClip DroneChord(float rootHz, float seconds)
+    {
+        int n = Mathf.CeilToInt(seconds * DroneRate);
+        var d = new float[n];
+        float f1 = rootHz * 2f, f2 = rootHz * 2f * 1.007f, f3 = rootHz * 4f;
+        float fade = 0.025f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)DroneRate;
+            float a = ((f1 * t) % 1f) * 2f - 1f;
+            float b = ((f2 * t) % 1f) * 2f - 1f;
+            float c = ((f3 * t) % 1f) * 2f - 1f;
+            float breathe = 0.75f + 0.25f * Mathf.Sin(2 * Mathf.PI * 0.25f * t);
+            float edge = Mathf.Clamp01(Mathf.Min(t / fade, (seconds - t) / fade));
+            d[i] = ((a + b) * 0.16f + c * 0.06f * breathe) * edge;
+        }
+        for (int i = 0; i < n; i++) d[i] = (float)System.Math.Tanh(d[i]);
+        var clip = AudioClip.Create("Drone" + rootHz.ToString("0.0"), n, 1, DroneRate, false);
+        clip.SetData(d, 0);
+        return clip;
     }
 }

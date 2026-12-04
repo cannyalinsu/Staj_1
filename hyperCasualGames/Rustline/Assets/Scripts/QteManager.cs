@@ -78,6 +78,8 @@ public class QteManager : MonoBehaviour
     public float LeapProgress => active != null ? active.Progress : 0f;
     public float HeadWindowShare => headWindow;
     public float SpeedLevel => speedLevel; // müzik yoğunluğu bunu okur
+    /// Gözcü saldırıda: müzik davulları susturup siren çalar.
+    public bool FlyerThreat => active != null && active.Variant == Creature.Type.Flyer && active.Current == Creature.State.Leaping;
     public string Feedback => Time.time < feedbackUntil ? feedback : null;
     public string ComboText => Time.time < comboUntil ? comboText : null;
     public string IntroTitle => Time.time < introUntil ? introTitle : null;
@@ -427,7 +429,8 @@ public class QteManager : MonoBehaviour
 
         // Gözcü'nün ışını tek atışta öldürür (kalkan varsa yukarıda affedildi).
         health = beam ? 0 : Mathf.Max(0, health - 1);
-        SoundFx.Play(SoundFx.Id.Miss, 1f, 0.02f);
+        SoundFx.Play(SoundFx.Id.Miss, 0.8f, 0.02f);
+        MusicDirector.OnMiss();
         streak = 0; // tepki süresi rahatlar (nefes)
         AddSpeed(-missSpeedPenalty);
         Show("ISKA  −1");
@@ -511,7 +514,8 @@ public class QteManager : MonoBehaviour
 
         comboText = reward.name + "\n" + reward.Describe(healAsScrap);
         comboUntil = Time.time + 1.4f;
-        SoundFx.Play(SoundFx.Id.Combo, 0.9f, 0f);
+        SoundFx.Play(SoundFx.Id.Combo, 0.6f, 0f);
+        MusicDirector.OnCombo();
         GameFeel.Vibrate(60);
     }
 
