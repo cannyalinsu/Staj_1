@@ -35,7 +35,10 @@ public class Hud : MonoBehaviour
     const float BarWidth = 520f;
 
     // Ekranlar
-    GameObject deathPanel, workshopPanel, settingsPanel;
+    GameObject deathPanel, workshopPanel, settingsPanel, skinsPanel;
+    Text skinsInfo, skinsButtonText;
+    Text[] skinStatus;
+    Image[] skinCards;
     Text deathScore, deathRecord, deathNearMiss, deathScrap, workshopButtonText, workshopScrap;
     readonly Text[] rowValue = new Text[6];
     readonly Text[] rowPrice = new Text[6];
@@ -52,6 +55,7 @@ public class Hud : MonoBehaviour
         BuildDeath();
         BuildWorkshop();
         BuildSettings();
+        BuildSkins(); // atölyenin üstünde açılır
     }
 
     void Start() => zones = FindAnyObjectByType<ZoneManager>();
@@ -257,6 +261,8 @@ public class Hud : MonoBehaviour
             int price = Upgrades.NextPrice((UpgradeId)i);
             if (price >= 0 && price <= Upgrades.Scrap) canBuy = true;
         }
+        foreach (var s in Cosmetics.All)
+            if (!Cosmetics.Owns(s) && s.Price > 0 && s.Price <= Upgrades.Scrap) canBuy = true;
         workshopButtonText.text = canBuy ? "ATÖLYE  ·  alınabilir!" : "ATÖLYE";
     }
 
@@ -291,7 +297,84 @@ public class Hud : MonoBehaviour
                 () => Buy((UpgradeId)idx), out rowPrice[i]);
         }
 
+        Btn(p, "Skins", "GÖRÜNÜMLER", 46, Rust, new Vector2(0.5f, 0f), new Vector2(0f, 290f), new Vector2(600f, 130f), OpenSkins, out skinsButtonText);
         Btn(p, "Back", "GERİ", 50, Dark, new Vector2(0.5f, 0f), new Vector2(0f, 110f), new Vector2(600f, 140f), CloseOverlays, out _);
+    }
+
+    // ---------------- Görünümler (silah) ----------------
+    // 2 sütun kart: renk örneği, ad, durum (fiyat / SEÇ / SEÇİLİ / başarı koşulu). Kart dokununca alır ya da seçer.
+
+    void BuildSkins()
+    {
+        skinsPanel = Screen_("Skins");
+        var p = skinsPanel.transform;
+        var top = new Vector2(0.5f, 1f);
+        Label(p, "Title", "GÖRÜNÜMLER", 72, top, new Vector2(0f, -90f), new Vector2(1000f, 110f), TextAnchor.MiddleCenter, true);
+        skinsInfo = Label(p, "Info", "", 38, top, new Vector2(0f, -170f), new Vector2(1000f, 60f), TextAnchor.MiddleCenter, true);
+        skinsInfo.color = Accent;
+
+        int n = Cosmetics.All.Length;
+        skinStatus = new Text[n];
+        skinCards = new Image[n];
+        for (int i = 0; i < n; i++)
+        {
+            var skin = Cosmetics.All[i];
+            float x = i % 2 == 0 ? -255f : 255f, y = -330f - (i / 2) * 240f;
+            var card = Btn(p, "Skin" + i, "", 30, Row, top, new Vector2(x, y), new Vector2(490f, 220f), () => PickSkin(skin), out _);
+            skinCards[i] = card.GetComponent<Image>();
+            Box(card.transform, "Swatch", skin.Color, new Vector2(0f, 0.5f), new Vector2(80f, 0f), new Vector2(100f, 100f));
+            Label(card.transform, "Name", skin.Name, 40, new Vector2(0f, 0.5f), new Vector2(310f, 30f), new Vector2(320f, 56f), TextAnchor.MiddleLeft, true, false);
+            skinStatus[i] = Label(card.transform, "Status", "", 26, new Vector2(0f, 0.5f), new Vector2(310f, -40f), new Vector2(320f, 70f), TextAnchor.MiddleLeft, false, false);
+            skinStatus[i].horizontalOverflow = HorizontalWrapMode.Wrap;
+        }
+
+        Btn(p, "Back", "GERİ", 50, Dark, new Vector2(0.5f, 0f), new Vector2(0f, 110f), new Vector2(600f, 140f), CloseSkins, out _);
+    }
+
+    void OpenSkins()
+    {
+        RefreshSkins();
+        skinsPanel.SetActive(true);
+    }
+
+    void CloseSkins()
+    {
+        skinsPanel.SetActive(false);
+        RefreshWorkshop();
+    }
+
+    void PickSkin(Cosmetics.Skin skin)
+    {
+        if (Cosmetics.Owns(skin)) Cosmetics.Select(skin);
+        else if (Cosmetics.TryBuy(skin))
+        {
+            Cosmetics.Select(skin);
+            GameFeel.Vibrate(30);
+            SoundFx.Play(SoundFx.Id.Combo, 0.9f, 0f);
+        }
+        RefreshSkins();
+        RefreshDeathScrap();
+    }
+
+    void RefreshSkins()
+    {
+        // Koleksiyon ilerlemesi: hurda yükseltmeler bitince de anlamlı kalsın.
+        skinsInfo.text = "Koleksiyon " + Cosmetics.OwnedCount + "/" + Cosmetics.All.Length + "   ·   " + Upgrades.Scrap + " hurda";
+        var current = Cosmetics.Current;
+        for (int i = 0; i < Cosmetics.All.Length; i++)
+        {
+            var s = Cosmetics.All[i];
+            bool owned = Cosmetics.Owns(s);
+            if (s == current) { skinStatus[i].text = "SEÇİLİ"; skinStatus[i].color = Accent; }
+            else if (owned) { skinStatus[i].text = "SEÇ"; skinStatus[i].color = Cream; }
+            else if (!string.IsNullOrEmpty(s.Achievement)) { skinStatus[i].text = s.Achievement; skinStatus[i].color = Quiet; }
+            else
+            {
+                skinStatus[i].text = s.Price + " hurda";
+                skinStatus[i].color = s.Price <= Upgrades.Scrap ? Accent : Quiet;
+            }
+            skinCards[i].color = s == current ? new Color(0.3f, 0.14f, 0.08f) : Row;
+        }
     }
 
     void OpenWorkshop()
@@ -312,6 +395,7 @@ public class Hud : MonoBehaviour
     void RefreshWorkshop()
     {
         workshopScrap.text = Upgrades.Scrap + " hurda";
+        skinsButtonText.text = "GÖRÜNÜMLER  " + Cosmetics.OwnedCount + "/" + Cosmetics.All.Length;
         for (int i = 0; i < Upgrades.All.Length; i++)
         {
             var id = (UpgradeId)i;
@@ -396,6 +480,7 @@ public class Hud : MonoBehaviour
     {
         workshopPanel.SetActive(false);
         settingsPanel.SetActive(false);
+        skinsPanel.SetActive(false);
     }
 
     // ---------------- Her kare ----------------

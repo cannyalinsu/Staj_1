@@ -106,6 +106,7 @@ public class ZoneManager : MonoBehaviour
             {
                 if (QteManager.I) QteManager.I.OnZoneEntered(); // ilk bölge hariç, girişte hurda
                 SoundFx.Play(SoundFx.Id.Gong, 1f, 0f);
+                if (i == zones.Length - 1 && QteManager.I) QteManager.I.OnCoreReached(); // başarı: Çekirdek görünümü
             }
             current = i;
             CurrentIndex = i;

@@ -232,10 +232,10 @@ MonoBehaviour:
     heal: 1
     shield: 0
     speedBonus: 0
-  fullHealthScrap: 10
+  fullHealthScrap: 15
   killScrap: 1
-  flyerScrap: 3
-  zoneScrap: 10
+  flyerScrap: 8
+  zoneScrap: 25
 --- !u!4 &156561274
 Transform:
   m_ObjectHideFlags: 0
@@ -615,6 +615,7 @@ MonoBehaviour:
   vignette: 1.4
   shadowTint: {r: 1, g: 0.62, b: 0.58, a: 1}
   highlightTint: {r: 1.08, g: 0.96, b: 0.82, a: 1}
+  vertexSnapPixels: 1.5
 --- !u!1 &1219455239
 GameObject:
   m_ObjectHideFlags: 0

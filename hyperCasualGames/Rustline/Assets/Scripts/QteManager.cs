@@ -44,12 +44,12 @@ public class QteManager : MonoBehaviour
 
     [Header("Kombo: son 3 vuruş (K = kafa, G = gövde)")]
     [SerializeField] ComboReward[] combos = ComboReward.Defaults();
-    [SerializeField] int fullHealthScrap = 10; // can doluyken iyileşme hurdaya döner
+    [SerializeField] int fullHealthScrap = 15; // can doluyken iyileşme hurdaya döner
 
     [Header("Hurda")]
     [SerializeField] int killScrap = 1;        // her öldürülen yaratık
-    [SerializeField] int flyerScrap = 3;       // Gözcü
-    [SerializeField] int zoneScrap = 10;       // yeni bölgeye giriş
+    [SerializeField] int flyerScrap = 8;       // Gözcü (risk primi: ıskada ölüm)
+    [SerializeField] int zoneScrap = 25;       // yeni bölgeye giriş (kilometre taşı)
 
     const float DamageFlash = 0.35f;
     const string BestKey = "rekor_m";
@@ -110,6 +110,9 @@ public class QteManager : MonoBehaviour
     LineRenderer beamLine;
     float beamUntil;
     bool dead;
+    bool flyerMercy = true;   // koşunun ilk Gözcü ışını öldürmez
+    float scrapRemainder;     // mıknatıs küsuratı
+    int infazThisRun, runHeads, runHits;
 
     float CurrentWindow => Mathf.Max(minWindow, baseWindow - windowStep * streak);
 
@@ -137,7 +140,7 @@ public class QteManager : MonoBehaviour
         tracer = new GameObject("Tracer").AddComponent<LineRenderer>();
         tracer.widthMultiplier = 0.06f;
         tracer.material = new Material(Shader.Find("Sprites/Default"));
-        tracer.startColor = tracer.endColor = new Color(1f, 0.7f, 0.2f);
+        tracer.startColor = tracer.endColor = Cosmetics.Current.Color; // seçili silah görünümü
         tracer.enabled = false;
 
         beamLine = new GameObject("Beam").AddComponent<LineRenderer>();
@@ -351,6 +354,8 @@ public class QteManager : MonoBehaviour
         }
 
         streak++;
+        runHits++;
+        if (head) runHeads++;
         // Geçici hızlanma yok: her vuruş kendi hızına kalıcı eklenir (kafa > gövde).
         AddSpeed(head ? headSpeedGain : bodySpeedGain);
         if (flyer) Show(point < 2 ? "KANAT!" : "PARÇALANDI!");
@@ -428,12 +433,15 @@ public class QteManager : MonoBehaviour
         }
 
         // Gözcü'nün ışını tek atışta öldürür (kalkan varsa yukarıda affedildi).
-        health = beam ? 0 : Mathf.Max(0, health - 1);
+        // İstisna: koşunun ilk Gözcü'sü yalnız 1 can alır; yeni oyuncu ışını öğrenirken koşusu bitmesin.
+        bool lethal = beam && !flyerMercy;
+        if (beam) flyerMercy = false;
+        health = lethal ? 0 : Mathf.Max(0, health - 1);
         SoundFx.Play(SoundFx.Id.Miss, 0.8f, 0.02f);
         MusicDirector.OnMiss();
         streak = 0; // tepki süresi rahatlar (nefes)
         AddSpeed(-missSpeedPenalty);
-        Show("ISKA  −1");
+        Show(beam && !lethal ? "IŞIN!  −1  (sonraki öldürür)" : "ISKA  −1");
         damageUntil = Time.unscaledTime + DamageFlash;
         if (feel != null) feel.Shake(0.5f, 0.35f);
         GameFeel.Vibrate(120);
@@ -449,6 +457,7 @@ public class QteManager : MonoBehaviour
         var feel = GameFeel.I;
         if (feel != null) { feel.EndHold(); feel.SlowMo(0.3f, 0.5f); }
         if (Distance > bestBefore) PlayerPrefs.SetInt(BestKey, Distance);
+        Stats.RecordRun(scrap, runHeads, runHits);
         PlayerPrefs.Save();
     }
 
@@ -463,10 +472,26 @@ public class QteManager : MonoBehaviour
     public void AddScrap(int amount)
     {
         if (amount <= 0 || dead) return;
-        int gained = Mathf.RoundToInt(amount * Upgrades.ScrapMultiplier);
+        // Küsurat biriktirilir: ×1,25'te her öldürme 1,25 hurda sayılır (tek tek yuvarlanınca 1'de kalıyordu).
+        float exact = amount * Upgrades.ScrapMultiplier + scrapRemainder;
+        int gained = Mathf.FloorToInt(exact);
+        scrapRemainder = exact - gained;
+        if (gained <= 0) return;
         scrap += gained;
         Upgrades.Scrap += gained;
     }
+
+    /// Başarı ödülü görünümü açıldıysa ekranda duyur.
+    void UnlockSkin(string id)
+    {
+        if (!Cosmetics.Unlock(id)) return;
+        foreach (var s in Cosmetics.All)
+            if (s.Id == id) { comboText = "YENİ GÖRÜNÜM\n" + s.Name; comboUntil = Time.time + 2f; }
+        SoundFx.Play(SoundFx.Id.Shield, 1f, 0f);
+    }
+
+    /// Çekirdek bölgesine girilince ZoneManager çağırır.
+    public void OnCoreReached() => UnlockSkin("cekirdek");
 
     /// Yeni bölgeye girince ZoneManager çağırır.
     public void OnZoneEntered() => AddScrap(zoneScrap);
@@ -509,6 +534,7 @@ public class QteManager : MonoBehaviour
         }
         AddScrap(bonusScrap);
         bonusDistance += reward.distanceBonus;
+        if (reward.pattern == "KKK" && ++infazThisRun == 5) UnlockSkin("infaz");
         if (reward.shield) shield = true;
         if (reward.speedBonus > 0f) AddSpeed(reward.speedBonus);
 

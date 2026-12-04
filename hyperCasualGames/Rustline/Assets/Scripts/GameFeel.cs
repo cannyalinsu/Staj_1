@@ -21,7 +21,8 @@ public class GameFeel : MonoBehaviour
     void Awake()
     {
         I = this;
-        sparks = CreateSystem("Sparks", new Color(1f, 0.85f, 0.5f), new Color(1f, 0.45f, 0.15f), 6f, 14f, 0.05f, 0.12f, 1.5f, 0.35f);
+        var skin = Cosmetics.Current.Color;
+        sparks = CreateSystem("Sparks", Color.Lerp(skin, Color.white, 0.4f), skin, 6f, 14f, 0.05f, 0.12f, 1.5f, 0.35f);
         chunks = CreateSystem("Chunks", Color.white, Color.white, 3f, 7f, 0.12f, 0.28f, 3f, 0.7f);
         sparks.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Stretch;
         sparks.GetComponent<ParticleSystemRenderer>().velocityScale = 0.04f;
@@ -29,7 +30,7 @@ public class GameFeel : MonoBehaviour
         flash = new GameObject("MuzzleFlash").AddComponent<Light>();
         flash.transform.SetParent(transform);
         flash.type = LightType.Point;
-        flash.color = new Color(1f, 0.7f, 0.35f);
+        flash.color = Color.Lerp(new Color(1f, 0.7f, 0.35f), Cosmetics.Current.Color, 0.7f); // seçili silah görünümü
         flash.range = 10f;
         flash.intensity = 0f;
     }

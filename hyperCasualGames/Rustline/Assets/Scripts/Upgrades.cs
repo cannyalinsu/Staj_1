@@ -15,11 +15,11 @@ public static class Upgrades
 
     public static readonly Info[] All =
     {
-        new() { Name = "Zırh", Values = new[] { "3 can", "4 can", "5 can" }, Prices = new[] { 150, 400 } },
-        new() { Name = "Nişan alanı", Values = new[] { "kafa %45", "kafa %52", "kafa %60" }, Prices = new[] { 80, 220 } },
-        new() { Name = "Sakin el", Values = new[] { "en az 0,40 sn", "en az 0,45 sn", "en az 0,50 sn" }, Prices = new[] { 100, 280 } },
-        new() { Name = "Adrenalin", Values = new[] { "ıska −0,20 hız", "ıska −0,12 hız", "ıska −0,05 hız" }, Prices = new[] { 60, 180 } },
-        new() { Name = "Ağır çekim", Values = new[] { "Sürü 0,45 · Gözcü +0", "Sürü 0,40 · Gözcü +0,15 sn", "Sürü 0,35 · Gözcü +0,25 sn" }, Prices = new[] { 120, 320 } },
+        new() { Name = "Zırh", Values = new[] { "3 can", "4 can", "5 can" }, Prices = new[] { 150, 500 } },
+        new() { Name = "Nişan alanı", Values = new[] { "kafa %45", "kafa %52", "kafa %60" }, Prices = new[] { 100, 320 } },
+        new() { Name = "Sakin el", Values = new[] { "en az 0,40 sn", "en az 0,45 sn", "en az 0,50 sn" }, Prices = new[] { 120, 350 } },
+        new() { Name = "Adrenalin", Values = new[] { "ıska −0,20 hız", "ıska −0,12 hız", "ıska −0,05 hız" }, Prices = new[] { 60, 200 } },
+        new() { Name = "Ağır çekim", Values = new[] { "Sürü 0,45 · Gözcü +0", "Sürü 0,40 · Gözcü +0,15 sn", "Sürü 0,35 · Gözcü +0,25 sn" }, Prices = new[] { 120, 350 } },
         new() { Name = "Hurda mıknatısı", Values = new[] { "hurda ×1", "hurda ×1,25", "hurda ×1,5" }, Prices = new[] { 200, 500 } },
     };
 
@@ -42,6 +42,9 @@ public static class Upgrades
         if (price < 0 || Scrap < price) return false;
         Scrap -= price;
         PlayerPrefs.SetInt("yukseltme_" + id, Level(id) + 1);
+        bool allMaxed = true;
+        for (int i = 0; i < All.Length; i++) if (!IsMax((UpgradeId)i)) allMaxed = false;
+        Stats.RecordPurchase(allMaxed);
         PlayerPrefs.Save();
         return true;
     }
