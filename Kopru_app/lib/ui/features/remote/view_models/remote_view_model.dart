@@ -92,6 +92,10 @@ class RemoteViewModel extends Notifier<RemoteState> {
   StreamSubscription<Packet>? _sub;
   Timer? _pinger;
   final _pending = <int, DateTime>{};
+  final _incoming = StreamController<Packet>.broadcast();
+
+  /// Bilgisayardan gelen, ölçüm dışındaki paketler (ör. pano).
+  Stream<Packet> get incoming => _incoming.stream;
 
   /// Kullanıcının bağlı kalmak istediği bilgisayar; null ise koptuğunda
   /// yeniden denenmez.
@@ -108,6 +112,7 @@ class RemoteViewModel extends Notifier<RemoteState> {
     ref.onDispose(() {
       _disposed = true;
       _drop();
+      _incoming.close();
     });
     _load();
     return const RemoteState();
@@ -247,7 +252,10 @@ class RemoteViewModel extends Notifier<RemoteState> {
   }
 
   void _onPacket(Packet p) {
-    if (p is! Pong) return;
+    if (p is! Pong) {
+      if (p is! Ping) _incoming.add(p);
+      return;
+    }
     final sent = _pending.remove(p.at);
     if (sent == null) return;
     _record(DateTime.now().difference(sent).inMilliseconds);
@@ -295,9 +303,12 @@ class RemoteViewModel extends Notifier<RemoteState> {
     s?.channel.close();
   }
 
-  /// Bağlıysa paketi bilgisayara yollar (touchpad, klavye, sunum).
-  void send(Packet p) {
-    _session?.channel.send(p).catchError((_) {});
+  /// Bağlıysa paketi bilgisayara yollar; bağlı değilse false.
+  bool send(Packet p) {
+    final s = _session;
+    if (s == null) return false;
+    s.channel.send(p).catchError((_) {});
+    return true;
   }
 
   /// Kutlama ekranından panoya geç.

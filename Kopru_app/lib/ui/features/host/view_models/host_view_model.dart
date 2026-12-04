@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../data/clipboard/clipboard_sync.dart';
 import '../../../../data/input/input_dispatcher.dart';
 import '../../../../data/net/host_server.dart';
 import '../../../../domain/models/paired_device.dart';
@@ -17,6 +18,15 @@ class PendingPairing {
   final String verification;
 }
 
+class ClipEntry {
+  const ClipEntry(this.text, {required this.incoming, required this.at});
+  final String text;
+
+  /// Telefondan geldiyse true.
+  final bool incoming;
+  final DateTime at;
+}
+
 class HostState {
   const HostState({
     this.invite,
@@ -28,6 +38,7 @@ class HostState {
     this.error,
     this.activity,
     this.activityAt,
+    this.clip,
   });
 
   final PairingInvite? invite;
@@ -44,6 +55,9 @@ class HostState {
   final String? activity;
   final DateTime? activityAt;
 
+  /// Son eşitlenen pano metni ve yönü. Yalnız bellekte tutulur.
+  final ClipEntry? clip;
+
   HostState copyWith({
     PairingInvite? invite,
     String? code,
@@ -54,6 +68,7 @@ class HostState {
     String? error,
     String? activity,
     DateTime? activityAt,
+    ClipEntry? clip,
     bool clearConnected = false,
     bool clearPending = false,
   }) => HostState(
@@ -66,6 +81,7 @@ class HostState {
     error: error ?? this.error,
     activity: clearConnected ? null : activity ?? this.activity,
     activityAt: clearConnected ? null : activityAt ?? this.activityAt,
+    clip: clip ?? this.clip,
   );
 }
 
@@ -151,10 +167,22 @@ class HostViewModel extends Notifier<HostState> {
     old?.channel.close();
     state = state.copyWith(connected: s.device, since: DateTime.now());
     final input = InputDispatcher(ref.read(inputSinkProvider));
+    final clip = ClipboardSync(
+      ref.read(systemClipboardProvider),
+      send: (t) => s.channel.send(ClipboardUpdate(t)),
+      onChange: (t, {required incoming}) => state = state.copyWith(
+        clip: ClipEntry(t, incoming: incoming, at: DateTime.now()),
+      ),
+    )..start();
     final sub = s.channel.packets.listen((p) {
-      if (input.handle(p)) _noteActivity(p);
+      if (p is ClipboardUpdate) {
+        clip.receive(p.text);
+      } else if (input.handle(p)) {
+        _noteActivity(p);
+      }
     });
     s.channel.done.then((_) {
+      clip.stop();
       sub.cancel();
       if (_session != s) return;
       _session = null;

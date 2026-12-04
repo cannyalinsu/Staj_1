@@ -99,6 +99,10 @@ class _HostScreenState extends ConsumerState<HostScreen> {
                       child: ListView(
                         children: [
                           _LinkPanel(s),
+                          if (s.clip != null) ...[
+                            const SizedBox(height: 20),
+                            _ClipPanel(s.clip!),
+                          ],
                           const SizedBox(height: 20),
                           _DevicesPanel(s),
                         ],
@@ -250,6 +254,55 @@ class _LinkPanel extends ConsumerWidget {
               onPressed: ref.read(hostViewModelProvider.notifier).disconnect,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Son eşitlenen pano metni ve yönü.
+class _ClipPanel extends StatelessWidget {
+  const _ClipPanel(this.clip);
+  final ClipEntry clip;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = KopruPalette.of(context);
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(26, 24, 26, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const SectionLabel('Pano'),
+              const Spacer(),
+              Icon(
+                clip.incoming
+                    ? Icons.south_west_rounded
+                    : Icons.north_east_rounded,
+                size: 16,
+                color: p.electric,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                clip.incoming ? 'TELEFONDAN' : 'TELEFONA',
+                style: AppTheme.label(p, size: 12, color: p.electric),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            clip.text,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 16, height: 1.35),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '${clip.text.length} karakter · ${ago(clip.at)}',
+            style: TextStyle(color: p.muted, fontSize: 14),
+          ),
         ],
       ),
     );

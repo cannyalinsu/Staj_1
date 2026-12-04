@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:path_provider/path_provider.dart';
 
+import '../../data/clipboard/system_clipboard.dart';
+import '../../data/clipboard/windows_clipboard.dart';
 import '../../data/crypto/identity.dart';
 import '../../data/input/input_sink.dart';
 import '../../data/input/windows_input_sink.dart';
@@ -22,6 +24,11 @@ final deviceRepositoryProvider = Provider<DeviceRepository>(
 /// Telefondan gelen fare/klavye olaylarını uygulayan taraf.
 final inputSinkProvider = Provider<InputSink>(
   (ref) => Platform.isWindows ? WindowsInputSink() : const NoopInputSink(),
+);
+
+/// Bilgisayar panosu (yalnız sunucu tarafı).
+final systemClipboardProvider = Provider<SystemClipboard>(
+  (ref) => Platform.isWindows ? WindowsClipboard() : const NoClipboard(),
 );
 
 /// Bu cihaz bilgisayar mı (sunucu) yoksa telefon mu (kumanda)?

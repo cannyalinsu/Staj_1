@@ -32,6 +32,7 @@ sealed class Packet {
           for (final n in (m['m'] as List? ?? const [])) ?Modifier.parse('$n'),
         },
       ),
+      'clip' => ClipboardUpdate(s('s') ?? ''),
       _ => UnknownPacket(m),
     };
   }
@@ -144,6 +145,20 @@ class KeyPress extends Packet {
     'k': key,
     if (mods.isNotEmpty) 'm': [for (final m in mods) m.name],
   };
+}
+
+/// Pano içeriği (yalnız metin). İki yöne de gider.
+class ClipboardUpdate extends Packet {
+  const ClipboardUpdate(this.text);
+  final String text;
+
+  /// Bundan uzun metin eşitlenmez (kazara kopyalanan dev içerik).
+  static const maxLength = 100000;
+
+  @override
+  String get type => 'clip';
+  @override
+  Map<String, Object?> get body => {'s': text};
 }
 
 double _round(double v) => (v * 100).roundToDouble() / 100;

@@ -4,6 +4,8 @@
 // --dry: fare/klavye olaylarını uygulamaz, yalnız yazdırır.
 import 'dart:io';
 
+import 'package:kopru/data/clipboard/clipboard_sync.dart';
+import 'package:kopru/data/clipboard/windows_clipboard.dart';
 import 'package:kopru/data/input/input_dispatcher.dart';
 import 'package:kopru/data/input/windows_input_sink.dart';
 
@@ -34,8 +36,19 @@ Future<void> main(List<String> args) async {
   server.sessions.listen((s) {
     stdout.writeln('Bağlandı: ${s.device.name}');
     final input = InputDispatcher(WindowsInputSink());
+    final clip = ClipboardSync(
+      WindowsClipboard(),
+      send: (t) => s.channel.send(ClipboardUpdate(t)),
+      onChange: (t, {required incoming}) =>
+          stdout.writeln('Pano ${incoming ? '<-' : '->'} ${t.length} karakter'),
+    )..start();
+    s.channel.done.then((_) => clip.stop());
     s.channel.packets.listen((p) {
       if (p is Ping || p is Pong) return;
+      if (p is ClipboardUpdate) {
+        clip.receive(p.text);
+        return;
+      }
       if (dry) {
         stdout.writeln('Giriş: ${p.toJson()}');
       } else {

@@ -1,6 +1,8 @@
 package com.murekkep.kopru
 
+import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
 import io.flutter.embedding.android.FlutterActivity
@@ -9,6 +11,11 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
+
+    private var shareChannel: MethodChannel? = null
+
+    /** Paylaş menüsünden gelen, Flutter'ın henüz almadığı metin. */
+    private var shared: String? = null
 
     /** Sunum ekranı açıkken ses tuşları slayt değiştirir, ses değişmez. */
     private var volumeKeys = false
@@ -31,6 +38,33 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kopru/share").apply {
+            setMethodCallHandler { call, result ->
+                if (call.method == "take") {
+                    result.success(shared)
+                    shared = null
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Yeniden oluşturulan pencerede aynı paylaşım ikinci kez gitmesin.
+        if (savedInstanceState == null) readShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (readShare(intent)) shareChannel?.invokeMethod("shared", null)
+    }
+
+    private fun readShare(intent: Intent?): Boolean {
+        if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return false
+        shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return false
+        return true
     }
 
     private fun isVolume(keyCode: Int) =

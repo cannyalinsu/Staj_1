@@ -9,6 +9,7 @@ import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/connect_beam.dart';
 import '../../../core/widgets/ring_gauge.dart';
 import '../../../core/widgets/surfaces.dart';
+import '../../clipboard/view_models/clipboard_view_model.dart';
 import '../../control/views/control_shell.dart';
 import '../view_models/remote_view_model.dart';
 import 'manual_pair_sheet.dart';
@@ -22,6 +23,24 @@ class RemoteHomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(remoteViewModelProvider);
+    // Pano her zaman dinlesin (paylaşılan metin, gelen pano); bilgileri
+    // hangi sekmede olursa olsun alt şeritte göster.
+    ref.listen(clipboardViewModelProvider, (before, now) {
+      if (now.notice == null || now.noticeId == before?.noticeId) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(now.notice!),
+            duration: const Duration(seconds: 2),
+            // Bağlıyken alttaki yüzen menünün üstünde dursun.
+            margin:
+                ref.read(remoteViewModelProvider).phase == LinkPhase.connected
+                ? const EdgeInsets.fromLTRB(16, 0, 16, 104)
+                : null,
+          ),
+        );
+    });
     final Widget body;
     if (s.phase == LinkPhase.connected && !s.justPaired) {
       body = ControlShell(
