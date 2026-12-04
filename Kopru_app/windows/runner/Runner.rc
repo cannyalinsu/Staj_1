@@ -89,11 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
+            // CompanyName ve ProductName veri klasörünü belirler
+            // (%APPDATA%\com.murekkep\kopru): değişirse eşleşmeler kaybolur.
             VALUE "CompanyName", "com.murekkep" "\0"
-            VALUE "FileDescription", "kopru" "\0"
+            VALUE "FileDescription", "Köprü" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "kopru" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.murekkep. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Mürekkep. All rights reserved." "\0"
             VALUE "OriginalFilename", "kopru.exe" "\0"
             VALUE "ProductName", "kopru" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

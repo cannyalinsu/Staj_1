@@ -39,7 +39,15 @@ void main() {
 
   tearDown(() async {
     await server.stop();
-    await dir.delete(recursive: true);
+    // Windows'ta son yazılan dosya kısa süre kilitli kalabilir.
+    for (var i = 0; i < 10; i++) {
+      try {
+        await dir.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
   });
 
   Future<PairingInvite> localInvite() async {

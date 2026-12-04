@@ -1,79 +1,45 @@
-import 'package:tray_manager/tray_manager.dart';
-import 'package:window_manager/window_manager.dart';
+import 'dart:io';
 
-/// Windows bildirim alanı: pencere kapatılınca Köprü tepside çalışmaya
-/// devam eder; simgeye tıklamak pencereyi açar, sağ tık menüsünde
-/// Göster ve Çıkış var.
-class WindowsTray with TrayListener, WindowListener {
+import 'package:flutter/services.dart';
+
+/// Windows bildirim alanı simgesi (windows/runner/flutter_window.cpp).
+/// Pencere kapatılınca Köprü tepside çalışmaya devam eder; simgeye
+/// tıklamak pencereyi açar, sağ tık menüsünde Göster ve Çıkış var.
+/// Telefon bildirimleri bu simgeden balon olarak çıkar.
+class WindowsTray {
   WindowsTray._();
 
   static final instance = WindowsTray._();
+  static const _channel = MethodChannel('kopru/tray');
 
   /// Pencere ilk kez tepsiye gizlendiğinde (bilgilendirme için).
   void Function()? onFirstHide;
-  var _hidden = false;
   var _ready = false;
 
   Future<void> init() async {
-    await windowManager.ensureInitialized();
-    await windowManager.setPreventClose(true);
-    windowManager.addListener(this);
-    await trayManager.setIcon('assets/tray.ico');
-    await trayManager.setToolTip('Köprü');
-    await trayManager.setContextMenu(
-      Menu(
-        items: [
-          MenuItem(key: 'show', label: 'Köprü\'yü göster'),
-          MenuItem.separator(),
-          MenuItem(key: 'quit', label: 'Çıkış'),
-        ],
-      ),
-    );
-    trayManager.addListener(this);
-    _ready = true;
+    if (!Platform.isWindows) return;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'hidden') onFirstHide?.call();
+    });
+    _ready = await _channel.invokeMethod<bool>('init') ?? false;
   }
 
-  /// Simgenin üzerine gelince görünen durum metni.
-  /// [init] çağrılmadıysa (testler, komut satırı) bir şey yapmaz.
+  /// Simgenin üzerine gelince görünen durum metni. [init] çağrılmadıysa
+  /// (testler, komut satırı) bir şey yapmaz.
   Future<void> status(String text) async {
-    if (_ready) await trayManager.setToolTip(text);
+    if (_ready) await _channel.invokeMethod('tip', {'text': text});
   }
 
-  Future<void> _show() async {
-    await windowManager.show();
-    await windowManager.focus();
+  /// Windows bildirimi gösterir; simge yoksa false.
+  Future<bool> balloon(String title, String body) async {
+    if (!_ready) return false;
+    return await _channel.invokeMethod<bool>('balloon', {
+          'title': _cut(title, 63),
+          'body': _cut(body, 255),
+        }) ??
+        false;
   }
 
-  Future<void> _quit() async {
-    trayManager.removeListener(this);
-    windowManager.removeListener(this);
-    await trayManager.destroy();
-    await windowManager.setPreventClose(false);
-    await windowManager.destroy();
-  }
-
-  @override
-  void onWindowClose() {
-    windowManager.hide();
-    if (!_hidden) {
-      _hidden = true;
-      onFirstHide?.call();
-    }
-  }
-
-  @override
-  void onTrayIconMouseDown() => _show();
-
-  @override
-  void onTrayIconRightMouseDown() => trayManager.popUpContextMenu();
-
-  @override
-  void onTrayMenuItemClick(MenuItem menuItem) {
-    switch (menuItem.key) {
-      case 'show':
-        _show();
-      case 'quit':
-        _quit();
-    }
-  }
+  static String _cut(String s, int max) =>
+      s.length <= max ? s : '${s.substring(0, max - 1)}…';
 }

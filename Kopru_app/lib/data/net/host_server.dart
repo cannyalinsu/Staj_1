@@ -163,10 +163,15 @@ class HostServer {
         reason = ok ? null : 'Bilgisayarda reddedildi';
       } else {
         ok = false;
-        reason = known == null
+        final guessed = first.code != null || first.token != null;
+        reason = known != null
+            ? 'Cihaz kimliği değişmiş, yeniden eşleştirin'
+            : guessed
             ? 'Eşleşme kodu geçersiz'
-            : 'Cihaz kimliği değişmiş, yeniden eşleştirin';
-        if (++secret.wrongAttempts >= _maxWrong) renewSecret();
+            : 'Bu bilgisayar telefonu tanımıyor, yeniden eşleştirin';
+        // Yalnız kod ya da QR denemesi sayılır; unutulmuş telefonun kodsuz
+        // yeniden bağlanması ekrandaki kodu yeniletmesin.
+        if (guessed && ++secret.wrongAttempts >= _maxWrong) renewSecret();
       }
 
       if (!ok) {

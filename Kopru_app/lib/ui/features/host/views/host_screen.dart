@@ -128,7 +128,11 @@ class _HostScreenState extends ConsumerState<HostScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(width: 360, child: _InvitePanel(s)),
+                  // Kısa pencerede QR ve kod kaydırılır.
+                  SizedBox(
+                    width: 360,
+                    child: SingleChildScrollView(child: _InvitePanel(s)),
+                  ),
                   const SizedBox(width: 20),
                   Expanded(
                     child: ListView(

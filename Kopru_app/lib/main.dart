@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
-import 'data/services/windows_notifier.dart';
 import 'data/services/windows_tray.dart';
 import 'ui/core/providers.dart';
 
@@ -26,7 +25,7 @@ Future<void> main() async {
   if (Platform.isWindows) {
     final tray = WindowsTray.instance;
     await tray.init();
-    tray.onFirstHide = () => WindowsNotifier(shareAppTray: true).show(
+    tray.onFirstHide = () => tray.balloon(
       'Köprü arka planda çalışıyor',
       'Telefon bağlı kalır. Kapatmak için tepsideki simgeye sağ tıkla.',
     );

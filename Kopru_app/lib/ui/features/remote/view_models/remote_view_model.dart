@@ -273,7 +273,8 @@ class RemoteViewModel extends Notifier<RemoteState> {
     _ping();
     final repo = ref.read(deviceRepositoryProvider);
     await repo.save(s.host);
-    state = state.copyWith(hosts: await repo.all());
+    final hosts = await repo.all();
+    state = state.copyWith(hosts: hosts);
   }
 
   void _onPacket(Packet p) {
@@ -361,7 +362,8 @@ class RemoteViewModel extends Notifier<RemoteState> {
     if (state.target?.id == host.id) disconnect();
     final repo = ref.read(deviceRepositoryProvider);
     await repo.remove(host.id);
-    state = state.copyWith(hosts: await repo.all());
+    final hosts = await repo.all();
+    state = state.copyWith(hosts: hosts);
   }
 }
 

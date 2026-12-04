@@ -3,16 +3,10 @@ import 'dart:ffi';
 import 'package:ffi/ffi.dart';
 import 'package:win32/win32.dart';
 
-/// Windows bildirimi: balon bildirimi gösterir (Windows 10/11'de normal
-/// bildirim olarak görünür). [shareAppTray] ise uygulamanın tepsi simgesini
-/// (tray_manager: ana pencere, kimlik 0) kullanır; değilse kendi gizli
-/// penceresiyle ayrı bir simge koyar (komut satırı sunucusu).
+/// Windows bildirimi: bildirim alanına gizli bir simge koyar ve balon
+/// bildirimi gösterir (Windows 10/11'de normal bildirim olarak görünür).
 class WindowsNotifier {
-  WindowsNotifier({this.shareAppTray = false});
-
-  final bool shareAppTray;
   HWND? _window;
-  var _shared = false;
   Pointer<NOTIFYICONDATA>? _data;
 
   /// Flutter penceresinin simgesi (runner kaynak numarası 101).
@@ -20,7 +14,6 @@ class WindowsNotifier {
 
   bool _ensure() {
     if (_data != null) return true;
-    if (shareAppTray && _attach()) return true;
     final cls = 'STATIC'.toNativeUtf16();
     final name = 'KopruNotifier'.toNativeUtf16();
     try {
@@ -69,36 +62,12 @@ class WindowsNotifier {
     }
   }
 
-  /// Uygulamanın kendi ana penceresine bağlı tepsi simgesini bulur.
-  bool _attach() {
-    final cls = 'FLUTTER_RUNNER_WIN32_WINDOW'.toNativeUtf16();
-    final pid = calloc<Uint32>();
-    try {
-      final hwnd = FindWindow(PCWSTR(cls), null).value;
-      if (hwnd.address == 0) return false;
-      GetWindowThreadProcessId(hwnd, pid);
-      if (pid.value != GetCurrentProcessId()) return false;
-      final d = calloc<NOTIFYICONDATA>();
-      d.ref
-        ..cbSize = sizeOf<NOTIFYICONDATA>()
-        ..hWnd = hwnd
-        ..uID = 0;
-      _data = d;
-      _shared = true;
-      return true;
-    } finally {
-      calloc
-        ..free(cls)
-        ..free(pid);
-    }
-  }
-
   /// Bildirim gösterir; başarısızsa false.
   bool show(String title, String body) {
     if (!_ensure()) return false;
     final d = _data!;
     d.ref
-      ..uFlags = _shared ? NIF_INFO : NIF_INFO | NIF_ICON | NIF_TIP
+      ..uFlags = NIF_INFO | NIF_ICON | NIF_TIP
       ..szInfoTitle = _cut(title, 63)
       ..szInfo = _cut(body.isEmpty ? ' ' : body, 255)
       ..dwInfoFlags = NIIF_NONE;
@@ -108,8 +77,7 @@ class WindowsNotifier {
   void dispose() {
     final d = _data;
     if (d != null) {
-      // Paylaşılan simge tray_manager'ındır; o kaldırır.
-      if (!_shared) Shell_NotifyIcon(NIM_DELETE, d);
+      Shell_NotifyIcon(NIM_DELETE, d);
       calloc.free(d);
     }
     final w = _window;

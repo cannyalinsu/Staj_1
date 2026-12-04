@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../data/clipboard/clipboard_sync.dart';
 import '../../../../data/input/input_dispatcher.dart';
 import '../../../../data/services/windows_files.dart';
-import '../../../../data/services/windows_notifier.dart';
 import '../../../../data/services/windows_tray.dart';
 import '../../../../data/transfer/transfer_engine.dart';
 import '../../../../data/net/host_server.dart';
@@ -144,7 +143,6 @@ class HostViewModel extends Notifier<HostState> {
   late HostServer _server;
   HostSession? _session;
   TransferEngine? _files;
-  final _toast = WindowsNotifier(shareAppTray: true);
   Completer<bool>? _answer;
   final _subs = <StreamSubscription<Object?>>[];
 
@@ -165,7 +163,6 @@ class HostViewModel extends Notifier<HostState> {
         s.cancel();
       }
       _files?.close();
-      _toast.dispose();
       _session?.channel.close();
       _server.stop();
     });
@@ -184,17 +181,16 @@ class HostViewModel extends Notifier<HostState> {
       );
       return;
     }
-    state = state.copyWith(
-      devices: await ref.read(deviceRepositoryProvider).all(),
-    );
+    // Önce bekle, sonra kopyala: bekleme sırasında gelen değişiklikler
+    // (bağlantı, cihaz) eski durumla ezilmesin.
+    final devices = await ref.read(deviceRepositoryProvider).all();
+    state = state.copyWith(devices: devices);
     await _refreshInvite();
   }
 
   Future<void> _refreshInvite() async {
-    state = state.copyWith(
-      invite: await _server.invite(),
-      code: _server.secret.code,
-    );
+    final invite = await _server.invite();
+    state = state.copyWith(invite: invite, code: _server.secret.code);
   }
 
   /// QR ve kodu yeniler (ör. ekran başkasına göründüyse).
@@ -309,7 +305,7 @@ class HostViewModel extends Notifier<HostState> {
           notices: list.length > 50 ? list.sublist(0, 50) : list,
         );
         if (!state.quiet) {
-          _toast.show(
+          WindowsTray.instance.balloon(
             p.title.isEmpty ? p.app : '${p.app} · ${p.title}',
             p.text,
           );
