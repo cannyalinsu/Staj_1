@@ -5,6 +5,7 @@ import '../../domain/models/paired_device.dart';
 import '../../domain/models/pairing_invite.dart';
 import '../../domain/protocol/packet.dart';
 import '../crypto/identity.dart';
+import 'discovery.dart';
 import 'secure_channel.dart';
 
 class PairingFailure implements Exception {
@@ -27,9 +28,10 @@ class RemoteSession {
 
 /// Telefon tarafı: bilgisayara bağlanır ve eşleşir.
 class RemoteClient {
-  RemoteClient(this.identity);
+  RemoteClient(this.identity, {this.discovery = const Discovery()});
 
   final Identity identity;
+  final Discovery discovery;
 
   /// QR davetiyle eşleşme: bilgisayarın anahtarı davette yazılı.
   Future<RemoteSession> pairWithInvite(PairingInvite invite) => _connect(
@@ -56,12 +58,32 @@ class RemoteClient {
   );
 
   /// Önceden eşleşmiş bilgisayara yeniden bağlanma.
-  Future<RemoteSession> reconnect(PairedDevice host) => _connect(
-    addresses: host.addresses,
-    port: host.port ?? defaultPort,
-    expectedKey: host.publicKey,
-    request: const PairRequest(),
-  );
+  /// Bilinen adreslerle bağlanır; olmazsa ağda arar (bilgisayarın adresi
+  /// değişmiş olabilir). Bulunan yine aynı açık anahtarla doğrulanır.
+  Future<RemoteSession> reconnect(
+    PairedDevice host, {
+    List<InternetAddress>? scanTargets,
+  }) async {
+    Future<RemoteSession> at(List<String> addresses, int port) => _connect(
+      addresses: addresses,
+      port: port,
+      expectedKey: host.publicKey,
+      request: const PairRequest(),
+    );
+    try {
+      return await at(host.addresses, host.port ?? defaultPort);
+    } on PairingFailure catch (e) {
+      if (!e.retryable) rethrow;
+      final found = (await discovery.scan(targets: scanTargets))
+          .where((f) => f.id == host.id)
+          .firstOrNull;
+      if (found == null) rethrow;
+      return at([
+        found.address,
+        ...host.addresses.where((a) => a != found.address),
+      ], found.port);
+    }
+  }
 
   Future<RemoteSession> _connect({
     required List<String> addresses,

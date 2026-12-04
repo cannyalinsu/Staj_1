@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kopru/data/crypto/identity.dart';
+import 'package:kopru/data/net/discovery.dart';
 import 'package:kopru/data/net/host_server.dart';
 import 'package:kopru/data/net/remote_client.dart';
 import 'package:kopru/data/repositories/device_repository.dart';
@@ -27,6 +28,7 @@ void main() {
       identity: pc,
       devices: pcDevices,
       port: 0,
+      discoveryPort: 0,
       confirm: (name, code) async {
         shownOnPc = code;
         return confirmAnswer;
@@ -165,4 +167,36 @@ void main() {
       );
     },
   );
+
+  test('ağda bulma bilgisayarı adıyla ve portuyla bulur', () async {
+    final found = await Discovery(port: server.boundDiscoveryPort!)
+        .scan(targets: [InternetAddress.loopbackIPv4]);
+    expect(found, hasLength(1));
+    expect(found.single.id, pc.id);
+    expect(found.single.name, 'Masaüstü');
+    expect(found.single.port, server.boundPort);
+  });
+
+  test('adres değişince yeniden bağlanma ağda arayıp bulur', () async {
+    final first = await RemoteClient(phone).pairWithInvite(await localInvite());
+    await first.channel.close();
+
+    // Kayıtlı port artık boş: eski adres çalışmıyor.
+    final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final deadPort = probe.port;
+    await probe.close();
+    final stale = first.host.copyWith(port: deadPort);
+
+    final client = RemoteClient(
+      phone,
+      discovery: Discovery(port: server.boundDiscoveryPort!),
+    );
+    final again = await client.reconnect(
+      stale,
+      scanTargets: [InternetAddress.loopbackIPv4],
+    );
+    expect(again.host.id, pc.id);
+    expect(again.host.port, server.boundPort);
+    await again.channel.close();
+  });
 }

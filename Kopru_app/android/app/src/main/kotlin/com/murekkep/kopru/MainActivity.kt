@@ -1,7 +1,9 @@
 package com.murekkep.kopru
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -92,6 +94,32 @@ class MainActivity : FlutterActivity() {
         KopruNotificationListener.onPosted = { notify.invokeMethod("posted", it) }
         KopruNotificationListener.onRemoved = { notify.invokeMethod("removed", it) }
         KopruNotificationListener.onMedia = { notify.invokeMethod("media", it) }
+        val link = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kopru/link")
+        KopruLinkService.onDisconnect = { main.post { link.invokeMethod("disconnect", null) } }
+        link.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "show" -> {
+                    askNotificationPermission()
+                    try {
+                        KopruLinkService.show(
+                            this,
+                            call.argument<String>("title") ?: "Köprü",
+                            call.argument<String>("text") ?: "",
+                        )
+                        result.success(true)
+                    } catch (e: Exception) {
+                        // Arka planda başlatma yasağı vb.: bağlantı yine çalışır.
+                        result.success(false)
+                    }
+                }
+                "hide" -> {
+                    KopruLinkService.hide(this)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kopru/files").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -125,8 +153,40 @@ class MainActivity : FlutterActivity() {
         KopruNotificationListener.onPosted = null
         KopruNotificationListener.onRemoved = null
         KopruNotificationListener.onMedia = null
+        KopruLinkService.onDisconnect = null
+        KopruLinkService.hide(this)
         super.cleanUpFlutterEngine(flutterEngine)
     }
+
+    /** Android 13+: bağlantı bildirimi için bir kez izin ister. */
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || asked) return
+        asked = true
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFY_PERMISSION)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NOTIFY_PERMISSION &&
+            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        ) {
+            try {
+                KopruLinkService.refresh(this)
+            } catch (e: Exception) {
+                // Hizmet artık başlatılamıyor: bağlantı yine sürer.
+            }
+        }
+    }
+
+    private var asked = false
 
     private fun hasNotificationAccess(): Boolean =
         Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
@@ -212,6 +272,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val PICK = 4782
+        private const val NOTIFY_PERMISSION = 4783
     }
 
     private fun isVolume(keyCode: Int) =

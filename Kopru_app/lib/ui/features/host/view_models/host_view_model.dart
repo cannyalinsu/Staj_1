@@ -9,6 +9,7 @@ import '../../../../data/clipboard/clipboard_sync.dart';
 import '../../../../data/input/input_dispatcher.dart';
 import '../../../../data/services/windows_files.dart';
 import '../../../../data/services/windows_notifier.dart';
+import '../../../../data/services/windows_tray.dart';
 import '../../../../data/transfer/transfer_engine.dart';
 import '../../../../data/net/host_server.dart';
 import '../../../../domain/models/paired_device.dart';
@@ -143,7 +144,7 @@ class HostViewModel extends Notifier<HostState> {
   late HostServer _server;
   HostSession? _session;
   TransferEngine? _files;
-  final _toast = WindowsNotifier();
+  final _toast = WindowsNotifier(shareAppTray: true);
   Completer<bool>? _answer;
   final _subs = <StreamSubscription<Object?>>[];
 
@@ -224,6 +225,7 @@ class HostViewModel extends Notifier<HostState> {
     _session = s;
     old?.channel.close();
     state = state.copyWith(connected: s.device, since: DateTime.now());
+    WindowsTray.instance.status('Köprü · ${s.device.name} bağlı');
     final input = InputDispatcher(ref.read(inputSinkProvider));
     final clip = ClipboardSync(
       ref.read(systemClipboardProvider),
@@ -255,6 +257,7 @@ class HostViewModel extends Notifier<HostState> {
       if (_session != s) return;
       _session = null;
       state = state.copyWith(clearConnected: true);
+      WindowsTray.instance.status('Köprü · telefon bekleniyor');
     });
   }
 

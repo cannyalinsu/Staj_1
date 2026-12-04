@@ -7,6 +7,7 @@ import '../../domain/models/pairing_invite.dart';
 import '../../domain/protocol/packet.dart';
 import '../crypto/identity.dart';
 import '../repositories/device_repository.dart';
+import 'discovery.dart';
 import 'secure_channel.dart';
 
 /// Eşleşme penceresinin gizli değerleri. Başarılı eşleşmeden ya da çok
@@ -51,10 +52,15 @@ class HostServer {
     required this.devices,
     required this.confirm,
     this.port = defaultPort,
+    this.discoveryPort = Discovery.defaultPort,
   });
 
   final Identity identity;
   final DeviceRepository devices;
+
+  /// Ağda bulma yanıtçısının portu; null ise kapalı.
+  final int? discoveryPort;
+  DiscoveryResponder? _responder;
 
   /// Elle kodla eşleşmede kullanıcıya sorulur: telefonun adı ve iki
   /// ekranda aynı görünmesi gereken doğrulama kodu.
@@ -95,9 +101,28 @@ class HostServer {
       );
       unawaited(_handle(ws));
     });
+    final dp = discoveryPort;
+    if (dp != null) {
+      final r = DiscoveryResponder(
+        identity: identity,
+        servicePort: boundPort,
+        port: dp,
+      );
+      try {
+        await r.start();
+        _responder = r;
+      } on SocketException {
+        // Port meşgul: elle adres ve QR yine çalışır.
+      }
+    }
   }
 
+  /// Bulma yanıtçısının gerçek portu (testlerde 0 verilir).
+  int? get boundDiscoveryPort => _responder?.boundPort;
+
   Future<void> stop() async {
+    _responder?.stop();
+    _responder = null;
     await _server?.close(force: true);
     _server = null;
   }

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/net/discovery.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/surfaces.dart';
 import '../view_models/remote_view_model.dart';
@@ -13,7 +14,8 @@ Future<void> showManualPairSheet(BuildContext context) =>
       builder: (_) => const _ManualPairSheet(),
     );
 
-/// QR okutulamıyorsa: bilgisayarın adresi + ekrandaki 6 hane.
+/// QR okutulamıyorsa: bilgisayarın adresi + ekrandaki 6 hane. Açılınca
+/// ağda Köprü'leri arar; bulunana dokunmak adresi doldurur.
 class _ManualPairSheet extends ConsumerStatefulWidget {
   const _ManualPairSheet();
 
@@ -24,6 +26,26 @@ class _ManualPairSheet extends ConsumerStatefulWidget {
 class _ManualPairSheetState extends ConsumerState<_ManualPairSheet> {
   final _address = TextEditingController();
   final _code = TextEditingController();
+  final _codeFocus = FocusNode();
+  List<FoundHost>? _found;
+  FoundHost? _picked;
+
+  @override
+  void initState() {
+    super.initState();
+    _scan();
+  }
+
+  Future<void> _scan() async {
+    final found = await const Discovery().scan();
+    if (mounted) setState(() => _found = found);
+  }
+
+  void _pick(FoundHost h) {
+    _address.text = h.address;
+    setState(() => _picked = h);
+    _codeFocus.requestFocus();
+  }
 
   static final _ipv4 = RegExp(r'^(\d{1,3}\.){3}\d{1,3}$');
 
@@ -34,6 +56,7 @@ class _ManualPairSheetState extends ConsumerState<_ManualPairSheet> {
   void dispose() {
     _address.dispose();
     _code.dispose();
+    _codeFocus.dispose();
     super.dispose();
   }
 
@@ -42,7 +65,11 @@ class _ManualPairSheetState extends ConsumerState<_ManualPairSheet> {
     Navigator.pop(context);
     ref
         .read(remoteViewModelProvider.notifier)
-        .pairWithCode(_address.text, _code.text);
+        .pairWithCode(
+          _address.text,
+          _code.text,
+          port: _picked?.address == _address.text.trim() ? _picked!.port : null,
+        );
   }
 
   @override
@@ -65,7 +92,9 @@ class _ManualPairSheetState extends ConsumerState<_ManualPairSheet> {
             'İkisi de bilgisayardaki Köprü penceresinde yazıyor.',
             style: TextStyle(color: p.muted, fontSize: 15),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
+          _Nearby(found: _found, picked: _picked, onPick: _pick),
+          const SizedBox(height: 16),
           TextField(
             controller: _address,
             autofocus: true,
@@ -84,6 +113,7 @@ class _ManualPairSheetState extends ConsumerState<_ManualPairSheet> {
           const SizedBox(height: 14),
           TextField(
             controller: _code,
+            focusNode: _codeFocus,
             keyboardType: TextInputType.number,
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,
@@ -106,6 +136,82 @@ class _ManualPairSheetState extends ConsumerState<_ManualPairSheet> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Ağda bulunan bilgisayarlar: aranırken ince bir çizgi, sonra adlarıyla
+/// seçilebilir haplar.
+class _Nearby extends StatelessWidget {
+  const _Nearby({
+    required this.found,
+    required this.picked,
+    required this.onPick,
+  });
+
+  final List<FoundHost>? found;
+  final FoundHost? picked;
+  final ValueChanged<FoundHost> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = KopruPalette.of(context);
+    final list = found;
+    if (list == null) {
+      return Row(
+        children: [
+          SizedBox.square(
+            dimension: 14,
+            child: CircularProgressIndicator(strokeWidth: 2, color: p.muted),
+          ),
+          const SizedBox(width: 10),
+          SectionLabel('Ağda aranıyor', size: 12, color: p.muted),
+        ],
+      );
+    }
+    if (list.isEmpty) {
+      return Text(
+        'Ağda Köprü bulunamadı; adresi elle yaz.',
+        style: TextStyle(color: p.faint, fontSize: 14),
+      );
+    }
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final h in list)
+          Material(
+            color: h.id == picked?.id ? p.text : p.panelHigh,
+            shape: StadiumBorder(
+              side: BorderSide(color: h.id == picked?.id ? p.text : p.stroke),
+            ),
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: () => onPick(h),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 9, 16, 9),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.desktop_windows_outlined,
+                      size: 16,
+                      color: h.id == picked?.id ? p.bgBottom : p.electric,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      h.name,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: h.id == picked?.id ? p.bgBottom : p.text,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

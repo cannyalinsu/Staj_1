@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Köprü işareti: halka, kemer ve yol. Bildirim çubuğu için tek renk. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,0.96a11.04,11.04 0,1 1,0 22.08a11.04,11.04 0,1 1,0 -22.08z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:pathData="M6.24,15.36Q12,5.28 17.76,15.36M4.8,15.36L19.2,15.36"
+        android:strokeLineCap="round"
+        android:strokeWidth="2"
+        android:strokeColor="#FFFFFFFF" />
+</vector>

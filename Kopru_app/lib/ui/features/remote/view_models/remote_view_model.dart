@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../data/net/remote_client.dart';
+import '../../../../data/services/link_keeper.dart';
 import '../../../../domain/models/paired_device.dart';
 import '../../../../domain/models/pairing_invite.dart';
 import '../../../../domain/protocol/packet.dart';
@@ -109,13 +110,35 @@ class RemoteViewModel extends Notifier<RemoteState> {
   @override
   RemoteState build() {
     _client = RemoteClient(ref.read(identityProvider));
+    final keeper = LinkKeeper(onDisconnect: disconnect);
+    listenSelf((_, s) => _keep(keeper, s));
     ref.onDispose(() {
+      keeper.dispose();
       _disposed = true;
       _drop();
       _incoming.close();
     });
     _load();
     return const RemoteState();
+  }
+
+  /// Bağlıyken ve yeniden bağlanırken ön plan bildirimi açık kalır.
+  void _keep(LinkKeeper keeper, RemoteState s) {
+    final name = s.target?.name ?? 'bilgisayar';
+    switch (s.phase) {
+      case LinkPhase.connected:
+        keeper.show(
+          '$name bağlı',
+          'Pano, dosyalar ve bildirimler bu bilgisayarla eşleşiyor.',
+        );
+      case LinkPhase.reconnecting:
+        keeper.show('$name aranıyor', 'Bağlantı koptu, yeniden deneniyor.');
+      case LinkPhase.idle ||
+          LinkPhase.failed ||
+          LinkPhase.connecting ||
+          LinkPhase.verifying:
+        keeper.hide();
+    }
   }
 
   Future<void> _load() async {
@@ -142,7 +165,7 @@ class RemoteViewModel extends Notifier<RemoteState> {
     return true;
   }
 
-  void pairWithCode(String address, String code) {
+  void pairWithCode(String address, String code, {int? port}) {
     final a = address.trim();
     _run(
       PairedDevice(
@@ -151,9 +174,11 @@ class RemoteViewModel extends Notifier<RemoteState> {
         publicKey: const [],
         lastSeen: DateTime.now(),
         addresses: [a],
+        port: port,
       ),
       () => _client.pairWithCode(
         address: a,
+        port: port ?? defaultPort,
         code: code.trim(),
         onVerify: (v) =>
             state = state.copyWith(phase: LinkPhase.verifying, verification: v),
