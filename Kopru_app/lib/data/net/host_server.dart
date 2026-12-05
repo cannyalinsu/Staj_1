@@ -272,10 +272,15 @@ class HostServer {
         if (ch != null) await ch.done;
         await link.close();
         await Future<void>.delayed(const Duration(seconds: 1));
+      } on RelayRefused catch (e) {
+        // Kota dolduysa gün dönene dek seyrek dene; sunucuyu yorma.
+        await Future<void>.delayed(
+          e.quota ? const Duration(minutes: 30) : const Duration(minutes: 1),
+        );
       } on Object {
         // Sunucuya ulaşılamadı ya da internet yok: artan aralıkla dene.
         await Future<void>.delayed(Duration(seconds: wait));
-        wait = min(wait * 2, 60);
+        wait = min(wait * 2, 300);
       }
     }
   }

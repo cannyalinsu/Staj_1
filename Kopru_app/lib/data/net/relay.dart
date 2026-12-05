@@ -62,6 +62,23 @@ class Relay {
   }
 }
 
+/// Aracı sunucu bağlantıyı sınır yüzünden kapattı.
+class RelayRefused implements Exception {
+  const RelayRefused(this.code);
+
+  /// Günlük kota doldu (oda, IP ya da sunucu); UTC gece yarısı sıfırlanır.
+  static const quotaCode = 4029;
+
+  /// Çok sık bağlantı ya da çok hızlı mesaj.
+  static const floodCode = 4008;
+
+  final int code;
+  bool get quota => code == quotaCode;
+
+  @override
+  String toString() => quota ? 'Aracı kotası doldu' : 'Aracı yavaşlattı';
+}
+
 /// Aracı sunucu üstünden giden bağlantı. Sunucunun "relay:" ile başlayan
 /// kendi mesajları ayıklanır; geri kalanı karşı cihazdan gelir.
 class RelayLink implements FrameLink {
@@ -85,9 +102,17 @@ class RelayLink implements FrameLink {
   final _ready = Completer<void>();
   final _frames = StreamController<Object?>();
 
+  /// Sunucunun kapanış kodu (ör. [RelayRefused.quotaCode]).
+  int? get closeCode => _ws.closeCode;
+
   void _finish() {
     if (!_ready.isCompleted) {
-      _ready.completeError(const SocketException('Aracı bağlantı kapandı'));
+      final code = _ws.closeCode;
+      _ready.completeError(
+        code == RelayRefused.quotaCode || code == RelayRefused.floodCode
+            ? RelayRefused(code!)
+            : const SocketException('Aracı bağlantı kapandı'),
+      );
     }
     if (!_frames.isClosed) _frames.close();
   }

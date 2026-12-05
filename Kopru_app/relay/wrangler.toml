@@ -12,3 +12,20 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[[durable_objects.bindings]]
+name = "METERS"
+class_name = "Meter"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Meter"]
+
+# IP başına bağlantı açma hızı (Cloudflare konumu başına, yaklaşık).
+[[ratelimits]]
+name = "CONNECTS"
+namespace_id = "4782"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60

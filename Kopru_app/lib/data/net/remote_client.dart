@@ -130,6 +130,14 @@ class RemoteClient {
         'phone',
         wait: relayWait,
       );
+    } on RelayRefused catch (e) {
+      throw PairingFailure(
+        e.quota
+            ? 'Uzaktan erişimin günlük sınırı doldu. Aynı Wi-Fi ağında '
+                  "bağlanabilirsin; sınır gece 03:00'te sıfırlanır."
+            : 'Çok sık bağlanmaya çalışıldı. Biraz sonra yeniden dene.',
+        retryable: !e.quota,
+      );
     } on Object {
       throw const PairingFailure(
         'Bilgisayara ulaşılamadı. Açık olmalı; farklı ağdaysa bilgisayarda '

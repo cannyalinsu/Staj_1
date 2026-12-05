@@ -239,6 +239,55 @@ void main() {
     expect(again.viaRelay, isTrue);
     await again.channel.close();
   });
+
+  // Küçük sınırlarla çalışan yerel Worker'lar (wrangler dev --var
+  // TEST_LIMITS:...): kota ve hız sınırı istemciye doğru ulaşır mı?
+  final quotaRelay = Platform.environment['KOPRU_RELAY_QUOTA'];
+  test(
+    'günlük kota dolunca oturum kapanır, yeniden giriş reddedilir',
+    skip: quotaRelay == null,
+    () async {
+      final host = await pairOffline();
+      final r = Relay(Uri.parse(quotaRelay!));
+      await server.startRelay(r);
+      final c = RemoteClient(phone, relay: r, discovery: const _NoDiscovery());
+      final s = await c.reconnect(host, scanTargets: const []);
+      // Her ping + pong iki mesaj; sınır 60.
+      for (var i = 0; i < 40 && !s.channel.isClosed; i++) {
+        await s.channel.send(Ping(i)).catchError((_) {});
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      }
+      await s.channel.done.timeout(const Duration(seconds: 5));
+      await expectLater(
+        c.reconnect(host, scanTargets: const []),
+        throwsA(
+          isA<PairingFailure>()
+              .having((e) => e.retryable, 'retryable', false)
+              .having((e) => e.message, 'message', contains('günlük sınır')),
+        ),
+      );
+    },
+  );
+
+  final floodRelay = Platform.environment['KOPRU_RELAY_FLOOD'];
+  test(
+    'saniyede çok mesaj yollayan bağlantı kapanır',
+    skip: floodRelay == null,
+    () async {
+      final host = await pairOffline();
+      final r = Relay(Uri.parse(floodRelay!));
+      await server.startRelay(r);
+      final s = await RemoteClient(
+        phone,
+        relay: r,
+        discovery: const _NoDiscovery(),
+      ).reconnect(host, scanTargets: const []);
+      for (var i = 0; i < 100; i++) {
+        s.channel.send(Ping(i)).ignore();
+      }
+      await s.channel.done.timeout(const Duration(seconds: 5));
+    },
+  );
 }
 
 class _NoDiscovery extends Discovery {
