@@ -68,9 +68,16 @@ class HostState {
     this.icons = const {},
     this.phoneMedia,
     this.quiet = false,
+    this.pairingOpen = false,
+    this.pairingUntil,
   });
 
+  /// "Telefon ekle" açıkken QR daveti; kapalıyken null.
   final PairingInvite? invite;
+
+  /// QR ve kod geçerli mi; [pairingUntil] kapanış anı.
+  final bool pairingOpen;
+  final DateTime? pairingUntil;
 
   /// Elle girilecek 6 hane.
   final String? code;
@@ -118,11 +125,14 @@ class HostState {
     Map<String, Uint8List>? icons,
     PhoneMedia? phoneMedia,
     bool? quiet,
+    bool? pairingOpen,
+    DateTime? pairingUntil,
+    bool clearInvite = false,
     bool clearConnected = false,
     bool clearPending = false,
   }) => HostState(
-    invite: invite ?? this.invite,
-    code: code ?? this.code,
+    invite: clearInvite ? null : invite ?? this.invite,
+    code: clearInvite ? null : code ?? this.code,
     devices: devices ?? this.devices,
     connected: clearConnected ? null : connected ?? this.connected,
     since: clearConnected ? null : since ?? this.since,
@@ -136,6 +146,8 @@ class HostState {
     icons: icons ?? this.icons,
     phoneMedia: clearConnected ? null : phoneMedia ?? this.phoneMedia,
     quiet: quiet ?? this.quiet,
+    pairingOpen: pairingOpen ?? this.pairingOpen,
+    pairingUntil: clearInvite ? null : pairingUntil ?? this.pairingUntil,
   );
 }
 
@@ -189,9 +201,25 @@ class HostViewModel extends Notifier<HostState> {
   }
 
   Future<void> _refreshInvite() async {
+    if (!_server.pairingOpen) {
+      state = state.copyWith(pairingOpen: false, clearInvite: true);
+      return;
+    }
     final invite = await _server.invite();
-    state = state.copyWith(invite: invite, code: _server.secret.code);
+    // Beklerken pencere kapanmış olabilir.
+    if (!_server.pairingOpen) return;
+    state = state.copyWith(
+      invite: invite,
+      code: _server.secret.code,
+      pairingOpen: true,
+      pairingUntil: _server.pairingUntil,
+    );
   }
+
+  /// "Telefon ekle": QR ve kod 2 dakika geçerli olur.
+  void openPairing() => _server.openPairing();
+
+  void closePairing() => _server.closePairing();
 
   /// QR ve kodu yeniler (ör. ekran başkasına göründüyse).
   void renewCode() => _server.renewSecret();

@@ -23,10 +23,13 @@ abstract interface class IncomingFile {
 /// [publish] verilirse bitmiş dosya ona teslim edilir (Android'de
 /// İndirilenler'e taşıma).
 class DirectoryFileStore implements FileStore {
-  DirectoryFileStore(this.dir, {this.publish});
+  DirectoryFileStore(this.dir, {this.publish, this.onSaved});
 
   final Directory dir;
   final Future<String> Function(File file, String name)? publish;
+
+  /// Dosya yerine konunca (ör. Windows'ta "internetten geldi" işareti).
+  final Future<void> Function(String path)? onSaved;
 
   @override
   Future<IncomingFile> create(String name, int size) async {
@@ -67,6 +70,7 @@ class _DirectoryFile implements IncomingFile {
     if (publish != null) return publish(part, name);
     final target = store.unique(name);
     await part.rename(target.path);
+    await store.onSaved?.call(target.path);
     return target.path;
   }
 

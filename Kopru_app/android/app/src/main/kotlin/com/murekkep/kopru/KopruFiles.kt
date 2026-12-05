@@ -17,6 +17,11 @@ object KopruFiles {
 
     /** İçerik adresindeki dosyayı uygulamanın geçici klasörüne kopyalar. */
     fun copyToCache(context: Context, uri: Uri): Map<String, String>? {
+        // Yalnız başka uygulamaların içerik adresleri. file:// ya da
+        // Köprü'nün kendi adresiyle gelen paylaşım, Köprü'nün gizli
+        // dosyalarını (ör. kimlik anahtarı) okutmaya çalışıyor olabilir.
+        if (uri.scheme != "content") return null
+        if (uri.authority?.startsWith(context.packageName) == true) return null
         val name = displayName(context, uri) ?: uri.lastPathSegment ?: "dosya"
         val dir = File(context.cacheDir, "outgoing").apply { mkdirs() }
         val target = File(dir, "${System.nanoTime()}-${name.replace('/', '_')}")

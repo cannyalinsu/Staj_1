@@ -33,12 +33,19 @@ class RemoteClient {
   final Identity identity;
   final Discovery discovery;
 
-  /// QR davetiyle eşleşme: bilgisayarın anahtarı davette yazılı.
-  Future<RemoteSession> pairWithInvite(PairingInvite invite) => _connect(
+  /// QR davetiyle eşleşme: bilgisayarın anahtarı davette yazılı. Yeni
+  /// telefon bilgisayarda onaylanır; [onVerify] o sırada gösterilecek kodu
+  /// verir.
+  Future<RemoteSession> pairWithInvite(
+    PairingInvite invite, {
+    void Function(String verification)? onVerify,
+  }) => _connect(
     addresses: invite.addresses,
     port: invite.port,
     expectedKey: invite.hostKey,
     request: PairRequest(token: invite.token),
+    onVerify: onVerify,
+    answerTimeout: const Duration(seconds: 90),
   );
 
   /// Elle adres + 6 hane. Bilgisayarın anahtarı bilinmediği için
@@ -74,14 +81,19 @@ class RemoteClient {
       return await at(host.addresses, host.port ?? defaultPort);
     } on PairingFailure catch (e) {
       if (!e.retryable) rethrow;
-      final found = (await discovery.scan(targets: scanTargets))
-          .where((f) => f.id == host.id)
-          .firstOrNull;
-      if (found == null) rethrow;
+      FoundHost? found;
+      for (final f in await discovery.scan(targets: scanTargets)) {
+        if (await f.isHost(host.publicKey)) {
+          found = f;
+          break;
+        }
+      }
+      final hit = found;
+      if (hit == null) rethrow;
       return at([
-        found.address,
-        ...host.addresses.where((a) => a != found.address),
-      ], found.port);
+        hit.address,
+        ...host.addresses.where((a) => a != hit.address),
+      ], hit.port);
     }
   }
 

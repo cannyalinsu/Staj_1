@@ -6,6 +6,18 @@ import 'package:win32/win32.dart';
 
 /// Windows dosya işleri: seçme penceresi, gelenler klasörü, açma.
 class WindowsFiles {
+  /// Gelen dosyaya "internetten geldi" işareti (Mark-of-the-Web): açılan
+  /// .exe ya da makrolu belge için Windows SmartScreen ve Office uyarır.
+  /// FAT/exFAT gibi işaret tutmayan disklerde sessizce geçilir.
+  static Future<void> markFromInternet(String path) async {
+    try {
+      await File('$path:Zone.Identifier')
+          .writeAsString('[ZoneTransfer]\r\nZoneId=3\r\n');
+    } on FileSystemException {
+      // İşaret konamadı: dosya yine yerinde.
+    }
+  }
+
   /// %USERPROFILE%\Downloads\Köprü
   static Directory get inbox =>
       Directory('${Platform.environment['USERPROFILE']}\\Downloads\\Köprü');

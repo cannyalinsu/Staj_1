@@ -3,6 +3,15 @@ import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
 
+/// Kimlik tohumunu işletim sisteminin anahtar kasasıyla şifreler (Windows'ta
+/// DPAPI: yalnız aynı kullanıcı, aynı bilgisayarda açabilir).
+abstract interface class SeedVault {
+  List<int> seal(List<int> seed);
+
+  /// Açılamazsa null.
+  List<int>? open(List<int> sealed);
+}
+
 /// Cihazın kalıcı kimliği: X25519 anahtar çifti. Eşleşmede karşı tarafa
 /// açık anahtar verilir; sonraki bağlantılarda cihaz bununla tanınır.
 class Identity {
@@ -29,18 +38,42 @@ class Identity {
   }
 
   /// [file] yoksa yeni kimlik üretip yazar. Ad her açılışta [name] olur.
-  static Future<Identity> loadOrCreate(File file, String name) async {
+  /// [vault] verilirse tohum işletim sisteminin anahtar kasasıyla
+  /// şifrelenmiş saklanır; eski düz kayıt ilk açılışta şifrelenir.
+  static Future<Identity> loadOrCreate(
+    File file,
+    String name, {
+    SeedVault? vault,
+  }) async {
+    Future<void> store(List<int> seed) async {
+      await file.parent.create(recursive: true);
+      await file.writeAsString(
+        jsonEncode(
+          vault == null
+              ? {'seed': base64Encode(seed)}
+              : {'sealed': base64Encode(vault.seal(seed))},
+        ),
+      );
+    }
+
     if (await file.exists()) {
       try {
         final m = jsonDecode(await file.readAsString()) as Map<String, Object?>;
-        return await fromSeed(base64Decode(m['seed'] as String), name);
+        final sealed = m['sealed'];
+        if (sealed is String && vault != null) {
+          final seed = vault.open(base64Decode(sealed));
+          if (seed != null) return await fromSeed(seed, name);
+        } else {
+          final seed = base64Decode(m['seed']! as String);
+          if (vault != null) await store(seed);
+          return await fromSeed(seed, name);
+        }
       } on Object {
         // Bozuk dosya: yeni kimlik üretilir, eski eşleşmeler geçersiz kalır.
       }
     }
     final seed = SecretKeyData.random(length: 32).bytes;
-    await file.parent.create(recursive: true);
-    await file.writeAsString(jsonEncode({'seed': base64Encode(seed)}));
+    await store(seed);
     return fromSeed(seed, name);
   }
 

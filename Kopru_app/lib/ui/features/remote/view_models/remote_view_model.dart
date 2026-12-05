@@ -159,7 +159,11 @@ class RemoteViewModel extends Notifier<RemoteState> {
         lastSeen: DateTime.now(),
         addresses: invite.addresses,
       ),
-      () => _client.pairWithInvite(invite),
+      () => _client.pairWithInvite(
+        invite,
+        onVerify: (v) =>
+            state = state.copyWith(phase: LinkPhase.verifying, verification: v),
+      ),
       fresh: true,
     );
     return true;

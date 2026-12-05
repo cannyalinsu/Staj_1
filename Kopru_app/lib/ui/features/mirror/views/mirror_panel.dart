@@ -72,6 +72,28 @@ class MirrorPanel extends ConsumerWidget {
                   : 'Kapalı: bildirimler bilgisayara gitmiyor.',
               style: TextStyle(color: p.muted, fontSize: 15, height: 1.4),
             ),
+            const SizedBox(height: 16),
+            Divider(color: p.stroke, height: 1),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    s.private
+                        ? 'İçerik gizli: bilgisayarda yalnız uygulama adı '
+                              'görünür.'
+                        : 'Mesaj içeriği bilgisayarda görünür.',
+                    style: TextStyle(color: p.muted, fontSize: 14),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                _Switch(
+                  on: s.private,
+                  labels: const ('Gizli', 'Görünür'),
+                  onTap: vm.togglePrivate,
+                ),
+              ],
+            ),
           ],
         ],
       ),
@@ -86,9 +108,14 @@ class MirrorPanel extends ConsumerWidget {
 }
 
 class _Switch extends StatelessWidget {
-  const _Switch({required this.on, required this.onTap});
+  const _Switch({
+    required this.on,
+    required this.onTap,
+    this.labels = const ('Açık', 'Kapalı'),
+  });
   final bool on;
   final VoidCallback onTap;
+  final (String, String) labels;
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +129,7 @@ class _Switch extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: SectionLabel(
-            on ? 'Açık' : 'Kapalı',
+            on ? labels.$1 : labels.$2,
             size: 12,
             color: on ? p.bgBottom : p.muted,
           ),

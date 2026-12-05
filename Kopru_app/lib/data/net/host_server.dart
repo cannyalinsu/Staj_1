@@ -10,8 +10,8 @@ import '../repositories/device_repository.dart';
 import 'discovery.dart';
 import 'secure_channel.dart';
 
-/// Eşleşme penceresinin gizli değerleri. Başarılı eşleşmeden ya da çok
-/// sayıda yanlış denemeden sonra yenilenir.
+/// Eşleşme penceresinin gizli değerleri. Pencere her açıldığında
+/// yenilenir; pencere kapalıyken hiçbiri geçmez.
 class PairingSecret {
   PairingSecret._(this.token, this.code);
 
@@ -62,37 +62,95 @@ class HostServer {
   final int? discoveryPort;
   DiscoveryResponder? _responder;
 
-  /// Elle kodla eşleşmede kullanıcıya sorulur: telefonun adı ve iki
-  /// ekranda aynı görünmesi gereken doğrulama kodu.
+  /// Yeni telefon eşleşirken (QR ya da kod) kullanıcıya sorulur: telefonun
+  /// adı ve iki ekranda aynı görünmesi gereken doğrulama kodu.
   final Future<bool> Function(String deviceName, String verification) confirm;
   final int port;
 
-  static const _maxWrong = 5;
+  /// Bu kadar yanlış denemede eşleşme penceresi kapanır; yeniden açmak
+  /// bilgisayardaki kullanıcının işidir (kaba kuvvetle kod denenemez).
+  static const maxWrong = 5;
+
+  /// "Telefon ekle" penceresinin süresi.
+  static const pairingWindow = Duration(minutes: 2);
+
+  /// El sıkışmasını bitirmemiş bağlantı sınırı (servis dışı bırakmaya karşı).
+  static const _maxPending = 6;
 
   HttpServer? _server;
   PairingSecret _secret = PairingSecret.random();
+  var _pairingOpen = false;
+  DateTime? _pairingUntil;
+  Timer? _pairingTimer;
+  var _pending = 0;
   final _sessions = StreamController<HostSession>.broadcast();
   final _secretChanges = StreamController<PairingSecret>.broadcast();
 
   Stream<HostSession> get sessions => _sessions.stream;
+
+  /// Eşleşme penceresi açıldı, kapandı ya da kod yenilendi.
   Stream<PairingSecret> get secretChanges => _secretChanges.stream;
   PairingSecret get secret => _secret;
+
+  /// QR ve kod yalnız bu açıkken geçer.
+  bool get pairingOpen => _pairingOpen;
+
+  /// Pencerenin kapanacağı an; süresizse null.
+  DateTime? get pairingUntil => _pairingOpen ? _pairingUntil : null;
 
   /// Gerçekte dinlenen port (testlerde 0 verilip sistem seçer).
   int get boundPort => _server?.port ?? port;
 
-  void renewSecret() {
+  /// Yeni QR ve kodla eşleşme penceresini açar. [duration] null ise
+  /// kapatılana dek açık kalır (komut satırı sunucusu).
+  void openPairing({Duration? duration = pairingWindow}) {
+    _pairingTimer?.cancel();
+    _secret = PairingSecret.random();
+    _pairingOpen = true;
+    _pairingUntil = duration == null ? null : DateTime.now().add(duration);
+    if (duration != null) _pairingTimer = Timer(duration, closePairing);
+    _secretChanges.add(_secret);
+  }
+
+  void closePairing() {
+    _pairingTimer?.cancel();
+    _pairingTimer = null;
+    if (!_pairingOpen) return;
+    _pairingOpen = false;
+    // Eski QR ve kod artık işe yaramasın.
     _secret = PairingSecret.random();
     _secretChanges.add(_secret);
+  }
+
+  /// Açıksa QR ve kodu yeniler (ör. ekran başkasına göründüyse).
+  void renewSecret() {
+    if (_pairingOpen) {
+      openPairing(duration: _pairingUntil == null ? null : pairingWindow);
+    }
   }
 
   Future<void> start() async {
     _server = await HttpServer.bind(InternetAddress.anyIPv4, port);
     _server!.listen((req) async {
-      if (!WebSocketTransformer.isUpgradeRequest(req)) {
-        req.response.statusCode = HttpStatus.notFound;
+      Future<void> refuse(int code) async {
+        req.response.statusCode = code;
         await req.response.close();
-        return;
+      }
+
+      if (!WebSocketTransformer.isUpgradeRequest(req)) {
+        return refuse(HttpStatus.notFound);
+      }
+      final from = req.connectionInfo?.remoteAddress;
+      // Yalnız yerel ağ. Tarayıcılar her zaman Origin yollar, Köprü
+      // yollamaz: kötü niyetli bir web sayfası bağlantı açamaz.
+      if (from == null || !isPrivateAddress(from)) {
+        return refuse(HttpStatus.forbidden);
+      }
+      if (req.headers.value('origin') != null) {
+        return refuse(HttpStatus.forbidden);
+      }
+      if (_pending >= _maxPending) {
+        return refuse(HttpStatus.serviceUnavailable);
       }
       // Şifreli veri sıkışmaz; sıkıştırma yalnız işlemci yer.
       final ws = await WebSocketTransformer.upgrade(
@@ -107,6 +165,7 @@ class HostServer {
         identity: identity,
         servicePort: boundPort,
         port: dp,
+        advertiseName: () => _pairingOpen,
       );
       try {
         await r.start();
@@ -121,6 +180,7 @@ class HostServer {
   int? get boundDiscoveryPort => _responder?.boundPort;
 
   Future<void> stop() async {
+    _pairingTimer?.cancel();
     _responder?.stop();
     _responder = null;
     await _server?.close(force: true);
@@ -137,14 +197,23 @@ class HostServer {
   );
 
   Future<void> _handle(WebSocket ws) async {
+    _pending++;
+    var counted = true;
+    void settle() {
+      if (counted) _pending--;
+      counted = false;
+    }
+
     final SecureChannel ch;
     try {
       ch = await SecureChannel.accept(ws, identity);
     } on HandshakeException {
+      settle();
       return;
     }
     try {
       final first = await ch.packets.first.timeout(const Duration(seconds: 10));
+      settle();
       if (first is! PairRequest) throw const HandshakeException('Beklenmeyen');
       final peer = ch.peer;
       final known = await devices.find(peer.id);
@@ -152,26 +221,35 @@ class HostServer {
 
       bool ok;
       String? reason;
+      final guessed = first.code != null || first.token != null;
+      final matches =
+          _pairingOpen &&
+          ((first.token != null && _eq(first.token!, secret.token)) ||
+              (first.code != null && _eq(first.code!, secret.code)));
       if (known != null && sameBytes(known.publicKey, peer.publicKey)) {
         ok = true;
-      } else if (first.token != null && _eq(first.token!, secret.token)) {
-        ok = true;
-        renewSecret();
-      } else if (first.code != null && _eq(first.code!, secret.code)) {
+      } else if (matches) {
+        // QR'ı ekranda gören biri de sessizce eşleşemesin: her yeni telefon
+        // bilgisayarda onaylanır.
         ok = await confirm(peer.name, ch.verification);
-        if (ok) renewSecret();
+        if (ok) closePairing();
         reason = ok ? null : 'Bilgisayarda reddedildi';
       } else {
         ok = false;
-        final guessed = first.code != null || first.token != null;
         reason = known != null
             ? 'Cihaz kimliği değişmiş, yeniden eşleştirin'
-            : guessed
-            ? 'Eşleşme kodu geçersiz'
-            : 'Bu bilgisayar telefonu tanımıyor, yeniden eşleştirin';
-        // Yalnız kod ya da QR denemesi sayılır; unutulmuş telefonun kodsuz
-        // yeniden bağlanması ekrandaki kodu yeniletmesin.
-        if (guessed && ++secret.wrongAttempts >= _maxWrong) renewSecret();
+            : !guessed
+            ? 'Bu bilgisayar telefonu tanımıyor, yeniden eşleştirin'
+            : !_pairingOpen
+            ? 'Bilgisayarda "Telefon ekle"ye basıp yeni kodu kullanın'
+            : 'Eşleşme kodu geçersiz';
+        // Yalnız açık penceredeki kod/QR denemesi sayılır.
+        if (guessed && _pairingOpen && ++secret.wrongAttempts >= maxWrong) {
+          closePairing();
+          reason =
+              'Çok fazla yanlış deneme. Bilgisayarda yeniden '
+              '"Telefon ekle"ye basın.';
+        }
       }
 
       if (!ok) {
@@ -191,6 +269,7 @@ class HostServer {
       await devices.save(device);
       _sessions.add(session);
     } on Object {
+      settle();
       await ch.close();
     }
   }

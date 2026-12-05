@@ -47,11 +47,21 @@ class KopruNotificationListener : NotificationListenerService() {
         // Süren işler (müzik, indirme) ve grup özetleri gitmez.
         if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
-        val extras = n.extras
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-            ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        // Uygulama "kilit ekranında hiç gösterme" demişse bilgisayara da
+        // gitmez; "içeriği gizle" demişse yalnız herkese açık sürümü gider.
+        if (n.visibility == Notification.VISIBILITY_SECRET) return
+        val private = n.visibility == Notification.VISIBILITY_PRIVATE
+        val shown = if (private) n.publicVersion else n
+        val extras = shown?.extras
+        var title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        var text = (extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)
+            ?: extras?.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        if (private && title.isBlank() && text.isBlank()) {
+            text = "İçerik gizli"
+        }
         if (title.isBlank() && text.isBlank()) return
+        mirrored.add(sbn.key)
+        if (mirrored.size > 500) mirrored.remove(mirrored.first())
         val info = appInfo(sbn)
         send(
             mapOf(
@@ -67,10 +77,17 @@ class KopruNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        mirrored.remove(sbn.key)
         onRemoved?.invoke(sbn.key)
     }
 
-    fun dismiss(key: String) = cancelNotification(key)
+    /** Bilgisayar yalnız kendisine iletilen bildirimleri kapatabilir. */
+    fun dismiss(key: String) {
+        if (key in mirrored) cancelNotification(key)
+    }
+
+    /** Bilgisayara iletilmiş bildirim anahtarları (ekleme sırasıyla). */
+    private val mirrored = LinkedHashSet<String>()
 
     /** Bildirimin içindeki uygulama bilgisi; Android 11+ paket görünürlüğü gerekmez. */
     @Suppress("DEPRECATION")

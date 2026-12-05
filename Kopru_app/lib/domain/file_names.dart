@@ -1,7 +1,10 @@
+import 'text_safety.dart';
+
 /// Karşıdan gelen dosya adını güvenli hale getirir: klasör yolu, Windows'ta
 /// yasak karakterler ve ayrılmış adlar atılır.
 String safeFileName(String raw) {
-  var name = raw.split(RegExp(r'[/\\]')).last;
+  // Yön çeviren karakterler uzantıyı gizleyebilir (exe'yi pdf gösterir).
+  var name = stripHidden(raw).split(RegExp(r'[/\\]')).last;
   name = name.replaceAll(RegExp(r'[<>:"|?*\x00-\x1F]'), '_').trim();
   // Sondaki nokta ve boşluklar Windows'ta sorun çıkarır.
   name = name.replaceAll(RegExp(r'[. ]+$'), '');

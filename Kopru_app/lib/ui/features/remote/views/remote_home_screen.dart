@@ -492,8 +492,8 @@ class _Welcome extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'Bilgisayarda Köprü\'yü aç. Ekrandaki QR kodu okut ya da '
-            '6 haneli kodu gir.',
+            'Bilgisayarda Köprü\'de "Telefon ekle"ye bas. Çıkan QR kodu '
+            'okut ya da 6 haneli kodu gir.',
             textAlign: TextAlign.center,
             style: TextStyle(color: p.muted, fontSize: 17, height: 1.4),
           ),

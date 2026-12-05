@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -560,13 +561,49 @@ class _InvitePanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = KopruPalette.of(context);
     final invite = s.invite;
+    final vm = ref.read(hostViewModelProvider.notifier);
+    if (!s.pairingOpen) {
+      // QR ekranda sürekli durmaz: ekran paylaşımında ya da fotoğrafta
+      // görünüp başkasının işine yaramasın.
+      return Panel(
+        padding: const EdgeInsets.all(26),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SectionLabel('Telefon ekle'),
+            const SizedBox(height: 14),
+            Text(
+              'Yeni bir telefon eşlemek için aç. QR ve kod 2 dakika geçerli '
+              'olur; her yeni telefonu burada ayrıca onaylarsın.',
+              style: TextStyle(color: p.muted, fontSize: 15, height: 1.4),
+            ),
+            const SizedBox(height: 22),
+            SizedBox(
+              width: double.infinity,
+              child: PillButton(
+                label: 'Telefon ekle',
+                solid: true,
+                onPressed: vm.openPairing,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Panel(
       padding: const EdgeInsets.all(26),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SectionLabel('Telefonu eşle'),
+          Row(
+            children: [
+              const SectionLabel('Telefonu eşle'),
+              const Spacer(),
+              if (s.pairingUntil != null) _Countdown(s.pairingUntil!),
+            ],
+          ),
           const SizedBox(height: 20),
           Center(
             child: Container(
@@ -618,13 +655,64 @@ class _InvitePanel extends ConsumerWidget {
               style: TextStyle(color: p.danger, fontSize: 14),
             ),
           const SizedBox(height: 16),
-          TextButton.icon(
-            onPressed: ref.read(hostViewModelProvider.notifier).renewCode,
-            icon: Icon(Icons.refresh_rounded, size: 18, color: p.text),
-            label: Text('YENİLE', style: AppTheme.label(p, size: 13)),
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: vm.renewCode,
+                icon: Icon(Icons.refresh_rounded, size: 18, color: p.text),
+                label: Text('YENİLE', style: AppTheme.label(p, size: 13)),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: vm.closePairing,
+                child: Text(
+                  'KAPAT',
+                  style: AppTheme.label(p, size: 13, color: p.muted),
+                ),
+              ),
+            ],
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Eşleşme penceresinin kalan süresi ("1:42").
+class _Countdown extends StatefulWidget {
+  const _Countdown(this.until);
+  final DateTime until;
+
+  @override
+  State<_Countdown> createState() => _CountdownState();
+}
+
+class _CountdownState extends State<_Countdown> {
+  late final Timer _tick = Timer.periodic(
+    const Duration(seconds: 1),
+    (_) => setState(() {}),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _tick;
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = KopruPalette.of(context);
+    final left = widget.until.difference(DateTime.now());
+    final sec = left.isNegative ? 0 : left.inSeconds;
+    return Text(
+      '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}',
+      style: AppTheme.label(p, size: 13, color: p.muted),
     );
   }
 }

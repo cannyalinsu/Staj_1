@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../data/clipboard/system_clipboard.dart';
 import '../../data/clipboard/windows_clipboard.dart';
 import '../../data/crypto/identity.dart';
+import '../../data/crypto/windows_seed_vault.dart';
 import '../../data/input/input_sink.dart';
 import '../../data/input/windows_input_sink.dart';
 import '../../data/repositories/device_repository.dart';
@@ -53,6 +54,8 @@ Future<List<Override>> bootstrap() async {
   final identity = await Identity.loadOrCreate(
     File('${dir.path}/identity.json'),
     await _deviceName(),
+    // Android'de uygulama klasörü zaten korumalı ve yedeğe girmez.
+    vault: Platform.isWindows ? WindowsSeedVault() : null,
   );
   return [
     identityProvider.overrideWithValue(identity),
@@ -88,7 +91,7 @@ Future<FileStore> _fileStore() async {
       }
     }
   }
-  return DirectoryFileStore(inbox);
+  return DirectoryFileStore(inbox, onSaved: WindowsFiles.markFromInternet);
 }
 
 Future<String> _deviceName() async {

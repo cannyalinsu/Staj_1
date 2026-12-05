@@ -37,7 +37,11 @@ class _ManualPairSheetState extends ConsumerState<_ManualPairSheet> {
   }
 
   Future<void> _scan() async {
-    final found = await const Discovery().scan();
+    // Adı yalnız "Telefon ekle" açık bilgisayarlar söyler.
+    final found = [
+      for (final h in await const Discovery().scan())
+        if (h.name != null) h,
+    ];
     if (mounted) setState(() => _found = found);
   }
 
@@ -89,7 +93,7 @@ class _ManualPairSheetState extends ConsumerState<_ManualPairSheet> {
           const SectionLabel('Kodla bağlan', size: 15),
           const SizedBox(height: 8),
           Text(
-            'İkisi de bilgisayardaki Köprü penceresinde yazıyor.',
+            'Bilgisayarda "Telefon ekle"ye basınca ikisi de görünür.',
             style: TextStyle(color: p.muted, fontSize: 15),
           ),
           const SizedBox(height: 20),
@@ -171,7 +175,7 @@ class _Nearby extends StatelessWidget {
     }
     if (list.isEmpty) {
       return Text(
-        'Ağda Köprü bulunamadı; adresi elle yaz.',
+        'Ağda bulunamadı. Bilgisayarda "Telefon ekle"ye bas ya da adresi elle yaz.',
         style: TextStyle(color: p.faint, fontSize: 14),
       );
     }
@@ -181,9 +185,9 @@ class _Nearby extends StatelessWidget {
       children: [
         for (final h in list)
           Material(
-            color: h.id == picked?.id ? p.text : p.panelHigh,
+            color: identical(h, picked) ? p.text : p.panelHigh,
             shape: StadiumBorder(
-              side: BorderSide(color: h.id == picked?.id ? p.text : p.stroke),
+              side: BorderSide(color: identical(h, picked) ? p.text : p.stroke),
             ),
             child: InkWell(
               customBorder: const StadiumBorder(),
@@ -196,14 +200,14 @@ class _Nearby extends StatelessWidget {
                     Icon(
                       Icons.desktop_windows_outlined,
                       size: 16,
-                      color: h.id == picked?.id ? p.bgBottom : p.electric,
+                      color: identical(h, picked) ? p.bgBottom : p.electric,
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      h.name,
+                      h.name!,
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
-                        color: h.id == picked?.id ? p.bgBottom : p.text,
+                        color: identical(h, picked) ? p.bgBottom : p.text,
                       ),
                     ),
                   ],

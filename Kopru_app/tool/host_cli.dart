@@ -132,6 +132,8 @@ Future<void> main(List<String> args) async {
     });
     s.channel.done.then((_) => stdout.writeln('Koptu: ${s.device.name}'));
   });
+  // Komut satırında eşleşme hep açık (yalnız deneme için).
+  server.openPairing(duration: null);
   final invite = await server.invite();
   stdout
     ..writeln('Port ${server.boundPort}, adresler ${invite.addresses}')

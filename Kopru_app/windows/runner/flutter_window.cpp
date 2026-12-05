@@ -170,7 +170,12 @@ void FlutterWindow::SetUpTray() {
           result->Success();
         } else if (method == "balloon") {
           bool ok = false;
-          if (tray_added_ && args) {
+          // Kilit ekranındayken telefon bildirimi gösterilmez: içerik
+          // masanın başındaki herkese görünmesin.
+          HDESK desk = OpenInputDesktop(0, FALSE, DESKTOP_SWITCHDESKTOP);
+          const bool locked = desk == nullptr;
+          if (desk) CloseDesktop(desk);
+          if (tray_added_ && args && !locked) {
             tray_.uFlags = NIF_INFO;
             CopyText(tray_.szInfoTitle, Utf16(StringArg(*args, "title")));
             std::wstring body = Utf16(StringArg(*args, "body"));

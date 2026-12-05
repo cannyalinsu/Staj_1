@@ -27,7 +27,12 @@ class MirrorState {
     this.sent = 0,
     this.apps = const {},
     this.muted = const {},
+    this.private = false,
   });
+
+  /// Açıkken bilgisayara yalnız uygulama adı gider, başlık ve metin gitmez
+  /// (doğrulama kodu, banka mesajı başkasının ekranında görünmesin).
+  final bool private;
 
   /// Ayarlar'da bildirim erişimi verildi mi.
   final bool access;
@@ -52,12 +57,14 @@ class MirrorState {
     int? sent,
     Map<String, MirrorApp>? apps,
     Set<String>? muted,
+    bool? private,
   }) => MirrorState(
     access: access ?? this.access,
     enabled: enabled ?? this.enabled,
     sent: sent ?? this.sent,
     apps: apps ?? this.apps,
     muted: muted ?? this.muted,
+    private: private ?? this.private,
   );
 }
 
@@ -105,6 +112,7 @@ class MirrorViewModel extends Notifier<MirrorState> {
       state = state.copyWith(
         enabled: m['enabled'] != false,
         muted: {for (final p in m['muted'] as List? ?? const []) '$p'},
+        private: m['private'] == true,
       );
     } on Object {
       // İlk açılış ya da bozuk dosya: varsayılanlar.
@@ -113,7 +121,11 @@ class MirrorViewModel extends Notifier<MirrorState> {
   }
 
   Future<void> _save() => _file.writeAsString(
-    jsonEncode({'enabled': state.enabled, 'muted': state.muted.toList()}),
+    jsonEncode({
+      'enabled': state.enabled,
+      'muted': state.muted.toList(),
+      'private': state.private,
+    }),
   );
 
   Future<void> refresh() async {
@@ -156,8 +168,8 @@ class MirrorViewModel extends Notifier<MirrorState> {
         key: n.key,
         app: n.app,
         package: n.package,
-        title: n.title,
-        text: n.text,
+        title: state.private ? '' : n.title,
+        text: state.private ? 'Yeni bildirim' : n.text,
         at: n.at,
         icon: withIcon ? base64Encode(icon) : null,
       ),
@@ -189,6 +201,11 @@ class MirrorViewModel extends Notifier<MirrorState> {
     state = state.copyWith(enabled: !state.enabled);
     _save();
     if (state.active) _sendMedia();
+  }
+
+  void togglePrivate() {
+    state = state.copyWith(private: !state.private);
+    _save();
   }
 
   void toggleMute(String package) {

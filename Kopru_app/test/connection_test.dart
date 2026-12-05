@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:kopru/data/crypto/identity.dart';
 import 'package:kopru/data/net/discovery.dart';
 import 'package:kopru/data/net/host_server.dart';
 import 'package:kopru/data/net/remote_client.dart';
+import 'package:kopru/data/net/secure_channel.dart';
 import 'package:kopru/data/repositories/device_repository.dart';
 import 'package:kopru/domain/models/pairing_invite.dart';
 import 'package:kopru/domain/protocol/packet.dart';
@@ -35,6 +38,7 @@ void main() {
       },
     );
     await server.start();
+    server.openPairing();
   });
 
   tearDown(() async {
@@ -180,7 +184,8 @@ void main() {
     final found = await Discovery(port: server.boundDiscoveryPort!)
         .scan(targets: [InternetAddress.loopbackIPv4]);
     expect(found, hasLength(1));
-    expect(found.single.id, pc.id);
+    expect(await found.single.isHost(pc.publicKey), isTrue);
+    expect(await found.single.isHost(phone.publicKey), isFalse);
     expect(found.single.name, 'Masaüstü');
     expect(found.single.port, server.boundPort);
   });
@@ -206,5 +211,112 @@ void main() {
     expect(again.host.id, pc.id);
     expect(again.host.port, server.boundPort);
     await again.channel.close();
+  });
+
+  test('eşleşme kapalıyken ağda bulma adı söylemez', () async {
+    server.closePairing();
+    final found = await Discovery(port: server.boundDiscoveryPort!)
+        .scan(targets: [InternetAddress.loopbackIPv4]);
+    expect(found, hasLength(1));
+    expect(found.single.name, isNull);
+    expect(await found.single.isHost(pc.publicKey), isTrue);
+  });
+
+  test('ağda bulma kısa sorulara yanıt vermez (yansıtma yok)', () async {
+    final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+    var replies = 0;
+    socket.listen((e) {
+      if (e == RawSocketEvent.read && socket.receive() != null) replies++;
+    });
+    socket.send(
+      'KOPRU2?'.codeUnits,
+      InternetAddress.loopbackIPv4,
+      server.boundDiscoveryPort!,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    socket.close();
+    expect(replies, 0);
+  });
+
+  test('QR ile eşleşme de bilgisayarda onay ister', () async {
+    confirmAnswer = false;
+    await expectLater(
+      RemoteClient(phone).pairWithInvite(await localInvite()),
+      throwsA(isA<PairingFailure>()),
+    );
+    expect(await pcDevices.all(), isEmpty);
+  });
+
+  test('eşleşme penceresi kapalıyken QR ve kod geçmez', () async {
+    final invite = await localInvite();
+    final code = server.secret.code;
+    server.closePairing();
+    await expectLater(
+      RemoteClient(phone).pairWithInvite(invite),
+      throwsA(isA<PairingFailure>()),
+    );
+    await expectLater(
+      RemoteClient(phone).pairWithCode(
+        address: '127.0.0.1',
+        port: server.boundPort,
+        code: code,
+        onVerify: (_) {},
+      ),
+      throwsA(isA<PairingFailure>()),
+    );
+    expect(shownOnPc, isNull);
+  });
+
+  test('5 yanlış koddan sonra doğru kod da geçmez', () async {
+    final right = server.secret.code;
+    final wrong = right == '000000' ? '111111' : '000000';
+    for (var i = 0; i < HostServer.maxWrong; i++) {
+      await expectLater(
+        RemoteClient(phone).pairWithCode(
+          address: '127.0.0.1',
+          port: server.boundPort,
+          code: wrong,
+          onVerify: (_) {},
+        ),
+        throwsA(isA<PairingFailure>()),
+      );
+    }
+    expect(server.pairingOpen, isFalse);
+    await expectLater(
+      RemoteClient(phone).pairWithCode(
+        address: '127.0.0.1',
+        port: server.boundPort,
+        code: right,
+        onVerify: (_) {},
+      ),
+      throwsA(isA<PairingFailure>()),
+    );
+  });
+
+  test('tarayıcıdan (Origin başlığıyla) bağlantı reddedilir', () async {
+    await expectLater(
+      WebSocket.connect(
+        'ws://127.0.0.1:${server.boundPort}/kopru',
+        headers: {'Origin': 'https://kotu.example'},
+      ),
+      throwsA(isA<WebSocketException>()),
+    );
+  });
+
+  test('taahhüdü tutmayan el sıkışma kapatılır', () async {
+    final ws = await WebSocket.connect('ws://127.0.0.1:${server.boundPort}');
+    final it = StreamIterator<dynamic>(ws);
+    final key = base64Encode(List.filled(32, 9));
+    ws.add(
+      jsonEncode({
+        't': 'hello',
+        'v': SecureChannel.version,
+        'c': base64Encode(List.filled(32, 1)),
+      }),
+    );
+    expect(await it.moveNext(), isTrue);
+    ws.add(jsonEncode({'t': 'reveal', 'name': 'x', 's': key, 'e': key}));
+    // Bilgisayar bağlantıyı kapatır; başka mesaj gelmez.
+    expect(await it.moveNext().timeout(const Duration(seconds: 5)), isFalse);
   });
 }

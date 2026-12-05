@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 
 import '../../domain/protocol/packet.dart';
+import '../../domain/text_safety.dart';
 import '../crypto/identity.dart';
 import '../crypto/session_keys.dart';
 
@@ -149,6 +150,12 @@ class SecureChannel {
   static Future<SecureChannel> accept(WebSocket ws, Identity me) =>
       _handshake(ws, me, initiator: false);
 
+  /// Protokol sürümü. 2: telefon önce anahtarlarının özetini (taahhüt)
+  /// yollar, bilgisayarın anahtarını gördükten sonra açar. Böylece araya
+  /// giren biri iki ekranda aynı doğrulama kodunu çıkaracak anahtarı
+  /// deneme yanılmayla seçemez (ZRTP'deki hash taahhüdü).
+  static const version = 2;
+
   static Future<SecureChannel> _handshake(
     WebSocket ws,
     Identity me, {
@@ -158,50 +165,62 @@ class SecureChannel {
     try {
       final eph = await X25519().newKeyPair();
       final ePub = (await eph.extractPublicKey()).bytes;
-      final mine = jsonEncode({
-        't': initiator ? 'hello' : 'welcome',
-        'v': 1,
+      final keys = {
         'name': me.name,
         's': base64Encode(me.publicKey),
         'e': base64Encode(ePub),
-      });
+      };
 
-      String theirs;
+      final String hello, welcome, reveal;
+      final Map<Object?, Object?> theirs;
       if (initiator) {
-        ws.add(mine);
-        theirs = await _readText(it);
+        final commit = await Sha256().hash([...me.publicKey, ...ePub]);
+        hello = jsonEncode({
+          't': 'hello',
+          'v': version,
+          'c': base64Encode(commit.bytes),
+        });
+        ws.add(hello);
+        welcome = await _readText(it);
+        theirs = _parse(welcome, 'welcome');
+        reveal = jsonEncode({'t': 'reveal', ...keys});
+        ws.add(reveal);
       } else {
-        theirs = await _readText(it);
-        ws.add(mine);
+        hello = await _readText(it);
+        final h = _parse(hello, 'hello');
+        final commit = base64Decode(h['c']! as String);
+        welcome = jsonEncode({'t': 'welcome', 'v': version, ...keys});
+        ws.add(welcome);
+        reveal = await _readText(it);
+        theirs = _parse(reveal, 'reveal', versioned: false);
+        final opened = await Sha256().hash([
+          ...base64Decode(theirs['s']! as String),
+          ...base64Decode(theirs['e']! as String),
+        ]);
+        if (!sameBytes(opened.bytes, commit)) {
+          throw const HandshakeException('Anahtar taahhüdü tutmuyor');
+        }
       }
 
-      final m = jsonDecode(theirs);
-      if (m is! Map || m['v'] != 1) {
-        throw const HandshakeException('Uyumsuz sürüm');
-      }
-      final rs = base64Decode(m['s'] as String);
-      final re = base64Decode(m['e'] as String);
+      final rs = base64Decode(theirs['s']! as String);
+      final re = base64Decode(theirs['e']! as String);
       if (rs.length != 32 || re.length != 32) {
         throw const HandshakeException('Geçersiz anahtar');
       }
-      final hello = initiator ? mine : theirs;
-      final welcome = initiator ? theirs : mine;
-      final keys = await deriveSessionKeys(
+      final session = await deriveSessionKeys(
         initiator: initiator,
         staticPair: me.keyPair,
         ephemeralPair: eph,
         remoteStatic: rs,
         remoteEphemeral: re,
-        transcript: utf8.encode(hello + welcome),
+        transcript: utf8.encode(hello + welcome + reveal),
       );
       final peer = Peer(
         await Identity.idOf(rs),
-        (m['name'] as String?)?.trim().isNotEmpty == true
-            ? (m['name'] as String).trim()
-            : 'Cihaz',
+        cleanDeviceName(theirs['name']),
         rs,
       );
-      return SecureChannel._(ws, it, keys, peer);
+      return SecureChannel._(ws, it, session, peer);
     } on Object catch (e) {
       await ws.close().catchError((_) {});
       if (e is HandshakeException) rethrow;
@@ -211,11 +230,35 @@ class SecureChannel {
     }
   }
 
+  static Map<Object?, Object?> _parse(
+    String text,
+    String type, {
+    bool versioned = true,
+  }) {
+    final m = jsonDecode(text);
+    if (m is! Map || m['t'] != type) {
+      throw const HandshakeException('Beklenmeyen el sıkışma mesajı');
+    }
+    if (versioned && m['v'] != version) {
+      throw const HandshakeException(
+        'Uyumsuz sürüm: iki cihazda da Köprü güncel olmalı',
+      );
+    }
+    return m;
+  }
+
+  /// İlk mesaj sınırsız büyük olabilir; el sıkışma mesajları küçüktür.
+  static const _maxHandshakeText = 4096;
+
   static Future<String> _readText(StreamIterator<dynamic> it) async {
     final has = await it.moveNext().timeout(_handshakeTimeout);
     if (!has || it.current is! String) {
       throw const HandshakeException('Bağlantı kapandı');
     }
-    return it.current as String;
+    final text = it.current as String;
+    if (text.length > _maxHandshakeText) {
+      throw const HandshakeException('El sıkışma mesajı çok büyük');
+    }
+    return text;
   }
 }
