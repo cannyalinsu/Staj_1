@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
@@ -9,6 +8,7 @@ import '../../domain/protocol/packet.dart';
 import '../../domain/text_safety.dart';
 import '../crypto/identity.dart';
 import '../crypto/session_keys.dart';
+import 'frame_link.dart';
 
 final _aead = AesGcm.with256bits();
 const _macLength = 16;
@@ -39,7 +39,8 @@ class HandshakeException implements Exception {
   String toString() => message;
 }
 
-/// WebSocket üstünde AES-256-GCM ile şifreli, sıralı mesaj kanalı.
+/// Çerçeve bağlantısı (WebSocket ya da aracı sunucu) üstünde AES-256-GCM ile
+/// şifreli, sıralı mesaj kanalı.
 ///
 /// Her yönün kendi anahtarı ve sayaçla artan nonce'u var: tekrar oynatılan,
 /// sırası bozulan ya da değiştirilen paket çözülemez ve bağlantı kapanır.
@@ -48,8 +49,8 @@ class SecureChannel {
     _pump();
   }
 
-  final WebSocket _ws;
-  final StreamIterator<dynamic> _it;
+  final FrameLink _ws;
+  final StreamIterator<Object?> _it;
   final SessionKeys _keys;
   final Peer peer;
 
@@ -131,7 +132,7 @@ class SecureChannel {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    await _ws.close().catchError((_) {});
+    await _ws.close();
     await _incoming.close();
     _done.complete();
   }
@@ -143,11 +144,11 @@ class SecureChannel {
   }
 
   /// Bağlanan taraf (telefon).
-  static Future<SecureChannel> initiate(WebSocket ws, Identity me) =>
+  static Future<SecureChannel> initiate(FrameLink ws, Identity me) =>
       _handshake(ws, me, initiator: true);
 
   /// Bağlantıyı kabul eden taraf (bilgisayar).
-  static Future<SecureChannel> accept(WebSocket ws, Identity me) =>
+  static Future<SecureChannel> accept(FrameLink ws, Identity me) =>
       _handshake(ws, me, initiator: false);
 
   /// Protokol sürümü. 2: telefon önce anahtarlarının özetini (taahhüt)
@@ -157,11 +158,11 @@ class SecureChannel {
   static const version = 2;
 
   static Future<SecureChannel> _handshake(
-    WebSocket ws,
+    FrameLink ws,
     Identity me, {
     required bool initiator,
   }) async {
-    final it = StreamIterator<dynamic>(ws);
+    final it = StreamIterator<Object?>(ws.frames);
     try {
       final eph = await X25519().newKeyPair();
       final ePub = (await eph.extractPublicKey()).bytes;
@@ -222,7 +223,7 @@ class SecureChannel {
       );
       return SecureChannel._(ws, it, session, peer);
     } on Object catch (e) {
-      await ws.close().catchError((_) {});
+      await ws.close();
       if (e is HandshakeException) rethrow;
       throw HandshakeException(
         e is TimeoutException ? 'Yanıt gelmedi' : 'El sıkışma başarısız',
@@ -250,7 +251,7 @@ class SecureChannel {
   /// İlk mesaj sınırsız büyük olabilir; el sıkışma mesajları küçüktür.
   static const _maxHandshakeText = 4096;
 
-  static Future<String> _readText(StreamIterator<dynamic> it) async {
+  static Future<String> _readText(StreamIterator<Object?> it) async {
     final has = await it.moveNext().timeout(_handshakeTimeout);
     if (!has || it.current is! String) {
       throw const HandshakeException('Bağlantı kapandı');

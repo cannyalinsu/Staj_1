@@ -11,10 +11,14 @@ import '../../data/crypto/identity.dart';
 import '../../data/crypto/windows_seed_vault.dart';
 import '../../data/input/input_sink.dart';
 import '../../data/input/windows_input_sink.dart';
+import '../../data/net/relay.dart';
 import '../../data/repositories/device_repository.dart';
 import '../../data/services/android_files.dart';
 import '../../data/services/windows_files.dart';
 import '../../data/transfer/file_store.dart';
+
+/// İnternetteki aracı sunucu; yoksa null (yalnız aynı ağ).
+final relayProvider = Provider<Relay?>((ref) => Relay.standard);
 
 /// main() içinde [bootstrap] ile doldurulur.
 final identityProvider = Provider<Identity>(

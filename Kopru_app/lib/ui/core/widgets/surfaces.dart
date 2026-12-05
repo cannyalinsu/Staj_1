@@ -393,3 +393,37 @@ class SegmentSwitch extends StatelessWidget {
     );
   }
 }
+
+/// Açık/Kapalı hap düğmesi.
+class TogglePill extends StatelessWidget {
+  const TogglePill({
+    super.key,
+    required this.on,
+    required this.onTap,
+    this.labels = const ('Açık', 'Kapalı'),
+  });
+  final bool on;
+  final VoidCallback onTap;
+  final (String, String) labels;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = KopruPalette.of(context);
+    return Material(
+      color: on ? p.text : p.panelHigh,
+      shape: StadiumBorder(side: BorderSide(color: on ? p.text : p.stroke)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: SectionLabel(
+            on ? labels.$1 : labels.$2,
+            size: 12,
+            color: on ? p.bgBottom : p.muted,
+          ),
+        ),
+      ),
+    );
+  }
+}

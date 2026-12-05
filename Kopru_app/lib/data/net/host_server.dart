@@ -8,6 +8,8 @@ import '../../domain/protocol/packet.dart';
 import '../crypto/identity.dart';
 import '../repositories/device_repository.dart';
 import 'discovery.dart';
+import 'frame_link.dart';
+import 'relay.dart';
 import 'secure_channel.dart';
 
 /// Eşleşme penceresinin gizli değerleri. Pencere her açıldığında
@@ -33,7 +35,7 @@ class PairingSecret {
 
 /// Bağlı telefon.
 class HostSession {
-  HostSession(this.device, this.channel) {
+  HostSession(this.device, this.channel, {this.viaRelay = false}) {
     _sub = channel.packets.listen((p) {
       if (p is Ping) channel.send(Pong(p.at)).catchError((_) {});
     });
@@ -42,6 +44,9 @@ class HostSession {
 
   final PairedDevice device;
   final SecureChannel channel;
+
+  /// Telefon internetteki aracı sunucu üstünden bağlı.
+  final bool viaRelay;
   late final StreamSubscription<Packet> _sub;
 }
 
@@ -157,7 +162,7 @@ class HostServer {
         req,
         compression: CompressionOptions.compressionOff,
       );
-      unawaited(_handle(ws));
+      unawaited(_handle(WebSocketLink(ws)));
     });
     final dp = discoveryPort;
     if (dp != null) {
@@ -181,6 +186,7 @@ class HostServer {
 
   Future<void> stop() async {
     _pairingTimer?.cancel();
+    stopRelay();
     _responder?.stop();
     _responder = null;
     await _server?.close(force: true);
@@ -196,7 +202,88 @@ class HostServer {
     token: _secret.token,
   );
 
-  Future<void> _handle(WebSocket ws) async {
+  // --- Uzaktan erişim (aracı sunucu) ---
+
+  Relay? _relay;
+
+  /// Her açılışta yenilenir: eski döngüler kendini bitirir.
+  Object? _relayToken;
+  StreamSubscription<List<PairedDevice>>? _relayDevices;
+
+  /// Cihaz kimliği → aracıdaki bekleyen ya da süren bağlantı.
+  final _relayLinks = <String, RelayLink?>{};
+
+  bool get relayOn => _relay != null;
+
+  /// Eşleşmiş her telefon için aracıdaki ortak odada bekler: telefon aynı
+  /// ağda değilken oradan bağlanır. Yeni eşleşme buradan kabul edilmez.
+  Future<void> startRelay(Relay relay) async {
+    if (_relay == relay) return;
+    stopRelay();
+    _relay = relay;
+    _relayToken = Object();
+    _relayDevices = devices.changes.listen(_watchAll);
+    _watchAll(await devices.all());
+  }
+
+  void stopRelay() {
+    _relay = null;
+    _relayToken = null;
+    _relayDevices?.cancel();
+    _relayDevices = null;
+    final links = _relayLinks.values.toList();
+    _relayLinks.clear();
+    for (final l in links) {
+      l?.close();
+    }
+  }
+
+  void _watchAll(List<PairedDevice> list) {
+    final r = _relay;
+    final token = _relayToken;
+    if (r == null || token == null) return;
+    for (final d in list) {
+      if (!_relayLinks.containsKey(d.id)) {
+        unawaited(_relayLoop(token, r, d));
+      }
+    }
+    // Silinen cihazın odası kapanır.
+    final ids = {for (final d in list) d.id};
+    for (final id in _relayLinks.keys.where((k) => !ids.contains(k)).toList()) {
+      _relayLinks.remove(id)?.close();
+    }
+  }
+
+  Future<void> _relayLoop(Object token, Relay r, PairedDevice d) async {
+    _relayLinks[d.id] = null;
+    bool live() => _relayToken == token && _relayLinks.containsKey(d.id);
+    final room = await Relay.room(identity, d.publicKey);
+    var wait = 2;
+    while (live()) {
+      try {
+        final link = await r.join(room, 'host');
+        if (!live()) {
+          await link.close();
+          return;
+        }
+        _relayLinks[d.id] = link;
+        wait = 2;
+        final ch = await _handle(link, onlyId: d.id);
+        if (ch != null) await ch.done;
+        await link.close();
+        await Future<void>.delayed(const Duration(seconds: 1));
+      } on Object {
+        // Sunucuya ulaşılamadı ya da internet yok: artan aralıkla dene.
+        await Future<void>.delayed(Duration(seconds: wait));
+        wait = min(wait * 2, 60);
+      }
+    }
+  }
+
+  /// Bağlantıyı el sıkışma ve eşleşme kontrolünden geçirir; oturum
+  /// başlarsa kanalını döner. [onlyId] verilirse (aracı odası) yalnız o
+  /// eşleşmiş cihaz kabul edilir.
+  Future<SecureChannel?> _handle(FrameLink ws, {String? onlyId}) async {
     _pending++;
     var counted = true;
     void settle() {
@@ -209,7 +296,7 @@ class HostServer {
       ch = await SecureChannel.accept(ws, identity);
     } on HandshakeException {
       settle();
-      return;
+      return null;
     }
     try {
       final first = await ch.packets.first.timeout(const Duration(seconds: 10));
@@ -223,11 +310,13 @@ class HostServer {
       String? reason;
       final guessed = first.code != null || first.token != null;
       final matches =
+          onlyId == null &&
           _pairingOpen &&
           ((first.token != null && _eq(first.token!, secret.token)) ||
               (first.code != null && _eq(first.code!, secret.code)));
       if (known != null && sameBytes(known.publicKey, peer.publicKey)) {
-        ok = true;
+        ok = onlyId == null || onlyId == known.id;
+        if (!ok) reason = 'Bu oda başka bir cihazın';
       } else if (matches) {
         // QR'ı ekranda gören biri de sessizce eşleşemesin: her yeni telefon
         // bilgisayarda onaylanır.
@@ -238,13 +327,18 @@ class HostServer {
         ok = false;
         reason = known != null
             ? 'Cihaz kimliği değişmiş, yeniden eşleştirin'
+            : onlyId != null
+            ? 'Yeni telefon yalnız aynı ağda eşleşir'
             : !guessed
             ? 'Bu bilgisayar telefonu tanımıyor, yeniden eşleştirin'
             : !_pairingOpen
             ? 'Bilgisayarda "Telefon ekle"ye basıp yeni kodu kullanın'
             : 'Eşleşme kodu geçersiz';
         // Yalnız açık penceredeki kod/QR denemesi sayılır.
-        if (guessed && _pairingOpen && ++secret.wrongAttempts >= maxWrong) {
+        if (onlyId == null &&
+            guessed &&
+            _pairingOpen &&
+            ++secret.wrongAttempts >= maxWrong) {
           closePairing();
           reason =
               'Çok fazla yanlış deneme. Bilgisayarda yeniden '
@@ -255,7 +349,7 @@ class HostServer {
       if (!ok) {
         await ch.send(PairResult(ok: ok, reason: reason));
         await ch.close();
-        return;
+        return null;
       }
       final device = PairedDevice(
         id: peer.id,
@@ -264,13 +358,15 @@ class HostServer {
         lastSeen: DateTime.now(),
       );
       // Oturum, telefon cevabı alıp ilk paketini yollamadan dinlemeye başlar.
-      final session = HostSession(device, ch);
+      final session = HostSession(device, ch, viaRelay: onlyId != null);
       await ch.send(const PairResult(ok: true));
       await devices.save(device);
       _sessions.add(session);
+      return ch;
     } on Object {
       settle();
       await ch.close();
+      return null;
     }
   }
 

@@ -102,7 +102,10 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = KopruPalette.of(context);
     final (text, color) = switch (s.phase) {
-      LinkPhase.connected => ('Bağlı', p.live),
+      LinkPhase.connected => (
+        s.viaRelay ? 'İnternetten bağlı' : 'Bağlı',
+        p.live,
+      ),
       LinkPhase.connecting || LinkPhase.reconnecting => ('Bağlanıyor', p.steel),
       LinkPhase.verifying => ('Doğrulama', p.indigo),
       LinkPhase.failed => ('Bağlanamadı', p.danger),

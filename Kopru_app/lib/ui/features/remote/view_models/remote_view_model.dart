@@ -23,6 +23,7 @@ class RemoteState {
     this.rtts = const [],
     this.since,
     this.justPaired = false,
+    this.viaRelay = false,
   });
 
   /// Eşleşmiş bilgisayarlar, en son görülen başta.
@@ -43,6 +44,9 @@ class RemoteState {
 
   /// Yeni eşleşme kutlama ekranı gösterilsin mi?
   final bool justPaired;
+
+  /// Aynı ağda değil, internetteki aracı sunucu üstünden bağlı.
+  final bool viaRelay;
 
   int? get latency {
     for (final r in rtts.reversed) {
@@ -69,6 +73,7 @@ class RemoteState {
     List<int?>? rtts,
     DateTime? since,
     bool? justPaired,
+    bool? viaRelay,
     bool clearError = false,
     bool clearVerification = false,
   }) => RemoteState(
@@ -80,12 +85,22 @@ class RemoteState {
     rtts: rtts ?? this.rtts,
     since: since ?? this.since,
     justPaired: justPaired ?? this.justPaired,
+    viaRelay: viaRelay ?? this.viaRelay,
   );
 }
 
 class RemoteViewModel extends Notifier<RemoteState> {
   static const _pingEvery = Duration(seconds: 2);
   static const _pingLost = Duration(seconds: 4);
+
+  /// Aracıda her ileti sunucu kotasından yer: ping seyrek, internet
+  /// gecikmesi için bekleme uzun.
+  static const _relayPingEvery = Duration(seconds: 10);
+  static const _relayPingLost = Duration(seconds: 10);
+
+  /// Bu kadar süre bağlanamazsa vazgeçilir (pil ve sunucu kotası).
+  static const _giveUpAfter = Duration(minutes: 10);
+  DateTime? _retrySince;
   static const _window = 20;
 
   late RemoteClient _client;
@@ -109,7 +124,10 @@ class RemoteViewModel extends Notifier<RemoteState> {
 
   @override
   RemoteState build() {
-    _client = RemoteClient(ref.read(identityProvider));
+    _client = RemoteClient(
+      ref.read(identityProvider),
+      relay: ref.read(relayProvider),
+    );
     final keeper = LinkKeeper(onDisconnect: disconnect);
     listenSelf((_, s) => _keep(keeper, s));
     ref.onDispose(() {
@@ -231,6 +249,17 @@ class RemoteViewModel extends Notifier<RemoteState> {
   /// Kopan bağlantıyı artan aralıklarla (en çok 15 sn) yeniden dener.
   void _retryLater(PairedDevice host, int seconds) {
     final my = _attempt;
+    final since = _retrySince ??= DateTime.now();
+    if (DateTime.now().difference(since) > _giveUpAfter) {
+      _retrySince = null;
+      _wanted = null;
+      state = state.copyWith(
+        phase: LinkPhase.failed,
+        target: host,
+        error: 'Bilgisayara 10 dakikadır ulaşılamıyor.',
+      );
+      return;
+    }
     state = state.copyWith(phase: LinkPhase.reconnecting, target: host);
     Future.delayed(Duration(seconds: seconds), () async {
       bool stale() => _disposed || my != _attempt || _wanted != host.id;
@@ -260,10 +289,14 @@ class RemoteViewModel extends Notifier<RemoteState> {
     }
     _session = s;
     _wanted = s.host.id;
+    _retrySince = null;
     _sub = s.channel.packets.listen(_onPacket);
     s.channel.done.then((_) => _onClosed(s));
     _pending.clear();
-    _pinger = Timer.periodic(_pingEvery, (_) => _ping());
+    _pinger = Timer.periodic(
+      s.viaRelay ? _relayPingEvery : _pingEvery,
+      (_) => _ping(),
+    );
     if (fresh) HapticFeedback.mediumImpact();
 
     state = state.copyWith(
@@ -272,6 +305,7 @@ class RemoteViewModel extends Notifier<RemoteState> {
       rtts: const [],
       since: DateTime.now(),
       justPaired: fresh,
+      viaRelay: s.viaRelay,
       clearError: true,
     );
     _ping();
@@ -296,7 +330,8 @@ class RemoteViewModel extends Notifier<RemoteState> {
     if (s == null) return;
     final now = DateTime.now();
     _pending.removeWhere((at, sent) {
-      final lost = now.difference(sent) > _pingLost;
+      final lost =
+          now.difference(sent) > (s.viaRelay ? _relayPingLost : _pingLost);
       if (lost) _record(null);
       return lost;
     });
@@ -354,6 +389,7 @@ class RemoteViewModel extends Notifier<RemoteState> {
 
   void disconnect() {
     _wanted = null;
+    _retrySince = null;
     _attempt++;
     _drop();
     state = state.copyWith(phase: LinkPhase.idle, clearVerification: true);

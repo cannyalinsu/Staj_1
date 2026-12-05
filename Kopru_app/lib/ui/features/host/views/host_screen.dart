@@ -101,6 +101,8 @@ class _HostScreenState extends ConsumerState<HostScreen> {
                 StatusPill(
                   text: s.connected == null
                       ? 'Telefon bekleniyor'
+                      : s.viaRelay
+                      ? '${s.connected!.name} · internetten'
                       : '${s.connected!.name} bağlı',
                   color: s.connected == null ? p.faint : p.live,
                 ),
@@ -132,7 +134,17 @@ class _HostScreenState extends ConsumerState<HostScreen> {
                   // Kısa pencerede QR ve kod kaydırılır.
                   SizedBox(
                     width: 360,
-                    child: SingleChildScrollView(child: _InvitePanel(s)),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          _InvitePanel(s),
+                          if (s.relayAvailable) ...[
+                            const SizedBox(height: 20),
+                            _RemotePanel(s),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 20),
                   Expanded(
@@ -548,6 +560,45 @@ class _AppIcon extends StatelessWidget {
                   ),
                 ),
               ),
+      ),
+    );
+  }
+}
+
+/// Uzaktan erişim: telefon farklı ağdayken internetteki aracı sunucu
+/// üstünden bağlanır.
+class _RemotePanel extends ConsumerWidget {
+  const _RemotePanel(this.s);
+  final HostState s;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = KopruPalette.of(context);
+    return Panel(
+      padding: const EdgeInsets.all(26),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Expanded(child: SectionLabel('Uzaktan erişim')),
+              TogglePill(
+                on: s.relayOn,
+                onTap: ref.read(hostViewModelProvider.notifier).toggleRelay,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            s.relayOn
+                ? 'Eşleşmiş telefonlar farklı bir ağdayken de internet '
+                      'üzerinden bağlanır. Veriler uçtan uca şifreli; aracı '
+                      'sunucu içeriği göremez.'
+                : 'Kapalı: telefon yalnız aynı Wi-Fi ağındayken bağlanır.',
+            style: TextStyle(color: p.muted, fontSize: 15, height: 1.4),
+          ),
+        ],
       ),
     );
   }

@@ -1,0 +1,14 @@
+# Köprü aracı sunucusu: aynı ağda olmayan telefon ile bilgisayarın şifreli
+# çerçevelerini birbirine taşır. İçeriği göremez (uçtan uca şifreli).
+name = "kopru-relay"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+# Ücretsiz planda yalnız SQLite tabanlı Durable Object kurulabilir.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

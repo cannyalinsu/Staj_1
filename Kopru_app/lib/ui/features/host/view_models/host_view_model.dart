@@ -70,6 +70,9 @@ class HostState {
     this.quiet = false,
     this.pairingOpen = false,
     this.pairingUntil,
+    this.relayOn = false,
+    this.relayAvailable = false,
+    this.viaRelay = false,
   });
 
   /// "Telefon ekle" açıkken QR daveti; kapalıyken null.
@@ -78,6 +81,15 @@ class HostState {
   /// QR ve kod geçerli mi; [pairingUntil] kapanış anı.
   final bool pairingOpen;
   final DateTime? pairingUntil;
+
+  /// Uzaktan erişim: eşleşmiş telefonlar farklı ağdan aracıyla bağlanır.
+  final bool relayOn;
+
+  /// Uygulamada aracı sunucu adresi var mı?
+  final bool relayAvailable;
+
+  /// Bağlı telefon aracı üstünden geldi.
+  final bool viaRelay;
 
   /// Elle girilecek 6 hane.
   final String? code;
@@ -127,6 +139,9 @@ class HostState {
     bool? quiet,
     bool? pairingOpen,
     DateTime? pairingUntil,
+    bool? relayOn,
+    bool? relayAvailable,
+    bool? viaRelay,
     bool clearInvite = false,
     bool clearConnected = false,
     bool clearPending = false,
@@ -148,6 +163,9 @@ class HostState {
     quiet: quiet ?? this.quiet,
     pairingOpen: pairingOpen ?? this.pairingOpen,
     pairingUntil: clearInvite ? null : pairingUntil ?? this.pairingUntil,
+    relayOn: relayOn ?? this.relayOn,
+    relayAvailable: relayAvailable ?? this.relayAvailable,
+    viaRelay: viaRelay ?? this.viaRelay,
   );
 }
 
@@ -198,6 +216,7 @@ class HostViewModel extends Notifier<HostState> {
     final devices = await ref.read(deviceRepositoryProvider).all();
     state = state.copyWith(devices: devices);
     await _refreshInvite();
+    await _loadRelay();
   }
 
   Future<void> _refreshInvite() async {
@@ -217,6 +236,36 @@ class HostViewModel extends Notifier<HostState> {
   }
 
   /// "Telefon ekle": QR ve kod 2 dakika geçerli olur.
+  late final File _relayFile = File(
+    '${ref.read(appDirProvider).path}/relay.json',
+  );
+
+  Future<void> _loadRelay() async {
+    final relay = ref.read(relayProvider);
+    var on = false;
+    try {
+      on = (jsonDecode(await _relayFile.readAsString()) as Map)['on'] == true;
+    } on Object {
+      // İlk açılış: kapalı. Kullanıcı açıkça açar.
+    }
+    state = state.copyWith(relayAvailable: relay != null, relayOn: on);
+    if (on && relay != null) await _server.startRelay(relay);
+  }
+
+  /// Uzaktan erişimi açar/kapatır; kapatınca aracıdan gelen oturum düşer.
+  Future<void> toggleRelay() async {
+    final relay = ref.read(relayProvider);
+    if (relay == null) return;
+    final on = !state.relayOn;
+    state = state.copyWith(relayOn: on);
+    if (on) {
+      await _server.startRelay(relay);
+    } else {
+      _server.stopRelay();
+    }
+    await _relayFile.writeAsString(jsonEncode({'on': on}));
+  }
+
   void openPairing() => _server.openPairing();
 
   void closePairing() => _server.closePairing();
@@ -248,7 +297,11 @@ class HostViewModel extends Notifier<HostState> {
     final old = _session;
     _session = s;
     old?.channel.close();
-    state = state.copyWith(connected: s.device, since: DateTime.now());
+    state = state.copyWith(
+      connected: s.device,
+      since: DateTime.now(),
+      viaRelay: s.viaRelay,
+    );
     WindowsTray.instance.status('Köprü · ${s.device.name} bağlı');
     final input = InputDispatcher(ref.read(inputSinkProvider));
     final clip = ClipboardSync(
