@@ -11,6 +11,7 @@ import '../../../../data/services/windows_files.dart';
 import '../../../../data/services/windows_tray.dart';
 import '../../../../data/transfer/transfer_engine.dart';
 import '../../../../data/net/host_server.dart';
+import '../../../../data/screen/screen_share.dart';
 import '../../../../domain/models/paired_device.dart';
 import '../../../../domain/models/pairing_invite.dart';
 import '../../../../domain/models/transfer.dart';
@@ -59,6 +60,8 @@ class HostState {
     this.connected,
     this.since,
     this.pending,
+    this.screenAsk,
+    this.screenSharing = false,
     this.error,
     this.activity,
     this.activityAt,
@@ -97,6 +100,12 @@ class HostState {
   final PairedDevice? connected;
   final DateTime? since;
   final PendingPairing? pending;
+
+  /// Ekranı görmek isteyen telefonun adı (onay bekleniyor).
+  final String? screenAsk;
+
+  /// Ekran telefona akıyor.
+  final bool screenSharing;
   final String? error;
 
   /// Telefondan gelen son komut türü ("Touchpad", "Klavye").
@@ -128,6 +137,9 @@ class HostState {
     PairedDevice? connected,
     DateTime? since,
     PendingPairing? pending,
+    String? screenAsk,
+    bool? screenSharing,
+    bool clearScreenAsk = false,
     String? error,
     String? activity,
     DateTime? activityAt,
@@ -152,6 +164,8 @@ class HostState {
     connected: clearConnected ? null : connected ?? this.connected,
     since: clearConnected ? null : since ?? this.since,
     pending: clearPending ? null : pending ?? this.pending,
+    screenAsk: clearScreenAsk ? null : screenAsk ?? this.screenAsk,
+    screenSharing: screenSharing ?? this.screenSharing,
     error: error ?? this.error,
     activity: clearConnected ? null : activity ?? this.activity,
     activityAt: clearConnected ? null : activityAt ?? this.activityAt,
@@ -292,11 +306,105 @@ class HostViewModel extends Notifier<HostState> {
     if (c != null && !c.isCompleted) c.complete(accept);
   }
 
+  // --- Ekran yansıtma ---
+
+  ScreenShare? _share;
+
+  /// Bu oturumda ekran izni verildi mi? Oturum bitince ya da bilgisayarda
+  /// durdurulunca sıfırlanır.
+  var _screenAllowed = false;
+  Completer<bool>? _screenAnswer;
+
+  bool _screenPacket(Packet p, HostSession s) {
+    switch (p) {
+      case ScreenStart():
+        unawaited(_startScreen(s, p));
+      case ScreenAck(:final seq):
+        _share?.ack(seq);
+      case ScreenStop():
+        _share?.stop();
+        state = state.copyWith(screenSharing: false);
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  Future<void> _startScreen(HostSession s, ScreenStart p) async {
+    final source = ref.read(screenSourceProvider);
+    String? deny;
+    if (source == null) {
+      deny = 'Bu bilgisayar ekran paylaşamıyor.';
+    } else if (s.viaRelay) {
+      deny = 'Ekran yansıtma yalnız aynı Wi-Fi ağında çalışır.';
+    } else if (!_screenAllowed) {
+      _screenAllowed = await _askScreen(s.device.name);
+      if (!_screenAllowed) deny = 'Bilgisayarda reddedildi.';
+    }
+    if (_session != s) return;
+    if (deny != null) {
+      s.channel.send(ScreenStop(reason: deny)).catchError((_) {});
+      return;
+    }
+    final share = _share ??= ScreenShare(source: source!, send: s.channel.send);
+    final first = !share.active;
+    share.start(maxWidth: p.maxWidth, quality: p.quality);
+    state = state.copyWith(screenSharing: true);
+    if (first) {
+      WindowsTray.instance.balloon(
+        'Ekranın telefonda görünüyor',
+        '${s.device.name} ekranı görüyor ve kontrol edebilir. Durdurmak için '
+            'Köprü penceresinde "Durdur"a bas.',
+      );
+    }
+  }
+
+  Future<bool> _askScreen(String deviceName) {
+    _screenAnswer?.complete(false);
+    final c = _screenAnswer = Completer<bool>();
+    state = state.copyWith(screenAsk: deviceName);
+    // Pencere tepside olabilir: soru görünsün.
+    WindowsTray.instance.show();
+    return c.future
+        .timeout(const Duration(seconds: 60), onTimeout: () => false)
+        .whenComplete(() {
+          if (_screenAnswer == c) {
+            _screenAnswer = null;
+            state = state.copyWith(clearScreenAsk: true);
+          }
+        });
+  }
+
+  void answerScreen(bool accept) {
+    final c = _screenAnswer;
+    if (c != null && !c.isCompleted) c.complete(accept);
+  }
+
+  /// Bilgisayardaki kullanıcı paylaşımı keser; telefon yeniden isterse
+  /// yine sorulur.
+  void stopScreen() {
+    _share?.stop();
+    _screenAllowed = false;
+    state = state.copyWith(screenSharing: false);
+    _session?.channel
+        .send(const ScreenStop(reason: 'Bilgisayarda durduruldu.'))
+        .catchError((_) {});
+  }
+
+  void _resetScreen() {
+    _share?.stop();
+    _share = null;
+    _screenAllowed = false;
+    answerScreen(false);
+    state = state.copyWith(screenSharing: false);
+  }
+
   void _onSession(HostSession s) {
     // Tek telefon: yenisi gelince eskisi kapanır.
     final old = _session;
     _session = s;
     old?.channel.close();
+    _resetScreen();
     state = state.copyWith(
       connected: s.device,
       since: DateTime.now(),
@@ -320,6 +428,7 @@ class HostViewModel extends Notifier<HostState> {
     final sub = s.channel.packets.listen((p) {
       if (files.handle(p)) return;
       if (_mirror(p)) return;
+      if (_screenPacket(p, s)) return;
       if (p is ClipboardUpdate) {
         clip.receive(p.text);
       } else if (input.handle(p)) {
@@ -333,6 +442,7 @@ class HostViewModel extends Notifier<HostState> {
       sub.cancel();
       if (_session != s) return;
       _session = null;
+      _resetScreen();
       state = state.copyWith(clearConnected: true);
       WindowsTray.instance.status('Köprü · telefon bekleniyor');
     });

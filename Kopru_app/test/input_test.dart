@@ -10,6 +10,8 @@ class _Sink implements InputSink {
   @override
   void move(int dx, int dy) => log.add('move $dx,$dy');
   @override
+  void moveTo(double x, double y) => log.add('to $x,$y');
+  @override
   void button(MouseButton b, {required bool down}) =>
       log.add('${b.name} ${down ? 'down' : 'up'}');
   @override

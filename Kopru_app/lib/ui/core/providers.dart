@@ -12,6 +12,8 @@ import '../../data/crypto/windows_seed_vault.dart';
 import '../../data/input/input_sink.dart';
 import '../../data/input/windows_input_sink.dart';
 import '../../data/net/relay.dart';
+import '../../data/screen/screen_source.dart';
+import '../../data/screen/windows_screen_source.dart';
 import '../../data/repositories/device_repository.dart';
 import '../../data/services/android_files.dart';
 import '../../data/services/windows_files.dart';
@@ -42,6 +44,14 @@ final fileStoreProvider = Provider<FileStore>(
 final inputSinkProvider = Provider<InputSink>(
   (ref) => Platform.isWindows ? WindowsInputSink() : const NoopInputSink(),
 );
+
+/// Ekran yansıtma kaynağı (yalnız Windows).
+final screenSourceProvider = Provider<ScreenSource?>((ref) {
+  if (!Platform.isWindows) return null;
+  final source = WindowsScreenSource();
+  ref.onDispose(source.dispose);
+  return source;
+});
 
 /// Bilgisayar panosu (yalnız sunucu tarafı).
 final systemClipboardProvider = Provider<SystemClipboard>(

@@ -28,6 +28,10 @@ class InputDispatcher {
           _my -= iy;
           sink.move(ix, iy);
         }
+      case PointerTo(:final x, :final y):
+        if (x.isFinite && y.isFinite) {
+          sink.moveTo(x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+        }
       case ButtonState(:final button, :final down):
         sink.button(button, down: down);
       case Click(:final button, :final count):

@@ -22,6 +22,9 @@ sealed class Packet {
     if (bytes.isNotEmpty && bytes[0] == FileChunk.marker) {
       return FileChunk.decode(bytes);
     }
+    if (bytes.isNotEmpty && bytes[0] == ScreenFrame.marker) {
+      return ScreenFrame.decode(bytes);
+    }
     final m = jsonDecode(utf8.decode(bytes));
     if (m is! Map<String, Object?>) throw const FormatException('Paket değil');
     return fromJson(m);
@@ -71,6 +74,10 @@ sealed class Packet {
         playing: m['p'] == true,
       ),
       'pmc' => PhoneMediaCommand(s('a') ?? ''),
+      'mt' => PointerTo(d('x'), d('y')),
+      'ss' => ScreenStart(maxWidth: i('w'), quality: i('q')),
+      'sx' => ScreenStop(reason: s('r')),
+      'sa' => ScreenAck(i('n')),
       _ => UnknownPacket(m),
     };
   }
@@ -363,6 +370,93 @@ class PhoneMediaCommand extends Packet {
 double _round(double v) => (v * 100).roundToDouble() / 100;
 
 /// Bu sürümün tanımadığı mesaj (yeni sürümden gelmiş olabilir); yok sayılır.
+/// İmleci ekranda bir noktaya götürür: 0..1 arası, birincil ekrana göre
+/// (ekran yansıtmada dokunulan yer).
+class PointerTo extends Packet {
+  const PointerTo(this.x, this.y);
+  final double x;
+  final double y;
+  @override
+  String get type => 'mt';
+  @override
+  Map<String, Object?> get body => {
+    'x': (x * 1e5).round() / 1e5,
+    'y': (y * 1e5).round() / 1e5,
+  };
+}
+
+/// Telefon ekran görüntüsü ister: en çok [maxWidth] piksel genişlik, JPEG
+/// kalitesi [quality].
+class ScreenStart extends Packet {
+  const ScreenStart({required this.maxWidth, required this.quality});
+  final int maxWidth;
+  final int quality;
+  @override
+  String get type => 'ss';
+  @override
+  Map<String, Object?> get body => {'w': maxWidth, 'q': quality};
+}
+
+/// İki yönde: telefon bıraktı ya da bilgisayar durdurdu / reddetti.
+class ScreenStop extends Packet {
+  const ScreenStop({this.reason});
+  final String? reason;
+  @override
+  String get type => 'sx';
+  @override
+  Map<String, Object?> get body => {'r': ?reason};
+}
+
+/// Telefon kareyi aldı: bilgisayar bir sonrakini yollayabilir (akış
+/// denetimi; yavaş ağda kareler birikmez).
+class ScreenAck extends Packet {
+  const ScreenAck(this.seq);
+  final int seq;
+  @override
+  String get type => 'sa';
+  @override
+  Map<String, Object?> get body => {'n': seq};
+}
+
+/// Ekran karesi (JPEG). İkili: [1][sıra u32][ekran gen. u16][ekran yük. u16]
+/// [jpeg]. Ekran boyutu bilgisayarın fiziksel çözünürlüğü.
+class ScreenFrame extends Packet {
+  const ScreenFrame(this.seq, this.screenWidth, this.screenHeight, this.jpeg);
+  final int seq;
+  final int screenWidth;
+  final int screenHeight;
+  final Uint8List jpeg;
+
+  static const marker = 1;
+
+  @override
+  String get type => 'sf';
+
+  @override
+  List<int> encode() {
+    final out = Uint8List(9 + jpeg.length);
+    ByteData.sublistView(out)
+      ..setUint8(0, marker)
+      ..setUint32(1, seq)
+      ..setUint16(5, screenWidth)
+      ..setUint16(7, screenHeight);
+    out.setRange(9, out.length, jpeg);
+    return out;
+  }
+
+  static ScreenFrame decode(List<int> bytes) {
+    final b = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+    if (b.length < 9) throw const FormatException('Kısa kare');
+    final v = ByteData.sublistView(b);
+    return ScreenFrame(
+      v.getUint32(1),
+      v.getUint16(5),
+      v.getUint16(7),
+      Uint8List.sublistView(b, 9),
+    );
+  }
+}
+
 class UnknownPacket extends Packet {
   const UnknownPacket(this.raw);
   final Map<String, Object?> raw;

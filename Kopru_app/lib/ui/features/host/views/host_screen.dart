@@ -52,11 +52,30 @@ class _HostScreenState extends ConsumerState<HostScreen> {
     }
   }
 
+  var _screenDialog = false;
+
+  void _onScreenAsk(String? before, String? now) {
+    if (now != null && !_screenDialog) {
+      _screenDialog = true;
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _ScreenAskDialog(now),
+      ).whenComplete(() => _screenDialog = false);
+    } else if (now == null && _screenDialog) {
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<PendingPairing?>(
       hostViewModelProvider.select((s) => s.pending),
       _onPending,
+    );
+    ref.listen<String?>(
+      hostViewModelProvider.select((s) => s.screenAsk),
+      _onScreenAsk,
     );
     final s = ref.watch(hostViewModelProvider);
     final p = KopruPalette.of(context);
@@ -109,6 +128,10 @@ class _HostScreenState extends ConsumerState<HostScreen> {
               ],
             ),
             const SizedBox(height: 26),
+            if (s.screenSharing && s.connected != null) ...[
+              _SharingBanner(s.connected!.name),
+              const SizedBox(height: 20),
+            ],
             if (s.error != null) ...[
               Panel(
                 tint: p.danger,
@@ -955,6 +978,107 @@ class _DevicesPanel extends ConsumerWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Ekran paylaşılırken en üstte: kimin gördüğü ve tek tıkla durdurma.
+class _SharingBanner extends ConsumerWidget {
+  const _SharingBanner(this.phone);
+  final String phone;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = KopruPalette.of(context);
+    return Panel(
+      tint: p.danger,
+      padding: const EdgeInsets.fromLTRB(24, 16, 16, 16),
+      child: Row(
+        children: [
+          Icon(Icons.screen_share_outlined, color: p.danger),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SectionLabel('Ekran paylaşılıyor', size: 13, color: p.danger),
+                const SizedBox(height: 4),
+                Text(
+                  '$phone ekranını görüyor ve fare ile klavyeyi kullanabilir.',
+                  style: TextStyle(color: p.muted, fontSize: 14),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          PillButton(
+            label: 'Durdur',
+            danger: true,
+            onPressed: ref.read(hostViewModelProvider.notifier).stopScreen,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Telefon ekranı görmek istiyor: her oturumda bir kez sorulur.
+class _ScreenAskDialog extends ConsumerWidget {
+  const _ScreenAskDialog(this.phone);
+  final String phone;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = KopruPalette.of(context);
+    final vm = ref.read(hostViewModelProvider.notifier);
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SectionLabel('Ekran isteği', size: 14),
+              const SizedBox(height: 16),
+              Text(
+                '$phone bu bilgisayarın ekranını görmek ve kontrol etmek '
+                'istiyor.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 17),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'İzin verirsen ekrandaki her şey (açık pencereler, bildirimler) '
+                'telefonda görünür. Paylaşım sürerken burada "Durdur" '
+                'düğmesi olur.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: p.muted, fontSize: 15, height: 1.4),
+              ),
+              const SizedBox(height: 28),
+              Row(
+                children: [
+                  Expanded(
+                    child: PillButton(
+                      label: 'Reddet',
+                      danger: true,
+                      onPressed: () => vm.answerScreen(false),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: PillButton(
+                      label: 'İzin ver',
+                      solid: true,
+                      onPressed: () => vm.answerScreen(true),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

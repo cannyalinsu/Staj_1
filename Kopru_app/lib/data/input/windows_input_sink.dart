@@ -11,6 +11,17 @@ class WindowsInputSink implements InputSink {
   @override
   void move(int dx, int dy) => _mouse([(MOUSEEVENTF_MOVE, dx, dy, 0)]);
 
+  /// Mutlak koordinat 0..65535 birincil ekranı kaplar.
+  @override
+  void moveTo(double x, double y) => _mouse([
+    (
+      MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE,
+      (x * 65535).round(),
+      (y * 65535).round(),
+      0,
+    ),
+  ]);
+
   @override
   void button(MouseButton button, {required bool down}) {
     final (d, u) = _flags(button);

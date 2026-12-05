@@ -30,6 +30,11 @@ class WindowsTray {
     if (_ready) await _channel.invokeMethod('tip', {'text': text});
   }
 
+  /// Pencereyi tepsiden çıkarıp öne getirir.
+  Future<void> show() async {
+    if (_ready) await _channel.invokeMethod('show');
+  }
+
   /// Windows bildirimi gösterir; simge yoksa false.
   Future<bool> balloon(String title, String body) async {
     if (!_ready) return false;
