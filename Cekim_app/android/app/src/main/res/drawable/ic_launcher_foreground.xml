@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Çekim ikonu: modemden dışa doğru zayıflayan sinyal (yeşil → limon → kehribar). -->
+    <group android:translateY="-2">
+        <!-- Derinlik: aynı yaylar sağ alta kaydırılmış koyu tonda. -->
+        <group android:translateX="1.6" android:translateY="2.4">
+        <path android:pathData="M44.81,60.81 A13,13 0 0,1 63.19,60.81" android:strokeColor="#1C7A39" android:strokeWidth="8" android:strokeLineCap="round" />
+        <path android:pathData="M37.03,53.03 A24,24 0 0,1 70.97,53.03" android:strokeColor="#62800F" android:strokeWidth="8" android:strokeLineCap="round" />
+        <path android:pathData="M29.25,45.25 A35,35 0 0,1 78.75,45.25" android:strokeColor="#9A6B0C" android:strokeWidth="8" android:strokeLineCap="round" />
+        <path android:pathData="M54,70 m-5.5,0 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0" android:fillColor="#1C7A39" />
+        </group>
+        <path android:pathData="M44.81,60.81 A13,13 0 0,1 63.19,60.81" android:strokeColor="#2FBF5B" android:strokeWidth="8" android:strokeLineCap="round" />
+        <path android:pathData="M37.03,53.03 A24,24 0 0,1 70.97,53.03" android:strokeColor="#A5CF1E" android:strokeWidth="8" android:strokeLineCap="round" />
+        <path android:pathData="M29.25,45.25 A35,35 0 0,1 78.75,45.25" android:strokeColor="#F2AE1C" android:strokeWidth="8" android:strokeLineCap="round" />
+        <path android:pathData="M54,70 m-5.5,0 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0" android:fillColor="#2FBF5B" />
+    </group>
+</vector>
