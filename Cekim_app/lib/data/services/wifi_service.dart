@@ -49,8 +49,26 @@ class WifiService {
   /// Ağ adını göstermek için Android konum izni ister. Reddedilirse
   /// ölçüm yine çalışır, yalnız ad görünmez.
   Future<void> askForName() async {
+    _offered = true;
     try {
       await Permission.locationWhenInUse.request();
     } catch (_) {}
+  }
+
+  /// Bu oturumda açıklama gösterildi mi (kabul ya da ret fark etmez).
+  bool _offered = false;
+
+  void declineName() => _offered = true;
+
+  /// Açıklama ekranı gösterilmeli mi: izin yok, kalıcı reddedilmemiş ve bu
+  /// oturumda henüz sorulmamış.
+  Future<bool> shouldOfferName() async {
+    if (_offered) return false;
+    try {
+      final status = await Permission.locationWhenInUse.status;
+      return !status.isGranted && !status.isPermanentlyDenied && !status.isRestricted;
+    } catch (_) {
+      return false;
+    }
   }
 }

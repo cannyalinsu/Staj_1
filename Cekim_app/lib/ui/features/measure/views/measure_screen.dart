@@ -10,6 +10,7 @@ import '../../../core/widgets/plan_view.dart';
 import '../../../core/widgets/wifi_glyph.dart';
 import '../../report/views/report_screen.dart';
 import '../view_models/measure_view_model.dart';
+import 'name_permission_sheet.dart';
 
 int barsFor(SignalLevel l) => switch (l) {
   SignalLevel.excellent => 3,
@@ -36,8 +37,24 @@ class _MeasureScreenState extends State<MeasureScreen> {
     super.initState();
     final wifi = context.read<WifiService>();
     _vm = MeasureViewModel(context.read<PlanRepository>(), wifi, widget.planId);
-    wifi.askForName().whenComplete(_vm.load);
+    _vm.load();
     _vm.addListener(_onChange);
+    _offerName(wifi);
+  }
+
+  /// Sistem izninden önce neden istendiğini anlatır.
+  Future<void> _offerName(WifiService wifi) async {
+    if (!await wifi.shouldOfferName() || !mounted) return;
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const NamePermissionSheet(),
+    );
+    if (ok == true) {
+      await wifi.askForName();
+    } else {
+      wifi.declineName();
+    }
   }
 
   void _onChange() {
