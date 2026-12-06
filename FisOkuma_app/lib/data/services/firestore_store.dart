@@ -54,6 +54,7 @@ class FirestoreStore implements LedgerStore {
   /// tür → firma → kimlik → veri
   final _recordMap = {for (final k in recordKinds) k: <String, Map<String, Map<String, Object?>>>{}};
   final _ready = <String, bool>{};
+  final _retries = <String, int>{};
   Map<String, String> _settings = {};
 
   CollectionReference<Map<String, dynamic>> get _companies => _db.collection('companies');
@@ -84,20 +85,36 @@ class FirestoreStore implements LedgerStore {
       }
     }
     for (final id in _companyMap.keys.where((id) => !_companySubs.containsKey(id))) {
+      // Yeni açılan firma sunucuya ulaşmadan dinlenirse kurallar reddeder; biraz sonra yeniden dene.
+      void retry(Object e) {
+        _log(e);
+        final subs = _companySubs.remove(id);
+        if (subs == null) return;
+        for (final s in subs) {
+          s.cancel();
+        }
+        final wait = Duration(seconds: (_retries[id] = (_retries[id] ?? 0) + 1).clamp(1, 30) * 2);
+        Timer(wait, () {
+          if (!_changes.isClosed) _syncCompanies();
+        });
+      }
+
+      void ok() => _retries.remove(id);
       _companySubs[id] = [
         _docsOf(id).snapshots().listen((s) {
+          ok();
           _docMap[id] = {for (final d in s.docs) d.id: Doc.fromMap(d.id, d.data())};
           _emit();
-        }, onError: _log),
+        }, onError: retry),
         _assetsOf(id).snapshots().listen((s) {
           _assetMap[id] = {for (final d in s.docs) d.id: Asset.fromMap(d.id, d.data())};
           _emit();
-        }, onError: _log),
+        }, onError: retry),
         for (final k in recordKinds)
           _companies.doc(id).collection(k).snapshots().listen((s) {
             _recordMap[k]![id] = {for (final d in s.docs) d.id: d.data()};
             _emit();
-          }, onError: _log),
+          }, onError: retry),
       ];
     }
   }
