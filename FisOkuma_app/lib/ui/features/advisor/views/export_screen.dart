@@ -55,7 +55,12 @@ class ExportScreen extends StatelessWidget {
       final s when s == ExportLayout.general.encode() => 'Genel yevmiye',
       _ => 'Ayarlanmış biçim',
     };
-    final sep = l.separator == '\t' ? 'sekme' : l.separator;
+    final sep = switch (l.separator) {
+      ';' => 'noktalı virgül',
+      ',' => 'virgül',
+      '\t' => 'sekme',
+      final s => s,
+    };
     return [
       name,
       '${l.columns.length} sütun, $sep ayraç',

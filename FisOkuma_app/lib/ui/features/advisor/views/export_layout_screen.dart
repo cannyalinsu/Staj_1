@@ -155,11 +155,8 @@ class _ExportLayoutScreenState extends State<ExportLayoutScreen> {
     return Scaffold(
       body: Column(
         children: [
-          TopBar(
-            title: 'Dosya biçimi',
-            subtitle: 'Muhasebe programına aktarım',
-            trailing: TextButton(onPressed: () => _preset(ExportLayout.fisAktarim), child: const Text('Varsayılan')),
-          ),
+          // Varsayılana dönüş "Fiş aktarımı" seçimiyle yapılır; üst çubukta ayrı düğme sığmıyordu.
+          const TopBar(title: 'Dosya biçimi', subtitle: 'Muhasebe programına aktarım'),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.only(bottom: 24),
