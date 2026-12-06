@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:google_mlkit_barcode_scanning/google_mlkit_barcode_scanning.dart';
 import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
@@ -8,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../domain/models/document.dart';
+import '../../domain/ocr_rows.dart';
 import '../../domain/qr_parser.dart';
 import '../../domain/read_result.dart';
 import '../../domain/receipt_parser.dart';
@@ -76,24 +78,23 @@ class ScanService {
   }
 }
 
-/// ML Kit sütunları ayrı blok verir ("TOPLAM" ile "*276,00" ayrı düşer).
-/// Satırları dikey merkezlerine göre kümeleyip soldan sağa birleştirir.
-String rowsOf(RecognizedText t) {
-  final lines = [for (final b in t.blocks) ...b.lines]..sort((a, b) => a.boundingBox.center.dy.compareTo(b.boundingBox.center.dy));
-  final rows = <List<TextLine>>[];
-  for (final l in lines) {
-    final box = l.boundingBox;
-    final row = rows.isEmpty ? null : rows.last;
-    if (row != null) {
-      final ref = row.first.boundingBox;
-      if ((box.center.dy - ref.center.dy).abs() < ref.height * 0.6) {
-        row.add(l);
-        continue;
-      }
-    }
-    rows.add([l]);
+/// ML Kit sütunları ayrı blok verir ("TOPLAM" ile "*276,00" ayrı düşer); eğik fotoğrafı da düzelterek
+/// satırları birleştirir (bkz. [joinRows]).
+String rowsOf(RecognizedText t) => joinRows([
+  for (final b in t.blocks)
+    for (final l in b.lines) _ocrLine(l),
+]);
+
+OcrLine _ocrLine(TextLine l) {
+  final box = l.boundingBox;
+  final c = l.cornerPoints;
+  var angle = 0.0, width = box.width, height = box.height;
+  if (c.length == 4) {
+    final dx = (c[1].x - c[0].x).toDouble(), dy = (c[1].y - c[0].y).toDouble();
+    angle = atan2(dy, dx);
+    width = sqrt(dx * dx + dy * dy);
+    final hx = (c[3].x - c[0].x).toDouble(), hy = (c[3].y - c[0].y).toDouble();
+    height = sqrt(hx * hx + hy * hy);
   }
-  return [
-    for (final r in rows) (r..sort((a, b) => a.boundingBox.left.compareTo(b.boundingBox.left))).map((l) => l.text).join(' '),
-  ].join('\n');
+  return OcrLine(l.text, box.center.dx, box.center.dy, height, width: width, angle: angle);
 }

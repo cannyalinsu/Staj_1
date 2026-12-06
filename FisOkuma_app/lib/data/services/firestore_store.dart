@@ -103,16 +103,17 @@ class FirestoreStore implements LedgerStore {
       _companySubs[id] = [
         _docsOf(id).snapshots().listen((s) {
           ok();
-          _docMap[id] = {for (final d in s.docs) d.id: Doc.fromMap(d.id, d.data())};
+          // Firma kimliği belgenin içinden değil yolundan alınır (başka firmaya kayıt sızmasın).
+          _docMap[id] = {for (final d in s.docs) d.id: Doc.fromMap(d.id, {...d.data(), 'companyId': id})};
           _emit();
         }, onError: retry),
         _assetsOf(id).snapshots().listen((s) {
-          _assetMap[id] = {for (final d in s.docs) d.id: Asset.fromMap(d.id, d.data())};
+          _assetMap[id] = {for (final d in s.docs) d.id: Asset.fromMap(d.id, {...d.data(), 'companyId': id})};
           _emit();
         }, onError: retry),
         for (final k in recordKinds)
           _companies.doc(id).collection(k).snapshots().listen((s) {
-            _recordMap[k]![id] = {for (final d in s.docs) d.id: d.data()};
+            _recordMap[k]![id] = {for (final d in s.docs) d.id: {...d.data(), 'companyId': id}};
             _emit();
           }, onError: retry),
       ];
@@ -254,9 +255,13 @@ class FirestoreStore implements LedgerStore {
     }
     final ref = _companies.doc(data['companyId'] as String);
     try {
-      await ref.update(asAdvisor
-          ? {'advisorUid': uid, 'usedInvite': code}
-          : {'memberUids': FieldValue.arrayUnion([uid]), 'usedInvite': code});
+      // Katılma ve kodun silinmesi birlikte: kod ikinci kez kullanılamaz (kurallar da bunu ister).
+      await (_db.batch()
+            ..update(ref, asAdvisor
+                ? {'advisorUid': uid, 'usedInvite': code}
+                : {'memberUids': FieldValue.arrayUnion([uid]), 'usedInvite': code})
+            ..delete(_invites.doc(code)))
+          .commit();
     } on FirebaseException catch (e) {
       return e.code == 'permission-denied' ? 'Bu firmaya katılınamadı (zaten bağlı ya da başka müşaviri var).' : 'Katılınamadı: ${e.code}';
     }

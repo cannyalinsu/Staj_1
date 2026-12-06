@@ -16,10 +16,18 @@ String fold(String s) {
 
 final _amount = RegExp(r'\*?\s*(\d{1,3}(?:[.,]\d{3})*[.,]\d{2}|\d+[.,]\d{2})(?!\d)');
 final _date = RegExp(r'(\d{2})[./-](\d{2})[./-](\d{4})');
-final _fisNo = RegExp(r'FIS\s*NO\s*[:.]?\s*(\d+)');
-final _zNo = RegExp(r'Z\s*NO\s*[:.]?\s*(\d+)');
+final _fisNo = RegExp(r'FIS\s*N[O0]\s*[:.]?\s*(\d+)');
+final _zNo = RegExp(r'Z\s*N[O0]\s*[:.]?\s*(\d+)');
 final _rateItem = RegExp(r'%\s*(\d{1,2})\s*\*?\s*(\d{1,3}(?:[.,]\d{3})*[.,]\d{2}|\d+[.,]\d{2})');
 final _taxId = RegExp(r'(?<!\d)(\d{10,11})(?!\d)');
+
+/// Tutar biçimindeki parçalarda OCR'ın 0 yerine okuduğu O harfini düzeltir ("*32O,00" → "*320,00").
+final _ocrAmount = RegExp(r'(?<![A-Z])[0-9O][0-9O.,]*[.,][0-9O]{2}(?![0-9A-Z])');
+/// OCR bazen ondalık ayırıcıdan sonra boşluk koyar ("*2.169, 15" → "*2.169,15").
+final _splitDecimal = RegExp(r'(\d[.,])\s+(\d{2})(?!\d)');
+String _fixDigits(String l) => l
+    .replaceAllMapped(_splitDecimal, (m) => '${m[1]}${m[2]}')
+    .replaceAllMapped(_ocrAmount, (m) => m[0]!.contains(RegExp(r'\d')) ? m[0]!.replaceAll('O', '0') : m[0]!);
 
 const _keywords = {
   Category.fuel: ['PETROL', 'AKARYAKIT', 'BENZIN', 'MOTORIN', 'DIZEL', 'LPG'],
@@ -35,7 +43,7 @@ const _skipName = ['TARIH', 'SAAT', 'FIS', 'V.D', 'VD.', 'VKN', 'TEL', 'CAD', 'S
 /// Yazar kasa fişinin OCR metni.
 ReadResult parseReceipt(String text) {
   final rawLines = text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
-  final lines = rawLines.map(fold).toList();
+  final lines = rawLines.map((l) => _fixDigits(fold(l))).toList();
   final all = lines.join('\n');
   final uncertain = <String>{};
 
@@ -81,7 +89,7 @@ ReadResult parseReceipt(String text) {
   final byRate = <int, double>{};
   for (final l in lines) {
     final compact = l.replaceAll(' ', '');
-    if (compact.startsWith('TOPKDV')) {
+    if (compact.startsWith('TOPKDV') || compact.startsWith('TOPLAMKDV')) {
       topKdv = _lastAmount(l);
     } else if (compact.startsWith('TOPLAM') || compact.startsWith('GENELTOPLAM')) {
       total = _lastAmount(l) ?? total;

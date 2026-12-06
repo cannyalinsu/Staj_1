@@ -21,7 +21,7 @@ class CariScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = MizanPalette.of(context);
     final ledger = context.watch<Ledger>();
-    final accounts = cariAccounts(ledger.docsOf(companyId), ledger.movesOf(companyId));
+    final accounts = cariAccounts(ledger.docsOf(companyId), ledger.movesOf(companyId), ledger.company(companyId), config: ledger.posting);
     final receivable = r2(accounts.where((a) => a.balance > 0).fold(0.0, (x, a) => x + a.balance));
     final payable = r2(accounts.where((a) => a.balance < 0).fold(0.0, (x, a) => x - a.balance));
     Widget list(String title, List<CariAccount> items) => Column(
@@ -104,7 +104,7 @@ class CariDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = MizanPalette.of(context);
     final ledger = context.watch<Ledger>();
-    final a = cariAccounts(ledger.docsOf(companyId), ledger.movesOf(companyId)).where((x) => x.key == partyKey).firstOrNull;
+    final a = cariAccounts(ledger.docsOf(companyId), ledger.movesOf(companyId), ledger.company(companyId), config: ledger.posting).where((x) => x.key == partyKey).firstOrNull;
     if (a == null) return const Scaffold(body: Column(children: [TopBar(title: 'Cari')]));
     var running = 0.0;
     final rows = [
@@ -331,7 +331,7 @@ class _MoveSheetState extends State<_MoveSheet> {
     final amount = parseAmount(_amount.text);
     if (_name.text.trim().isEmpty || amount == null || amount <= 0) return;
     final ledger = context.read<Ledger>();
-    final known = cariAccounts(ledger.docsOf(widget.companyId), const [])
+    final known = cariAccounts(ledger.docsOf(widget.companyId), const [], ledger.company(widget.companyId))
         .where((a) => a.name.toLowerCase() == _name.text.trim().toLowerCase())
         .firstOrNull;
     await ledger.saveMove(Move(
@@ -356,7 +356,7 @@ class _MoveSheetState extends State<_MoveSheet> {
     final p = MizanPalette.of(context);
     final ledger = context.read<Ledger>();
     final names = {
-      for (final a in cariAccounts(ledger.docsOf(widget.companyId), ledger.movesOf(widget.companyId))) a.name: a.taxId,
+      for (final a in cariAccounts(ledger.docsOf(widget.companyId), ledger.movesOf(widget.companyId), ledger.company(widget.companyId))) a.name: a.taxId,
     };
     final open = _m != null && _m.method.paper && _m.status == PaperStatus.open;
     return Padding(

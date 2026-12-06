@@ -16,9 +16,28 @@ service cloud.firestore {
     function canSee(c) { return isAdvisorOf(c) || isMemberOf(c); }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
 
+    function invitePath(code) { return /databases/$(db)/documents/invites/$(code); }
+
+    // Davet tek kullanımlık: katılma ile kodun silinmesi aynı toplu yazmada olmalı.
     function validInvite(code, cid, role) {
-      let inv = get(/databases/$(db)/documents/invites/$(code)).data;
-      return inv.companyId == cid && inv.role == role && inv.expiresAt > request.time;
+      let inv = get(invitePath(code)).data;
+      return inv.companyId == cid && inv.role == role && inv.expiresAt > request.time
+        && !existsAfter(invitePath(code));
+    }
+
+    // Belge, demirbaş, personel ve cari kayıtları yalnız bulundukları firmaya ait olabilir.
+    function ownCompany(cid) { return request.resource.data.companyId == cid; }
+
+    function docShape() {
+      return request.resource.data.keys().hasOnly(['companyId', 'direction', 'type', 'status', 'source',
+        'partyName', 'partyTaxId', 'buyerTaxId', 'number', 'zNo', 'ettn', 'date', 'lines', 'total', 'payment',
+        'category', 'imagePath', 'hasImage', 'note', 'uncertain', 'createdAt', 'items', 'partyAddress', 'partyTaxOffice'])
+        && request.resource.data.status in ['draft', 'sent', 'question', 'rejected', 'approved', 'exported'];
+    }
+
+    function companyShape() {
+      return request.resource.data.keys().hasOnly(['name', 'taxId', 'bookType', 'hasCar', 'advisorUid',
+        'memberUids', 'usedInvite', 'address', 'taxOffice']);
     }
 
     match /users/{uid} {
@@ -27,23 +46,30 @@ service cloud.firestore {
 
     match /invites/{code} {
       allow get: if signedIn();
+      // En çok 7 gün geçerli, yalnız tanımlı alanlar.
       allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['companyId', 'role', 'createdBy', 'expiresAt'])
         && request.resource.data.createdBy == me()
+        && request.resource.data.role in ['member', 'advisor']
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(7, 'd') + duration.value(5, 'm')
         && canSee(companyData(request.resource.data.companyId));
-      allow delete: if signedIn() && resource.data.createdBy == me();
+      // Oluşturan siler; katılan da katıldığı yazmada siler (tek kullanım).
+      allow delete: if signedIn() && (resource.data.createdBy == me()
+        || getAfter(/databases/$(db)/documents/companies/$(resource.data.companyId)).data.get('usedInvite', '') == code);
     }
 
     match /companies/{cid} {
       allow read: if signedIn() && canSee(resource.data);
 
       // Müşavir kendi adına, mükellef kendini tek üye yazarak firma açar.
-      allow create: if signedIn() && (
+      allow create: if signedIn() && companyShape() && (
         (request.resource.data.advisorUid == me() && request.resource.data.memberUids == [])
         || (request.resource.data.advisorUid == null && request.resource.data.memberUids == [me()]));
 
-      allow update: if signedIn() && (
+      allow update: if signedIn() && companyShape() && (
         // Bilgi düzeltme: üyelik alanlarına dokunmadan.
-        (canSee(resource.data) && !changed().hasAny(['advisorUid', 'memberUids']))
+        (canSee(resource.data) && !changed().hasAny(['advisorUid', 'memberUids', 'usedInvite']))
         // Müşavir üyeleri yönetir.
         || isAdvisorOf(resource.data)
         // Mükellef müşavirin kodu ile katılır.
@@ -64,21 +90,28 @@ service cloud.firestore {
         function clientEditable() { return resource.data.status in ['draft', 'sent', 'question', 'rejected']; }
 
         allow read: if signedIn() && canSee(companyData(cid));
-        allow create: if signedIn() && (isAdvisorOf(companyData(cid))
+        allow create: if signedIn() && ownCompany(cid) && docShape() && (isAdvisorOf(companyData(cid))
           || (isMemberOf(companyData(cid)) && clientStatus()));
-        allow update: if signedIn() && (isAdvisorOf(companyData(cid))
+        allow update: if signedIn() && ownCompany(cid) && docShape() && (isAdvisorOf(companyData(cid))
           || (isMemberOf(companyData(cid)) && clientEditable() && clientStatus()));
         allow delete: if signedIn() && (isAdvisorOf(companyData(cid))
           || (isMemberOf(companyData(cid)) && resource.data.status in ['draft', 'question', 'rejected']));
 
+        // Görüntü: müşavir her zaman; mükellef yalnız belge onaylanmadan (kanıt değiştirilemez).
         match /files/{f} {
-          allow read, write: if signedIn() && canSee(companyData(cid));
+          function docPath() { return /databases/$(db)/documents/companies/$(cid)/docs/$(id); }
+          allow read: if signedIn() && canSee(companyData(cid));
+          allow write: if signedIn() && (isAdvisorOf(companyData(cid))
+            || (isMemberOf(companyData(cid))
+                && (!exists(docPath()) || get(docPath()).data.status in ['draft', 'sent', 'question', 'rejected'])));
         }
       }
 
       // Demirbaşlar ve satış dışı kayıtlar için genel alt koleksiyonlar.
       match /{sub}/{id} {
-        allow read, write: if signedIn() && sub in ['assets', 'employees', 'moves'] && canSee(companyData(cid));
+        allow read, delete: if signedIn() && sub in ['assets', 'employees', 'moves'] && canSee(companyData(cid));
+        allow create, update: if signedIn() && sub in ['assets', 'employees', 'moves'] && ownCompany(cid)
+          && canSee(companyData(cid));
       }
     }
   }

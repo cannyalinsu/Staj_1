@@ -292,9 +292,9 @@ Z NO: 0123''';
     );
 
     test('vadeli satış ve çekle tahsilat bakiyesi', () {
-      final a = cariAccounts([sale], [cheque]);
+      final a = cariAccounts([sale], [cheque], company);
       expect(a.single.balance, 100);
-      expect(cariAccounts([sale], [cheque.copyWith(status: PaperStatus.bounced)]).single.balance, 1100);
+      expect(cariAccounts([sale], [cheque.copyWith(status: PaperStatus.bounced)], company).single.balance, 1100);
     });
 
     test('tahsil edilen çek iki kayıt', () {

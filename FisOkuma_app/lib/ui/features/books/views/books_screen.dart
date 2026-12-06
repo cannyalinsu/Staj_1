@@ -42,7 +42,7 @@ class BooksScreen extends StatelessWidget {
     final assets = ledger.assetsOf(companyId);
     final staff = ledger.employeesOf(companyId);
     final slips = payroll(staff, now.year, now.month);
-    final cari = cariAccounts(docs, ledger.movesOf(companyId));
+    final cari = cariAccounts(docs, ledger.movesOf(companyId), company, config: ledger.posting);
     final receivable = cari.where((a) => a.balance > 0).fold(0.0, (x, a) => x + a.balance);
     final payableCari = cari.where((a) => a.balance < 0).fold(0.0, (x, a) => x - a.balance);
     final papers = ledger.movesOf(companyId).where((m) => m.method.paper && m.status == PaperStatus.open).toList()

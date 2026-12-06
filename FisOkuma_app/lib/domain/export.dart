@@ -7,7 +7,7 @@ import 'posting.dart';
 /// Muhasebe programının kendi şablonu öğrenilince sütunlar ona uyarlanır.
 String journalCsv(List<Doc> docs, Company company, PostingConfig config) {
   final b = StringBuffer('﻿')
-    ..writeln('Fiş Sıra;Tarih;Hesap Kodu;Hesap Adı;Açıklama;Borç;Alacak;Belge Türü;Belge No;Satıcı VKN/TCKN');
+    ..writeln('Fiş Sıra;Tarih;Hesap Kodu;Hesap Adı;Açıklama;Borç;Alacak;Belge Türü;Belge No;Karşı taraf VKN/TCKN');
   var no = 0;
   final sorted = [...docs]..sort((a, b) => (a.date ?? a.createdAt).compareTo(b.date ?? b.createdAt));
   for (final d in sorted) {
@@ -37,7 +37,13 @@ String journalCsv(List<Doc> docs, Company company, PostingConfig config) {
 
 String _pad(int v) => v.toString().padLeft(2, '0');
 
+/// CSV hücresi. Formül gibi başlayan metin (= + - @ sekme) Excel'de çalışmasın diye başına ' konur;
+/// ayraç, tırnak ya da satır sonu içeren hücre tırnak içine alınır.
+String csvCell(Object v) => _cell(v);
+
 String _cell(Object v) {
-  final s = '$v';
-  return s.contains(';') || s.contains('"') ? '"${s.replaceAll('"', '""')}"' : s;
+  var s = '$v';
+  if (v is String && s.isNotEmpty && const ['=', '+', '-', '@', '\t', '\r'].contains(s[0])) s = "'$s";
+  final quote = s.contains(';') || s.contains('"') || s.contains('\n') || s.contains('\r');
+  return quote ? '"${s.replaceAll('"', '""')}"' : s;
 }

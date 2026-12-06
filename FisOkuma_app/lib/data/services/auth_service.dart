@@ -11,7 +11,16 @@ class AuthService {
   Future<String?> signIn(String email, String password) =>
       _run(() => _auth.signInWithEmailAndPassword(email: email.trim(), password: password));
 
-  Future<String?> register(String name, String email, String password) => _run(() async {
+  /// Mali veri için Firebase'in 6 karakterinden sıkı: en az 8 karakter, harf ve rakam.
+  static String? passwordProblem(String p) =>
+      p.length < 8 || !p.contains(RegExp(r'[0-9]')) || !p.contains(RegExp(r'[A-Za-zÇĞİÖŞÜçğıöşü]'))
+          ? 'Şifre en az 8 karakter olmalı, harf ve rakam içermeli.'
+          : null;
+
+  Future<String?> register(String name, String email, String password) async =>
+      passwordProblem(password) ?? await _register(name, email, password);
+
+  Future<String?> _register(String name, String email, String password) => _run(() async {
     final c = await _auth.createUserWithEmailAndPassword(email: email.trim(), password: password);
     await c.user?.updateDisplayName(name.trim());
   });
@@ -29,7 +38,7 @@ class AuthService {
         'invalid-email' => 'E-posta adresi geçersiz.',
         'user-not-found' || 'wrong-password' || 'invalid-credential' => 'E-posta ya da şifre yanlış.',
         'email-already-in-use' => 'Bu e-postayla zaten hesap var; giriş yap.',
-        'weak-password' => 'Şifre en az 6 karakter olmalı.',
+        'weak-password' => 'Şifre en az 8 karakter olmalı, harf ve rakam içermeli.',
         'network-request-failed' => 'İnternet bağlantısı yok.',
         'too-many-requests' => 'Çok fazla deneme. Biraz sonra tekrar dene.',
         'operation-not-allowed' || 'configuration-not-found' => 'E-posta ile giriş Firebase konsolunda henüz açılmamış.',

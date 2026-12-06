@@ -1,3 +1,4 @@
+import 'models/company.dart';
 import 'models/document.dart';
 import 'models/move.dart';
 import 'money.dart';
@@ -27,7 +28,8 @@ class CariAccount {
 }
 
 /// Vadeli belgeler ve tahsilat/ödemelerden cari hesaplar. Reddedilen ve taslak belge sayılmaz.
-List<CariAccount> cariAccounts(List<Doc> docs, List<Move> moves) {
+/// Tutar yevmiye kaydının 120/320 satırından alınır (stopajlı makbuzda net tutar), mizanla aynı kalır.
+List<CariAccount> cariAccounts(List<Doc> docs, List<Move> moves, Company company, {PostingConfig config = const PostingConfig()}) {
   final out = <String, CariAccount>{};
   CariAccount acc(String? taxId, String name) {
     final a = out.putIfAbsent(partyKeyOf(taxId, name), () => CariAccount(partyKeyOf(taxId, name), name, taxId));
@@ -37,11 +39,15 @@ List<CariAccount> cariAccounts(List<Doc> docs, List<Move> moves) {
 
   for (final d in docs) {
     if (d.payment != Payment.credit || d.status == DocStatus.rejected || d.status == DocStatus.draft) continue;
-    final double amount = d.total ?? d.lines.fold<double>(0, (a, l) => a + l.gross);
+    final entries = suggestEntries(d, company, config: config);
+    final double amount = entries.isNotEmpty
+        ? entries.where((e) => e.account == '120' || e.account == '320').fold(0.0, (a, e) => a + e.debit - e.credit)
+        : (d.isSale ? 1 : -1) * (d.total ?? 0);
+    if (amount == 0) continue;
     acc(d.partyTaxId, d.title).lines.add(CariLine(
       d.day,
       '${d.isSale ? 'Satış' : 'Alış'} ${d.number ?? ''}'.trim(),
-      d.isSale ? amount : -amount,
+      r2(amount),
       docId: d.id,
     ));
   }
