@@ -118,10 +118,7 @@ class _SettingsSheet extends StatelessWidget {
                 },
               ),
             if (ledger.cloud)
-              row('Çıkış yap', ledger.email ?? '', () {
-                Navigator.of(context).popUntil((r) => r.isFirst);
-                ledger.signOut();
-              }, tone: p.err)
+              row('Çıkış yap', ledger.email ?? '', () => signOutFlow(context), tone: p.err)
             else
               row(
                 ledger.isDemo ? 'Örnek veriyi sil' : 'Her şeyi sil',
@@ -153,4 +150,27 @@ String tl0(double v) {
     b.write(s[i]);
   }
   return b.toString();
+}
+
+/// Buluttan çıkış. Gönderilmemiş değişiklik varsa önce sorar; çıkınca telefondaki bulut önbelleği silinir.
+Future<void> signOutFlow(BuildContext context) async {
+  final ledger = context.read<Ledger>();
+  final nav = Navigator.of(context);
+  if (!await ledger.signOut()) {
+    if (!context.mounted) return;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Gönderilmemiş değişiklikler var'),
+        content: const Text('Bazı değişiklikler henüz buluta ulaşmadı. İnternete bağlanıp tekrar dene; yine de çıkarsan bu değişiklikler kaybolur.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yine de çık')),
+        ],
+      ),
+    );
+    if (go != true) return;
+    await ledger.signOut(force: true);
+  }
+  nav.popUntil((r) => r.isFirst);
 }

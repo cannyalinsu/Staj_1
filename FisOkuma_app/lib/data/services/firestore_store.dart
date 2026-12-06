@@ -49,6 +49,9 @@ class FirestoreStore implements LedgerStore {
   final _companySubs = <String, List<StreamSubscription<Object?>>>{};
   final _companyMap = <String, Company>{};
   final _docMap = <String, Map<String, Doc>>{};
+
+  /// Görselin bu telefondaki yolu; buluta yazılmaz (cihazın klasör yapısını ve kullanıcıyı ele verir).
+  final _localPaths = <String, String>{};
   final _assetMap = <String, Map<String, Asset>>{};
 
   /// tür → firma → kimlik → veri
@@ -104,7 +107,7 @@ class FirestoreStore implements LedgerStore {
         _docsOf(id).snapshots().listen((s) {
           ok();
           // Firma kimliği belgenin içinden değil yolundan alınır (başka firmaya kayıt sızmasın).
-          _docMap[id] = {for (final d in s.docs) d.id: Doc.fromMap(d.id, {...d.data(), 'companyId': id})};
+          _docMap[id] = {for (final d in s.docs) d.id: Doc.fromMap(d.id, {...d.data(), 'companyId': id, 'imagePath': _localPaths[d.id]})};
           _emit();
         }, onError: retry),
         _assetsOf(id).snapshots().listen((s) {
@@ -148,6 +151,7 @@ class FirestoreStore implements LedgerStore {
   Future<void> saveDoc(Doc d) async {
     var doc = d;
     final path = d.imagePath;
+    if (path != null) _localPaths[d.id!] = path;
     if (!d.hasImage && path != null && File(path).existsSync()) {
       final bytes = await compressForCloud(path);
       if (bytes != null) {
@@ -156,7 +160,7 @@ class FirestoreStore implements LedgerStore {
       }
     }
     (_docMap[d.companyId] ??= {})[d.id!] = doc;
-    _write(_docsOf(d.companyId).doc(d.id).set(doc.toMap()));
+    _write(_docsOf(d.companyId).doc(d.id).set(doc.toMap()..remove('imagePath')));
   }
 
   @override
@@ -266,6 +270,27 @@ class FirestoreStore implements LedgerStore {
       return e.code == 'permission-denied' ? 'Bu firmaya katılınamadı (zaten bağlı ya da başka müşaviri var).' : 'Katılınamadı: ${e.code}';
     }
     return null;
+  }
+
+  /// Gönderilmemiş yazmalar buluta ulaştı mı (çevrimdışıysa süre dolunca false).
+  Future<bool> flush() async {
+    try {
+      await _db.waitForPendingWrites().timeout(const Duration(seconds: 8));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Çıkışta bu telefondaki bulut önbelleğini siler; başka hesap eski firmanın verisini göremez.
+  /// [close]'dan sonra çağrılır; sonraki erişimde Firestore yeniden kurulur.
+  Future<void> wipe() async {
+    try {
+      await _db.terminate();
+      await _db.clearPersistence();
+    } catch (e) {
+      _log(e);
+    }
   }
 
   @override

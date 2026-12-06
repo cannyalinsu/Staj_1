@@ -14,6 +14,7 @@ import '../../domain/posting.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_store.dart';
 import '../services/ledger_store.dart';
+import '../services/pdf_service.dart' show clearShared;
 import '../services/sqlite_store.dart';
 import 'demo_data.dart';
 
@@ -104,11 +105,17 @@ class Ledger extends ChangeNotifier {
     await _use(FirestoreStore(user.uid));
   }
 
-  /// Çıkış: bu telefondaki kipe döner (bulut verisi silinmez).
-  Future<void> signOut() async {
+  /// Çıkış: bu telefondaki kipe döner; bulut verisi silinmez ama telefondaki önbelleği ve paylaşım
+  /// dosyaları silinir. Gönderilmemiş değişiklik varsa ([force] değilse) çıkmaz, false döner.
+  Future<bool> signOut({bool force = false}) async {
+    final s = _store;
+    if (!force && s is FirestoreStore && !await s.flush()) return false;
     await _local.setSetting('mode', null);
-    await _auth?.signOut();
     await _use(_local);
+    await _auth?.signOut();
+    if (s is FirestoreStore) await s.wipe();
+    await clearShared();
+    return true;
   }
 
   Company company(String id) => _companies.firstWhere((c) => c.id == id);
@@ -248,7 +255,7 @@ class Ledger extends ChangeNotifier {
   /// Bu telefondaki veriyi siler; bulut kipindeyse çıkış yapar.
   Future<void> reset() async {
     if (cloud) {
-      await signOut();
+      await signOut(force: true);
       return;
     }
     await _local.clear();

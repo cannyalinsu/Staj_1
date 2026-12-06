@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../../data/repositories/ledger.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/parts.dart';
+import '../../settings/views/settings_sheet.dart' show signOutFlow;
 import 'auth_screen.dart';
 
 /// İlk açılış: rol seçimi ya da örnek verilerle deneme.
@@ -179,7 +180,7 @@ class RoleScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: TextButton(
-                onPressed: ledger.signOut,
+                onPressed: () => signOutFlow(context),
                 style: TextButton.styleFrom(foregroundColor: p.accent, minimumSize: const Size(48, 48)),
                 child: Text('Başka hesapla gir', style: AppText.body.copyWith(fontWeight: FontWeight.w700)),
               ),

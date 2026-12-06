@@ -29,10 +29,31 @@ Future<pw.ThemeData> _fonts() async => _theme ??= pw.ThemeData.withFont(
 String _tl(double v) => tl(v, symbol: false);
 String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
-/// Dosyayı geçici klasöre yazıp paylaşım penceresini açar.
+Future<Directory> _shareDir() async => Directory(p.join((await getTemporaryDirectory()).path, 'paylasim'));
+
+/// Paylaşılan mali dosyaları (PDF, XML, CSV) önbellekten siler. Açılışta, çıkışta ve her yeni paylaşımda çağrılır;
+/// paylaşımdan hemen sonra silinmez çünkü alan uygulama dosyayı geç okuyabilir.
+Future<void> clearShared() async {
+  try {
+    final dir = await _shareDir();
+    if (await dir.exists()) await dir.delete(recursive: true);
+    // Eski sürümler doğrudan geçici klasöre yazıyordu.
+    await for (final f in dir.parent.list()) {
+      if (f is File && RegExp(r'\.(pdf|xml|csv)$').hasMatch(f.path)) await f.delete();
+    }
+  } catch (_) {}
+}
+
+/// Paylaşım için yeni dosya yolu; öncekiler silinir.
+Future<File> shareTarget(String name) async {
+  await clearShared();
+  final dir = await (await _shareDir()).create(recursive: true);
+  return File(p.join(dir.path, name.replaceAll(RegExp(r'[^\w.\-çğıöşüÇĞİÖŞÜ]+'), '_')));
+}
+
+/// Dosyayı paylaşım klasörüne yazıp paylaşım penceresini açar.
 Future<void> shareFile(List<int> bytes, String name, String mime, {String? title}) async {
-  final dir = await getTemporaryDirectory();
-  final file = File(p.join(dir.path, name.replaceAll(RegExp(r'[^\w.\-çğıöşüÇĞİÖŞÜ]+'), '_')));
+  final file = await shareTarget(name);
   await file.writeAsBytes(bytes);
   await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: mime)], title: title));
 }

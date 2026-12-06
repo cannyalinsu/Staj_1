@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'data/repositories/ledger.dart';
 import 'data/services/auth_service.dart';
+import 'data/services/pdf_service.dart' show clearShared;
 import 'data/services/scan_service.dart';
 import 'data/services/sqlite_store.dart';
 import 'ui/app.dart';
@@ -15,6 +16,7 @@ Future<void> main() async {
   final ledger = Ledger(await SqliteStore.open(), auth);
   await ledger.start();
   final scan = ScanService();
+  clearShared();
   // Kayda bağlanmamış görüntüleri temizle (yalnız yerel kipte: bulutta liste geç gelir).
   if (!ledger.cloud) scan.sweep({for (final d in ledger.docs) ?d.imagePath});
   runApp(

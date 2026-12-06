@@ -1,12 +1,9 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../../data/repositories/ledger.dart';
+import '../../../../data/services/pdf_service.dart' show shareTarget;
 import '../../../../domain/export.dart';
 import '../../../../domain/models/document.dart';
 import '../../../../domain/money.dart';
@@ -25,10 +22,8 @@ class ExportScreen extends StatelessWidget {
     final ledger = context.read<Ledger>();
     final company = ledger.company(companyId);
     final csv = journalCsv(docs, company, ledger.posting);
-    final dir = await getTemporaryDirectory();
     final now = DateTime.now();
-    final safe = company.name.replaceAll(RegExp(r'[^\wçğıöşüÇĞİÖŞÜ]+'), '_');
-    final file = File(p.join(dir.path, 'yevmiye_${safe}_${now.year}${now.month.toString().padLeft(2, '0')}.csv'));
+    final file = await shareTarget('yevmiye_${company.name}_${now.year}${now.month.toString().padLeft(2, '0')}.csv');
     await file.writeAsString(csv);
     final r = await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'text/csv')], title: 'Yevmiye aktarımı'));
     if (!context.mounted || r.status == ShareResultStatus.dismissed) return;
