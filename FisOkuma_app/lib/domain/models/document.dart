@@ -346,4 +346,4 @@ class Doc {
   }
 }
 
-const _keys = {'companyId', 'direction', 'type', 'status', 'source', 'partyName', 'partyTaxId', 'buyerTaxId', 'number', 'zNo', 'ettn', 'date', 'lines', 'total', 'payment', 'category', 'imagePath', 'hasImage', 'note', 'uncertain', 'createdAt'};
+const _keys = {'items', 'partyAddress', 'partyTaxOffice', 'companyId', 'direction', 'type', 'status', 'source', 'partyName', 'partyTaxId', 'buyerTaxId', 'number', 'zNo', 'ettn', 'date', 'lines', 'total', 'payment', 'category', 'imagePath', 'hasImage', 'note', 'uncertain', 'createdAt'};

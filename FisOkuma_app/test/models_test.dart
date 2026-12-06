@@ -45,6 +45,21 @@ void main() {
     expect(back.toMap(), containsPair('yeniAlan', 'v2'));
   });
 
+  test('belge: fatura kalemleri ve adres silinince kayıtta geri gelmez', () {
+    final doc = Doc(
+      companyId: 'c1', partyTaxId: '1234567890', date: d, total: 120, payment: Payment.card, createdAt: d,
+      lines: const [VatLine(rate: 20, base: 100, vat: 20)], direction: Direction.sale,
+      items: const [InvoiceItem(name: 'Danışmanlık', price: 100)], partyAddress: 'Kadıköy', partyTaxOffice: 'Kadıköy',
+    );
+    final saved = Doc.fromMap('1', doc.toMap());
+    expect(saved.extra, isEmpty, reason: 'dolu belgede hiçbir alan bilinmeyen sayılmamalı');
+    final cleared = Doc.fromMap('1', saved.copyWith(items: const [], partyAddress: '', partyTaxOffice: '').toMap());
+    expect(cleared.items, isEmpty);
+    expect(cleared.partyAddress, '');
+    expect(cleared.partyTaxOffice, '');
+    expect(cleared.extra, isEmpty, reason: 'bilinen alan bilinmeyen sayılmamalı');
+  });
+
   test('bilinen alan, eski kopyasının üstüne yazılır', () {
     final c = Company.fromMap('c1', {...const Company(name: 'A', taxId: '1').toMap()});
     expect(c.copyWith(name: 'Z').toMap()['name'], 'Z');
