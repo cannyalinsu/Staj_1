@@ -7,15 +7,16 @@ kullanılacak kontrol listesi: [../GUVENLIK_VE_TEST_REHBERI.md](../GUVENLIK_VE_T
 
 | Ne | Komut |
 |---|---|
-| Birim ve widget testleri (124 test, 1 bilerek atlanıyor) | `flutter test` |
+| Birim ve widget testleri (138 test, 1 bilerek atlanıyor) | `flutter test` |
 | Fiş/fatura okuma, cihazda (6 belge × 3) | `python tool/make_fixtures.py <geçici klasör>` (Pillow, qrcode gerekir), sonra `flutter test integration_test/scan_test.dart -d <cihaz>` |
+| Gerçek fiş fotoğrafları, cihazda (Commons, 2 belge × 3) | `python tool/real_fixtures.py`, sonra `flutter test integration_test/real_scan_test.dart -d <cihaz>` |
 | Çıkışta önbellek ve dosya temizliği, cihazda gerçek Firebase | `flutter test integration_test/signout_test.dart -d <cihaz>` |
 | Firma ve hesap silme, canlı kurallarla | `flutter test integration_test/account_delete_test.dart -d <cihaz>` |
 | Kural saldırı denemesi (58 durum) | `MIZAN_TEST_PASSWORD=... node tool/rules_attack.mjs android/app/google-services.json` |
 | Kuralları yükleme | `firebase deploy --only firestore:rules` |
 
 Notlar:
-- `integration_test/fixtures.g.dart` üretilen dosyadır, git dışındadır.
+- `integration_test/fixtures.g.dart` ve `real.g.dart` üretilen dosyalardır, git dışındadır (gerçek fotoğraflar CC BY-SA 4.0).
 - App Check zorunlu kılınınca cihaz testleri için emülatörün hata ayıklama jetonu konsola eklenmeli.
 
 ## Ne yapıldı
@@ -35,6 +36,12 @@ Notlar:
 - Ondalıktan sonra boşluk.
 - `N0` okunan fiş/Z no.
 - Eğik fotoğrafta satır birleştirme (`lib/domain/ocr_rows.dart`).
+
+**Gerçek fiş fotoğraflarında bulunan OCR hataları** (`test/real_ocr_test.dart`; üretilmiş fişlerde hiç çıkmamıştı)
+- Çizgili sıfırlı (Ø) yazıcı: sıfır 8 ya da 9 okunuyor (`98/82/2816`, `*4,98`). Geçersiz tarih ve KDV ile tutmayan tutar, 8/9 → 0 adaylarıyla onarılıyor; yalnız tek aday tutarsa. Onarılan alan "emin değil" işaretli.
+- Nokta vuruşlu baskı: virgül `:` okunuyor (`15:99`); saat olamayan değer tutar sayılıyor. "Toplam" etiketleri hiç okunmuyor: toplam ödeme satırından, oran metindeki KDV tutarından bulunuyor.
+- `TOP` ve tek başına `KDV` (OCR'da `KDŲ`) etiketleri.
+- Onarılamayanlar: geçerli ama yanlış okunan yıl (2018 → 2012) ve `B047` okunan fiş no. Bunları kullanıcı fotoğrafla karşılaştırarak düzeltir.
 
 **Güvenlik ve yayın hazırlığı**
 

@@ -47,3 +47,4 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 integration_test/fixtures.g.dart
+integration_test/real.g.dart
