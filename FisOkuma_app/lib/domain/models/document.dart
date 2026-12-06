@@ -1,4 +1,5 @@
 import '../money.dart';
+import 'extra.dart';
 
 /// Belge türü. [badge] listelerdeki harf rozeti.
 enum DocType {
@@ -170,7 +171,11 @@ class Doc {
     this.partyAddress = '',
     this.partyTaxOffice = '',
     required this.createdAt,
+    this.extra = const {},
   });
+
+  /// Bu sürümün tanımadığı alanlar (bkz. [unknownFields]).
+  final Map<String, Object?> extra;
 
   final String? id;
   final String companyId;
@@ -249,6 +254,7 @@ class Doc {
     String? partyAddress,
     String? partyTaxOffice,
   }) => Doc(
+    extra: extra,
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
     direction: direction ?? this.direction,
@@ -278,6 +284,7 @@ class Doc {
 
   /// Depolama biçimi (sqlite ve Firestore aynı alanları kullanır).
   Map<String, Object?> toMap() => {
+    ...extra,
     'companyId': companyId,
     'direction': direction.name,
     'type': type.name,
@@ -309,6 +316,7 @@ class Doc {
     T pick<T extends Enum>(List<T> values, Object? name, T fallback) =>
         values.where((v) => v.name == name).firstOrNull ?? fallback;
     return Doc(
+      extra: unknownFields(m, _keys),
       id: id,
       companyId: m['companyId'] as String,
       direction: pick(Direction.values, m['direction'], Direction.purchase),
@@ -337,3 +345,5 @@ class Doc {
     );
   }
 }
+
+const _keys = {'companyId', 'direction', 'type', 'status', 'source', 'partyName', 'partyTaxId', 'buyerTaxId', 'number', 'zNo', 'ettn', 'date', 'lines', 'total', 'payment', 'category', 'imagePath', 'hasImage', 'note', 'uncertain', 'createdAt'};

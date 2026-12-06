@@ -1,3 +1,5 @@
+import 'extra.dart';
+
 /// Cari hareket: müşteriden tahsilat ya da satıcıya ödeme.
 enum MoveKind {
   collection('Tahsilat'),
@@ -45,7 +47,11 @@ class Move {
     this.status = PaperStatus.open,
     this.settledAt,
     this.note = '',
+    this.extra = const {},
   });
+
+  /// Bu sürümün tanımadığı alanlar (bkz. [unknownFields]).
+  final Map<String, Object?> extra;
 
   final String? id;
   final String companyId;
@@ -80,6 +86,7 @@ class Move {
   };
 
   Move copyWith({String? id, PaperStatus? status, DateTime? Function()? settledAt}) => Move(
+    extra: extra,
     id: id ?? this.id,
     companyId: companyId,
     kind: kind,
@@ -96,6 +103,7 @@ class Move {
   );
 
   Map<String, Object?> toMap() => {
+    ...extra,
     'companyId': companyId,
     'kind': kind.name,
     'method': method.name,
@@ -115,6 +123,7 @@ class Move {
     T pick<T extends Enum>(List<T> values, Object? name, T fallback) =>
         values.where((v) => v.name == name).firstOrNull ?? fallback;
     return Move(
+      extra: unknownFields(m, _keys),
       id: id,
       companyId: m['companyId'] as String,
       kind: pick(MoveKind.values, m['kind'], MoveKind.collection),
@@ -134,3 +143,5 @@ class Move {
 
 String partyKeyOf(String? taxId, String? name) =>
     taxId != null && taxId.trim().isNotEmpty ? taxId.trim() : (name ?? '').trim().toLowerCase();
+
+const _keys = {'companyId', 'kind', 'method', 'partyName', 'partyTaxId', 'date', 'amount', 'due', 'ref', 'status', 'settledAt', 'note'};

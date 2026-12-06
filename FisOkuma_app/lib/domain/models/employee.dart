@@ -1,3 +1,5 @@
+import 'extra.dart';
+
 /// Personel kartı. Ücret aylık brüt; ay içinde giren/çıkanın günü orantılanır.
 class Employee {
   const Employee({
@@ -10,7 +12,11 @@ class Employee {
     required this.start,
     this.end,
     this.incentive = true,
+    this.extra = const {},
   });
+
+  /// Bu sürümün tanımadığı alanlar (bkz. [unknownFields]).
+  final Map<String, Object?> extra;
 
   final String? id;
   final String companyId;
@@ -39,6 +45,7 @@ class Employee {
   }
 
   Employee copyWith({String? id}) => Employee(
+    extra: extra,
     id: id ?? this.id,
     companyId: companyId,
     name: name,
@@ -51,6 +58,7 @@ class Employee {
   );
 
   Map<String, Object?> toMap() => {
+    ...extra,
     'companyId': companyId,
     'name': name,
     'tckn': tckn,
@@ -62,6 +70,7 @@ class Employee {
   };
 
   factory Employee.fromMap(String id, Map<String, Object?> m) => Employee(
+    extra: unknownFields(m, _keys),
     id: id,
     companyId: m['companyId'] as String,
     name: m['name'] as String? ?? '',
@@ -73,3 +82,5 @@ class Employee {
     incentive: m['incentive'] != false,
   );
 }
+
+const _keys = {'companyId', 'name', 'tckn', 'title', 'gross', 'start', 'end', 'incentive'};

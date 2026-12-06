@@ -1,3 +1,5 @@
+import 'extra.dart';
+
 enum BookType {
   balance('Bilanço esası'),
   business('İşletme hesabı'),
@@ -19,7 +21,11 @@ class Company {
     this.memberUids = const [],
     this.address = '',
     this.taxOffice = '',
+    this.extra = const {},
   });
+
+  /// Bu sürümün tanımadığı alanlar (bkz. [unknownFields]).
+  final Map<String, Object?> extra;
 
   final String? id;
   final String name;
@@ -36,6 +42,7 @@ class Company {
   final String taxOffice;
 
   Company copyWith({String? id, String? name, String? taxId, BookType? bookType, bool? hasCar, String? address, String? taxOffice}) => Company(
+    extra: extra,
     id: id ?? this.id,
     name: name ?? this.name,
     taxId: taxId ?? this.taxId,
@@ -48,6 +55,7 @@ class Company {
   );
 
   Map<String, Object?> toMap() => {
+    ...extra,
     'name': name,
     'taxId': taxId,
     'bookType': bookType.name,
@@ -59,6 +67,7 @@ class Company {
   };
 
   factory Company.fromMap(String id, Map<String, Object?> m) => Company(
+    extra: unknownFields(m, _keys),
     id: id,
     name: m['name'] as String? ?? '',
     taxId: m['taxId'] as String? ?? '',
@@ -70,3 +79,5 @@ class Company {
     taxOffice: m['taxOffice'] as String? ?? '',
   );
 }
+
+const _keys = {'name', 'taxId', 'bookType', 'hasCar', 'advisorUid', 'memberUids', 'address', 'taxOffice'};

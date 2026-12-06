@@ -1,4 +1,5 @@
 import '../money.dart';
+import 'extra.dart';
 
 enum DepMethod {
   straight('Normal'),
@@ -27,7 +28,11 @@ class Asset {
     required this.life,
     this.method = DepMethod.straight,
     this.docId,
+    this.extra = const {},
   });
+
+  /// Bu sürümün tanımadığı alanlar (bkz. [unknownFields]).
+  final Map<String, Object?> extra;
 
   final String? id;
   final String companyId;
@@ -67,6 +72,7 @@ class Asset {
   double accumulated(int year) => r2(schedule().where((s) => s.$1 <= year).fold(0.0, (a, s) => a + s.$2));
 
   Asset copyWith({String? id}) => Asset(
+    extra: extra,
     id: id ?? this.id,
     companyId: companyId,
     name: name,
@@ -78,6 +84,7 @@ class Asset {
   );
 
   Map<String, Object?> toMap() => {
+    ...extra,
     'companyId': companyId,
     'name': name,
     'cost': cost,
@@ -88,6 +95,7 @@ class Asset {
   };
 
   factory Asset.fromMap(String id, Map<String, Object?> m) => Asset(
+    extra: unknownFields(m, _keys),
     id: id,
     companyId: m['companyId'] as String,
     name: m['name'] as String? ?? '',
@@ -98,3 +106,5 @@ class Asset {
     docId: m['docId'] as String?,
   );
 }
+
+const _keys = {'companyId', 'name', 'cost', 'date', 'life', 'method', 'docId'};
