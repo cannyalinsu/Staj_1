@@ -13,6 +13,7 @@ import '../../domain/models/document.dart';
 import '../../domain/models/employee.dart';
 import '../../domain/models/move.dart';
 import '../../domain/posting.dart';
+import '../../domain/reminders.dart' as rem;
 import '../services/auth_service.dart';
 import '../services/firestore_store.dart';
 import '../services/ledger_store.dart';
@@ -75,10 +76,7 @@ class Ledger extends ChangeNotifier {
   /// Bulutta ilk veriler gelmeden boş ekran yerine bekleme gösterilir.
   bool get syncing => _store is FirestoreStore && !(_store as FirestoreStore).ready;
 
-  PostingConfig get posting => PostingConfig(
-    kkegAccount: _settings['kkeg'] ?? '689',
-    cardAccount: _settings['card'] ?? '309',
-  );
+  PostingConfig get posting => PostingConfig(kkegAccount: _settings['kkeg'] ?? '689', cardAccount: _settings['card'] ?? '309');
 
   Future<void> load() async {
     _companies = await _store.companies();
@@ -127,7 +125,10 @@ class Ledger extends ChangeNotifier {
   Future<String?> deleteAccount(String password) async {
     final s = _store, auth = _auth;
     if (s is! FirestoreStore || auth == null) return 'Hesap yalnız hesapla girildiğinde silinebilir.';
-    final owned = [for (final c in _companies) if (c.isResponsible(uid)) c.name];
+    final owned = [
+      for (final c in _companies)
+        if (c.isResponsible(uid)) c.name,
+    ];
     if (owned.isNotEmpty) return 'Önce sorumlusu olduğun firmaları sil: ${owned.join(', ')}.';
     // Silinince kuyrukta bekleyen yazmalar (belgeler, görseller) reddedilir ve önbellekle birlikte kaybolur.
     if (!await s.flush()) return 'Gönderilmemiş değişiklikler var. İnternete bağlanıp hepsi gönderilince tekrar dene.';
@@ -151,8 +152,7 @@ class Ledger extends ChangeNotifier {
   Doc? doc(String id) => _docs.where((d) => d.id == id).firstOrNull;
 
   /// Firmanın belgeleri, yeniden eskiye.
-  List<Doc> docsOf(String companyId) =>
-      _docs.where((d) => d.companyId == companyId).toList()..sort(_newestFirst);
+  List<Doc> docsOf(String companyId) => _docs.where((d) => d.companyId == companyId).toList()..sort(_newestFirst);
 
   List<Doc> queueOf(String companyId) => docsOf(companyId).where((d) => d.status.inQueue).toList();
 
@@ -164,11 +164,9 @@ class Ledger extends ChangeNotifier {
       _employees.where((e) => e.companyId == companyId).toList()..sort((a, b) => a.start.compareTo(b.start));
 
   /// Tahsilat ve ödemeler, yeniden eskiye.
-  List<Move> movesOf(String companyId) =>
-      _moves.where((m) => m.companyId == companyId).toList()..sort((a, b) => b.date.compareTo(a.date));
+  List<Move> movesOf(String companyId) => _moves.where((m) => m.companyId == companyId).toList()..sort((a, b) => b.date.compareTo(a.date));
 
-  List<Issue> issues(Doc d) =>
-      checkDoc(d, company: company(d.companyId), others: _docs.where((o) => o.companyId == d.companyId));
+  List<Issue> issues(Doc d) => checkDoc(d, company: company(d.companyId), others: _docs.where((o) => o.companyId == d.companyId));
 
   Future<void> setRole(Role? r) => _set('role', r?.name);
 
@@ -182,6 +180,21 @@ class Ledger extends ChangeNotifier {
 
   /// null: varsayılana döner.
   Future<void> setExportLayout(ExportLayout? l) => _set('exportLayout', l?.encode());
+
+  /// Ay sonu ve beyan son günü hatırlatmaları; varsayılan açık.
+  bool get remindersOn => _settings['reminders'] != '0';
+  Future<void> setRemindersOn(bool on) => _set('reminders', on ? null : '0');
+
+  /// Bildirim izni bir kez sorulur.
+  bool get remindersAsked => _settings['remindersAsked'] == '1';
+  Future<void> setRemindersAsked() => _set('remindersAsked', '1');
+
+  /// Role göre kurulacak hatırlatmalar (ayar kapalı olsa da hesaplanır; ayarlar ekranı sıradakini gösterir).
+  List<rem.Reminder> reminders(DateTime now) => switch (role) {
+    Role.advisor => rem.reminders(now: now, advisor: true, docs: _docs),
+    Role.client when myCompany != null => rem.reminders(now: now, advisor: false, docs: docsOf(myCompany!.id!)),
+    _ => const [],
+  };
 
   /// Yeni firmada bulut üyeliği role göre yazılır (kurallar bunu ister).
   Future<String> saveCompany(Company c, {bool mine = false}) async {

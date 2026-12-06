@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../data/repositories/ledger.dart';
+import '../../../../domain/calendar.dart' show monthNames;
 import '../../../../domain/posting.dart';
 import '../../../../domain/tax_rules.dart';
 import '../../../core/themes/app_theme.dart';
@@ -10,11 +11,8 @@ import '../../start/views/invite_sheets.dart';
 import '../../../../data/services/firestore_store.dart';
 import 'privacy_screen.dart';
 
-Future<void> showSettings(BuildContext context) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  builder: (_) => const _SettingsSheet(),
-);
+Future<void> showSettings(BuildContext context) =>
+    showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => const _SettingsSheet());
 
 class _SettingsSheet extends StatelessWidget {
   const _SettingsSheet();
@@ -55,8 +53,14 @@ class _SettingsSheet extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: AppText.row.copyWith(color: tone ?? p.ink, fontWeight: FontWeight.w600)),
-                  Text(text, style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500)),
+                  Text(
+                    title,
+                    style: AppText.row.copyWith(color: tone ?? p.ink, fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    text,
+                    style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500),
+                  ),
                 ],
               ),
             ),
@@ -69,7 +73,9 @@ class _SettingsSheet extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(28, 8, 24, 8),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: AppText.row.copyWith(color: p.ink, fontSize: 15))),
+          Expanded(
+            child: Text(label, style: AppText.row.copyWith(color: p.ink, fontSize: 15)),
+          ),
           SegmentedButton<String>(
             segments: [for (final o in options) ButtonSegment(value: o, label: Text(o))],
             selected: {value},
@@ -86,21 +92,26 @@ class _SettingsSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Ayarlar', textAlign: TextAlign.center, style: AppText.title.copyWith(color: p.ink, fontSize: 19)),
+            Text(
+              'Ayarlar',
+              textAlign: TextAlign.center,
+              style: AppText.title.copyWith(color: p.ink, fontSize: 19),
+            ),
             const SizedBox(height: 8),
             if (!advisor && ledger.myCompany != null)
               row('Firma bilgisi', '${ledger.myCompany!.name} · ${ledger.myCompany!.bookType.label}', () {
                 Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(builder: (_) => CompanyFormScreen(company: ledger.myCompany, mine: true)),
-                );
+                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => CompanyFormScreen(company: ledger.myCompany, mine: true)));
               }),
             if (advisor) ...[
-              accounts('KKEG hesabı', cfg.kkegAccount, const ['689', '900'],
-                  (v) => PostingConfig(kkegAccount: v, cardAccount: cfg.cardAccount)),
-              accounts('Kredi kartı hesabı', cfg.cardAccount, const ['300', '309'],
-                  (v) => PostingConfig(kkegAccount: cfg.kkegAccount, cardAccount: v)),
+              accounts('KKEG hesabı', cfg.kkegAccount, const [
+                '689',
+                '900',
+              ], (v) => PostingConfig(kkegAccount: v, cardAccount: cfg.cardAccount)),
+              accounts('Kredi kartı hesabı', cfg.cardAccount, const [
+                '300',
+                '309',
+              ], (v) => PostingConfig(kkegAccount: cfg.kkegAccount, cardAccount: v)),
             ],
             if (ledger.cloud && !advisor && ledger.myCompany != null)
               ledger.myCompany!.advisorUid == null
@@ -110,29 +121,19 @@ class _SettingsSheet extends StatelessWidget {
                     })
                   : row('Müşavir bağlı', 'Gönderdiğin belgeler müşavirinin kuyruğuna düşer', () {}),
             if (!ledger.cloud)
-              row(
-                advisor ? 'Mükellef gözüyle bak' : 'Müşavir gözüyle bak',
-                'Hesapsız kipte iki rol aynı telefonda çalışır',
-                () {
-                  Navigator.pop(context);
-                  ledger.setRole(advisor ? Role.client : Role.advisor);
-                },
-              ),
+              row(advisor ? 'Mükellef gözüyle bak' : 'Müşavir gözüyle bak', 'Hesapsız kipte iki rol aynı telefonda çalışır', () {
+                Navigator.pop(context);
+                ledger.setRole(advisor ? Role.client : Role.advisor);
+              }),
+            _RemindersRow(ledger: ledger),
             row('Aydınlatma metni', 'Kişisel verilerin nasıl işlendiği', () {
               Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PrivacyScreen()));
             }),
-            if (ledger.cloud)
-              ...[
-                row('Çıkış yap', ledger.email ?? '', () => signOutFlow(context), tone: p.err),
-                row('Hesabı sil', 'Giriş hesabın ve üyeliklerin kalıcı olarak silinir', () => deleteAccountFlow(context), tone: p.err),
-              ]
-            else
-              row(
-                ledger.isDemo ? 'Örnek veriyi sil' : 'Her şeyi sil',
-                'Baştan başla',
-                () => _reset(context),
-                tone: p.err,
-              ),
+            if (ledger.cloud) ...[
+              row('Çıkış yap', ledger.email ?? '', () => signOutFlow(context), tone: p.err),
+              row('Hesabı sil', 'Giriş hesabın ve üyeliklerin kalıcı olarak silinir', () => deleteAccountFlow(context), tone: p.err),
+            ] else
+              row(ledger.isDemo ? 'Örnek veriyi sil' : 'Her şeyi sil', 'Baştan başla', () => _reset(context), tone: p.err),
             Padding(
               padding: const EdgeInsets.fromLTRB(28, 12, 28, 16),
               child: Text(
@@ -169,7 +170,9 @@ Future<void> signOutFlow(BuildContext context) async {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Gönderilmemiş değişiklikler var'),
-        content: const Text('Bazı değişiklikler henüz buluta ulaşmadı. İnternete bağlanıp tekrar dene; yine de çıkarsan bu değişiklikler kaybolur.'),
+        content: const Text(
+          'Bazı değişiklikler henüz buluta ulaşmadı. İnternete bağlanıp tekrar dene; yine de çıkarsan bu değişiklikler kaybolur.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yine de çık')),
@@ -255,6 +258,51 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           child: Text(_busy ? 'Siliniyor' : 'Hesabı sil'),
         ),
       ],
+    );
+  }
+}
+
+/// Hatırlatma anahtarı; açıkken sıradaki hatırlatmayı gösterir.
+class _RemindersRow extends StatelessWidget {
+  const _RemindersRow({required this.ledger});
+  final Ledger ledger;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MizanPalette.of(context);
+    final next = ledger.reminders(DateTime.now()).firstOrNull;
+    final text = !ledger.remindersOn
+        ? 'Kapalı'
+        : next == null
+        ? 'Yakında hatırlatma yok'
+        : 'Sıradaki: ${next.at.day} ${monthNames[next.at.month - 1]} · ${next.title}';
+    return MergeSemantics(
+      child: InkWell(
+        onTap: () => ledger.setRemindersOn(!ledger.remindersOn),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(28, 8, 18, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Hatırlatmalar',
+                      style: AppText.row.copyWith(color: p.ink, fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      text,
+                      style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(value: ledger.remindersOn, onChanged: ledger.setRemindersOn),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

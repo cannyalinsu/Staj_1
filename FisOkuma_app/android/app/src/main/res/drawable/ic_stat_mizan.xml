@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bildirim çubuğu simgesi: uygulama simgesindeki fiş, kenar boşluğu kırpılmış. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="60" android:viewportHeight="60"
+    android:tint="#FFFFFF">
+    <group android:translateX="-24" android:translateY="-22">
+        <path android:fillType="evenOdd" android:fillColor="#FFFFFF" android:pathData="M34,26 H74 V78 l-5,-4 -5,4 -5,-4 -5,4 -5,-4 -5,4 -5,-4 -5,4 Z M41,35 H59 V39.5 H41 Z M41,45 H67 V49.5 H41 Z M41,57 H67 V60.5 H41 Z M41,64 H67 V67.5 H41 Z" />
+    </group>
+</vector>

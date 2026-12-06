@@ -6,6 +6,7 @@ import 'data/repositories/ledger.dart';
 import 'data/services/auth_service.dart';
 import 'data/services/cloud_init.dart';
 import 'data/services/pdf_service.dart' show clearShared;
+import 'data/services/reminder_service.dart';
 import 'data/services/scan_service.dart';
 import 'data/services/sqlite_store.dart';
 import 'data/services/update_check.dart';
@@ -18,6 +19,9 @@ Future<void> main() async {
   final auth = await tryCloud(initCloud, AuthService.new);
   final ledger = Ledger(await SqliteStore.open(), auth);
   await ledger.start();
+  // Ay sonu ve KDV son günü hatırlatmaları; uygulama öne geldikçe sayılar tazelenir.
+  final reminders = ReminderScheduler(ledger, LocalReminders());
+  AppLifecycleListener(onResume: reminders.sync);
   final scan = ScanService();
   clearShared();
   // Kayda bağlanmamış görüntüleri temizle (yalnız yerel kipte). Bulut kipinde görsel, sunucu kabul edince
