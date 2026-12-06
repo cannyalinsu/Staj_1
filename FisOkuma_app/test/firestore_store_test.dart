@@ -35,6 +35,26 @@ void main() {
     await store.close();
   });
 
+  test('sunucu görseli reddederse telefondaki kopya silinmez', () async {
+    final file = File('${tmp.path}/fis.jpg')..writeAsBytesSync(img.encodeJpg(img.Image(width: 40, height: 60)));
+    // Görsel yazmayı reddeden kurallar (ör. App Check ya da onaylı belge).
+    const rules = '''
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{u} { allow read, write: if true; }
+    match /companies/{c} { allow read, write: if true; }
+    match /companies/{c}/docs/{d} { allow read, write: if true; }
+  }
+}''';
+    final store = FirestoreStore('u1', db: FakeFirebaseFirestore(securityRules: rules, authObject: Stream.value({'uid': 'u1'})));
+    await store.saveDoc(doc(file.path));
+    await pumpEventQueue();
+    expect(store.failedWrites, 1);
+    expect(file.existsSync(), isTrue, reason: 'buluta ulaşmayan görsel telefondan silinmemeli');
+    await store.close();
+  });
+
   test('görsel okunamazsa (buluta gidemezse) telefondaki kopya silinmez', () async {
     final file = File('${tmp.path}/bozuk.jpg')..writeAsBytesSync([1, 2, 3]);
     final store = FirestoreStore('u1', db: FakeFirebaseFirestore());

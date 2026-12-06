@@ -161,12 +161,27 @@ class FirestoreStore implements LedgerStore {
     if (!d.hasImage && path != null && File(path).existsSync()) {
       final bytes = await compressForCloud(path);
       if (bytes != null) {
-        _write(_docsOf(d.companyId).doc(d.id).collection('files').doc('image').set({'data': Blob(bytes), 'at': FieldValue.serverTimestamp()}));
-        // Yazma Firestore'un kalıcı kuyruğunda (çevrimdışıyken de); telefondaki kopyaya gerek kalmadı.
-        // Görsel bundan sonra buluttan (ya da Firestore önbelleğinden) gelir.
-        _localPaths.remove(d.id);
-        await File(path).delete();
-        doc = d.copyWith(hasImage: true, imagePath: () => null);
+        final ref = _docsOf(d.companyId).doc(d.id);
+        // Telefondaki kopya yalnız sunucu görseli kabul edince silinir; reddederse (kurallar, App Check)
+        // kopya kalır ve belge "görsel yok" olarak düzeltilir. Uygulama onaydan önce kapanırsa kopya
+        // telefonda kalır (kaybolmaz), yazma Firestore'un kalıcı kuyruğunda bekler.
+        ref.collection('files').doc('image').set({'data': Blob(bytes), 'at': FieldValue.serverTimestamp()}).then(
+          (_) async {
+            if (_localPaths[d.id] == path) _localPaths.remove(d.id);
+            final cur = _docMap[d.companyId]?[d.id];
+            if (cur?.imagePath == path) _docMap[d.companyId]![d.id!] = cur!.copyWith(imagePath: () => null);
+            final f = File(path);
+            if (await f.exists()) await f.delete();
+          },
+          onError: (Object e) {
+            failedWrites++;
+            _log(e);
+            final cur = _docMap[d.companyId]?[d.id];
+            if (cur != null) _docMap[d.companyId]![d.id!] = cur.copyWith(hasImage: false);
+            _write(ref.update({'hasImage': false}));
+          },
+        );
+        doc = d.copyWith(hasImage: true);
       }
     }
     (_docMap[d.companyId] ??= {})[d.id!] = doc;
