@@ -19,7 +19,7 @@ import '../../doc/views/doc_screen.dart';
 /// Onaylanan belgelerin yevmiye dosyası.
 class ExportScreen extends StatelessWidget {
   const ExportScreen({super.key, required this.companyId});
-  final int companyId;
+  final String companyId;
 
   Future<void> _export(BuildContext context, List<Doc> docs) async {
     final ledger = context.read<Ledger>();

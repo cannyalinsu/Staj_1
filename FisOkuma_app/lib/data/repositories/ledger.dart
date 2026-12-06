@@ -1,23 +1,52 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/checks.dart';
+import '../../domain/ids.dart';
+import '../../domain/models/asset.dart';
 import '../../domain/models/company.dart';
 import '../../domain/models/document.dart';
 import '../../domain/posting.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_store.dart';
 import '../services/ledger_store.dart';
+import '../services/sqlite_store.dart';
 import 'demo_data.dart';
 
 enum Role { client, advisor }
 
-/// Firmalar, belgeler ve ayarlar. Tüm ekranlar bunu dinler.
+/// Firmalar, belgeler, demirbaşlar ve ayarlar. Tüm ekranlar bunu dinler.
+/// İki kip: bu telefonda (sqlite, deneme) ya da hesapla bulutta (Firestore, iki telefon eşit).
 class Ledger extends ChangeNotifier {
-  Ledger(this._store);
+  Ledger(this._local, this._auth) : _store = _local;
 
-  final LedgerStore _store;
+  final SqliteStore _local;
+  final AuthService? _auth;
+  LedgerStore _store;
+  StreamSubscription<void>? _remote;
   List<Company> _companies = [];
   List<Doc> _docs = [];
+  List<Asset> _assets = [];
   Map<String, String> _settings = {};
   bool loaded = false;
+
+  /// Açılışta: daha önce hesapla girildiyse bulut kipine geçer.
+  Future<void> start() async {
+    final mode = (await _local.settings())['mode'];
+    final user = _auth?.user;
+    if (mode == 'cloud' && user != null) {
+      await _use(FirestoreStore(user.uid));
+    } else {
+      await load();
+    }
+  }
+
+  bool get cloud => _store is FirestoreStore;
+  String? get uid => _auth?.user?.uid;
+  String? get email => _auth?.user?.email;
+  String? get userName => _auth?.user?.displayName;
 
   List<Company> get companies => _companies;
   List<Doc> get docs => _docs;
@@ -30,11 +59,14 @@ class Ledger extends ChangeNotifier {
 
   /// Mükellef rolünde kullanılan firma.
   Company? get myCompany {
-    final id = int.tryParse(_settings['company'] ?? '');
+    final id = _settings['company'];
     return _companies.where((c) => c.id == id).firstOrNull ?? _companies.firstOrNull;
   }
 
   bool get isDemo => _settings['demo'] == '1';
+
+  /// Bulutta ilk veriler gelmeden boş ekran yerine bekleme gösterilir.
+  bool get syncing => _store is FirestoreStore && !(_store as FirestoreStore).ready;
 
   PostingConfig get posting => PostingConfig(
     kkegAccount: _settings['kkeg'] ?? '689',
@@ -44,19 +76,46 @@ class Ledger extends ChangeNotifier {
   Future<void> load() async {
     _companies = await _store.companies();
     _docs = await _store.docs();
+    _assets = await _store.assets();
     _settings = await _store.settings();
     loaded = true;
     notifyListeners();
   }
 
-  Company company(int id) => _companies.firstWhere((c) => c.id == id);
-  Doc? doc(int id) => _docs.where((d) => d.id == id).firstOrNull;
+  Future<void> _use(LedgerStore s) async {
+    await _remote?.cancel();
+    if (_store != _local) await _store.close();
+    _store = s;
+    _remote = s.changes.listen((_) => load());
+    await load();
+  }
+
+  /// Giriş sonrası bulut kipine geçer.
+  Future<void> useCloud() async {
+    final user = _auth?.user;
+    if (user == null) return;
+    await _local.setSetting('mode', 'cloud');
+    await _use(FirestoreStore(user.uid));
+  }
+
+  /// Çıkış: bu telefondaki kipe döner (bulut verisi silinmez).
+  Future<void> signOut() async {
+    await _local.setSetting('mode', null);
+    await _auth?.signOut();
+    await _use(_local);
+  }
+
+  Company company(String id) => _companies.firstWhere((c) => c.id == id);
+  Doc? doc(String id) => _docs.where((d) => d.id == id).firstOrNull;
 
   /// Firmanın belgeleri, yeniden eskiye.
-  List<Doc> docsOf(int companyId) =>
+  List<Doc> docsOf(String companyId) =>
       _docs.where((d) => d.companyId == companyId).toList()..sort(_newestFirst);
 
-  List<Doc> queueOf(int companyId) => docsOf(companyId).where((d) => d.status.inQueue).toList();
+  List<Doc> queueOf(String companyId) => docsOf(companyId).where((d) => d.status.inQueue).toList();
+
+  List<Asset> assetsOf(String companyId) =>
+      _assets.where((a) => a.companyId == companyId).toList()..sort((a, b) => b.date.compareTo(a.date));
 
   List<Issue> issues(Doc d) =>
       checkDoc(d, company: company(d.companyId), others: _docs.where((o) => o.companyId == d.companyId));
@@ -68,21 +127,38 @@ class Ledger extends ChangeNotifier {
     await _set('card', c.cardAccount);
   }
 
-  Future<int> saveCompany(Company c, {bool mine = false}) async {
-    final id = await _store.saveCompany(c);
-    if (mine) await _store.setSetting('company', '$id');
+  /// Yeni firmada bulut üyeliği role göre yazılır (kurallar bunu ister).
+  Future<String> saveCompany(Company c, {bool mine = false}) async {
+    var company = c;
+    if (c.id == null) {
+      final id = newId();
+      company = cloud
+          ? Company(
+              id: id,
+              name: c.name,
+              taxId: c.taxId,
+              bookType: c.bookType,
+              hasCar: c.hasCar,
+              advisorUid: role == Role.advisor ? uid : null,
+              memberUids: role == Role.advisor ? const [] : [uid!],
+            )
+          : c.copyWith(id: id);
+    }
+    await _store.saveCompany(company);
+    if (mine) await _store.setSetting('company', company.id);
     await load();
-    return id;
+    return company.id!;
   }
 
-  Future<int> saveDoc(Doc d) async {
-    final id = await _store.saveDoc(d);
+  Future<String> saveDoc(Doc d) async {
+    final doc = d.id == null ? d.copyWith(id: newId()) : d;
+    await _store.saveDoc(doc);
     await load();
-    return id;
+    return doc.id!;
   }
 
   /// Toplu durum değişimi (gönder, onayla, soru sor).
-  Future<void> setStatus(Iterable<int> ids, DocStatus status, {String? note}) async {
+  Future<void> setStatus(Iterable<String> ids, DocStatus status, {String? note}) async {
     for (final id in ids) {
       final d = doc(id);
       if (d == null) continue;
@@ -91,22 +167,53 @@ class Ledger extends ChangeNotifier {
     await load();
   }
 
-  Future<void> deleteDoc(int id) async {
-    await _store.deleteDoc(id);
+  Future<void> deleteDoc(String id) async {
+    final d = doc(id);
+    if (d != null) await _store.deleteDoc(d);
     await load();
   }
 
-  /// Örnek firmalar ve belgelerle doldurur.
+  Future<void> saveAsset(Asset a) async {
+    await _store.saveAsset(a.id == null ? a.copyWith(id: newId()) : a);
+    await load();
+  }
+
+  Future<void> deleteAsset(Asset a) async {
+    await _store.deleteAsset(a);
+    await load();
+  }
+
+  Future<Uint8List?> image(Doc d) => _store.image(d);
+
+  /// Davet kodu üretir (yalnız bulut kipinde).
+  Future<String?> invite(String companyId, InviteRole role) async {
+    final s = _store;
+    return s is FirestoreStore ? s.createInvite(companyId, role) : null;
+  }
+
+  /// Kodla firmaya katılır; hata metni ya da null.
+  Future<String?> join(String code) async {
+    final s = _store;
+    if (s is! FirestoreStore) return 'Önce hesapla giriş yap.';
+    return s.join(code, asAdvisor: role == Role.advisor);
+  }
+
+  /// Örnek firmalar ve belgelerle doldurur (yalnız bu telefonda).
   Future<void> startDemo(Role r) async {
-    await _store.clear();
-    await seedDemo(_store, DateTime.now());
-    await _store.setSetting('demo', '1');
-    await _store.setSetting('role', r.name);
-    await load();
+    await _local.clear();
+    await seedDemo(_local, DateTime.now());
+    await _local.setSetting('demo', '1');
+    await _local.setSetting('role', r.name);
+    await _use(_local);
   }
 
+  /// Bu telefondaki veriyi siler; bulut kipindeyse çıkış yapar.
   Future<void> reset() async {
-    await _store.clear();
+    if (cloud) {
+      await signOut();
+      return;
+    }
+    await _local.clear();
     await load();
   }
 
@@ -119,10 +226,15 @@ class Ledger extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  @override
+  void dispose() {
+    _remote?.cancel();
+    super.dispose();
+  }
 }
 
 int _newestFirst(Doc a, Doc b) {
-  final da = a.date ?? a.createdAt, db = b.date ?? b.createdAt;
-  final c = db.compareTo(da);
+  final c = b.day.compareTo(a.day);
   return c != 0 ? c : b.createdAt.compareTo(a.createdAt);
 }

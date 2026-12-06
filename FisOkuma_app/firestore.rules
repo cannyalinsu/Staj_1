@@ -1,0 +1,85 @@
+rules_version = '2';
+
+// Mizan veri erişimi (KVKK: her firma yalnız müşaviri ve üyelerince görülür).
+// companies/{cid}                 firma; advisorUid + memberUids
+// companies/{cid}/docs/{id}        fiş/fatura
+// companies/{cid}/docs/{id}/files  sıkıştırılmış görüntü
+// invites/{code}                   davet kodu (müşavir → mükellef ya da tersi)
+// users/{uid}                      rol ve kişisel ayarlar
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function companyData(cid) { return get(/databases/$(db)/documents/companies/$(cid)).data; }
+    function isAdvisorOf(c) { return c.get('advisorUid', null) == me(); }
+    function isMemberOf(c) { return me() in c.get('memberUids', []); }
+    function canSee(c) { return isAdvisorOf(c) || isMemberOf(c); }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    function validInvite(code, cid, role) {
+      let inv = get(/databases/$(db)/documents/invites/$(code)).data;
+      return inv.companyId == cid && inv.role == role && inv.expiresAt > request.time;
+    }
+
+    match /users/{uid} {
+      allow read, write: if signedIn() && me() == uid;
+    }
+
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.createdBy == me()
+        && canSee(companyData(request.resource.data.companyId));
+      allow delete: if signedIn() && resource.data.createdBy == me();
+    }
+
+    match /companies/{cid} {
+      allow read: if signedIn() && canSee(resource.data);
+
+      // Müşavir kendi adına, mükellef kendini tek üye yazarak firma açar.
+      allow create: if signedIn() && (
+        (request.resource.data.advisorUid == me() && request.resource.data.memberUids == [])
+        || (request.resource.data.advisorUid == null && request.resource.data.memberUids == [me()]));
+
+      allow update: if signedIn() && (
+        // Bilgi düzeltme: üyelik alanlarına dokunmadan.
+        (canSee(resource.data) && !changed().hasAny(['advisorUid', 'memberUids']))
+        // Müşavir üyeleri yönetir.
+        || isAdvisorOf(resource.data)
+        // Mükellef müşavirin kodu ile katılır.
+        || (changed().hasOnly(['memberUids', 'usedInvite'])
+            && request.resource.data.memberUids == resource.data.memberUids.concat([me()])
+            && validInvite(request.resource.data.usedInvite, cid, 'member'))
+        // Müşavir mükellefin kodu ile firmayı üstlenir.
+        || (changed().hasOnly(['advisorUid', 'usedInvite'])
+            && resource.data.get('advisorUid', null) == null
+            && request.resource.data.advisorUid == me()
+            && validInvite(request.resource.data.usedInvite, cid, 'advisor')));
+
+      allow delete: if signedIn() && isAdvisorOf(resource.data);
+
+      match /docs/{id} {
+        // Mükellef yalnız taslak ve gönderilmiş durumunu yazabilir; onay müşavirin işi.
+        function clientStatus() { return request.resource.data.status in ['draft', 'sent']; }
+        function clientEditable() { return resource.data.status in ['draft', 'sent', 'question', 'rejected']; }
+
+        allow read: if signedIn() && canSee(companyData(cid));
+        allow create: if signedIn() && (isAdvisorOf(companyData(cid))
+          || (isMemberOf(companyData(cid)) && clientStatus()));
+        allow update: if signedIn() && (isAdvisorOf(companyData(cid))
+          || (isMemberOf(companyData(cid)) && clientEditable() && clientStatus()));
+        allow delete: if signedIn() && (isAdvisorOf(companyData(cid))
+          || (isMemberOf(companyData(cid)) && resource.data.status in ['draft', 'question', 'rejected']));
+
+        match /files/{f} {
+          allow read, write: if signedIn() && canSee(companyData(cid));
+        }
+      }
+
+      // Demirbaşlar ve satış dışı kayıtlar için genel alt koleksiyonlar.
+      match /{sub}/{id} {
+        allow read, write: if signedIn() && sub in ['assets'] && canSee(companyData(cid));
+      }
+    }
+  }
+}

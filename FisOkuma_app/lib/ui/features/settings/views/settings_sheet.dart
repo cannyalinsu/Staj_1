@@ -6,6 +6,8 @@ import '../../../../domain/posting.dart';
 import '../../../../domain/tax_rules.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../start/views/company_form_screen.dart';
+import '../../start/views/invite_sheets.dart';
+import '../../../../data/services/firestore_store.dart';
 
 Future<void> showSettings(BuildContext context) => showModalBottomSheet<void>(
   context: context,
@@ -99,20 +101,34 @@ class _SettingsSheet extends StatelessWidget {
               accounts('Kredi kartı hesabı', cfg.cardAccount, const ['300', '309'],
                   (v) => PostingConfig(kkegAccount: cfg.kkegAccount, cardAccount: v)),
             ],
-            row(
-              advisor ? 'Mükellef gözüyle bak' : 'Müşavir gözüyle bak',
-              'Bu sürümde iki rol aynı telefonda çalışır',
-              () {
-                Navigator.pop(context);
-                ledger.setRole(advisor ? Role.client : Role.advisor);
-              },
-            ),
-            row(
-              ledger.isDemo ? 'Örnek veriyi sil' : 'Her şeyi sil',
-              'Baştan başla',
-              () => _reset(context),
-              tone: p.err,
-            ),
+            if (ledger.cloud && !advisor && ledger.myCompany != null)
+              ledger.myCompany!.advisorUid == null
+                  ? row('Müşavirimi bağla', 'Kod üret, müşavirine ver', () {
+                      Navigator.pop(context);
+                      showInvite(context, ledger.myCompany!.id!, InviteRole.advisor);
+                    })
+                  : row('Müşavir bağlı', 'Gönderdiğin belgeler müşavirinin kuyruğuna düşer', () {}),
+            if (!ledger.cloud)
+              row(
+                advisor ? 'Mükellef gözüyle bak' : 'Müşavir gözüyle bak',
+                'Hesapsız kipte iki rol aynı telefonda çalışır',
+                () {
+                  Navigator.pop(context);
+                  ledger.setRole(advisor ? Role.client : Role.advisor);
+                },
+              ),
+            if (ledger.cloud)
+              row('Çıkış yap', ledger.email ?? '', () {
+                Navigator.of(context).popUntil((r) => r.isFirst);
+                ledger.signOut();
+              }, tone: p.err)
+            else
+              row(
+                ledger.isDemo ? 'Örnek veriyi sil' : 'Her şeyi sil',
+                'Baştan başla',
+                () => _reset(context),
+                tone: p.err,
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(28, 12, 28, 16),
               child: Text(

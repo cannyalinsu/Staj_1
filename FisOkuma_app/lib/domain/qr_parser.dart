@@ -70,7 +70,7 @@ ReadResult? parseQr(String raw) {
   return ReadResult(
     type: type,
     source: DocSource.qr,
-    sellerTaxId: seller,
+    partyTaxId: seller,
     buyerTaxId: m['avkntckn'],
     number: m['no'],
     ettn: m['ettn'],

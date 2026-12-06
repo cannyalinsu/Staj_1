@@ -9,6 +9,7 @@ import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/parts.dart';
 import '../../settings/views/settings_sheet.dart';
 import '../../start/views/company_form_screen.dart';
+import '../../start/views/invite_sheets.dart';
 import 'queue_screen.dart';
 
 /// Müşavirin ana ekranı: tüm mükelleflerin bekleyen belgeleri.
@@ -29,6 +30,39 @@ class AdvisorHomeScreen extends StatelessWidget {
       }
     }
     return (err: err, warn: warn, ok: ok);
+  }
+
+  Future<void> _add(BuildContext context) async {
+    final code = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (c) {
+        final p = MizanPalette.of(c);
+        Widget row(bool v, String t, String s) => ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 4),
+          title: Text(t, style: AppText.row.copyWith(color: p.ink, fontWeight: FontWeight.w700)),
+          subtitle: Text(s, style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500)),
+          onTap: () => Navigator.pop(c, v),
+        );
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Mükellef ekle', style: AppText.title.copyWith(color: p.ink, fontSize: 19)),
+              const SizedBox(height: 8),
+              row(false, 'Firmayı ben tanımlayayım', 'Sonra kuyruktaki menüden mükellefi davet et.'),
+              row(true, 'Mükellefin kodunu gir', 'Firmasını kendisi açtıysa senden kod ister.'),
+              const SizedBox(height: 12),
+            ],
+          ),
+        );
+      },
+    );
+    if (code == null || !context.mounted) return;
+    if (code) {
+      await showJoin(context);
+    } else {
+      await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CompanyFormScreen()));
+    }
   }
 
   @override
@@ -138,7 +172,10 @@ class AdvisorHomeScreen extends StatelessWidget {
               ],
             ),
           ),
-          BottomBar(label: 'Mükellef ekle', onPressed: () => push(const CompanyFormScreen())),
+          BottomBar(
+            label: 'Mükellef ekle',
+            onPressed: ledger.cloud ? () => _add(context) : () => push(const CompanyFormScreen()),
+          ),
         ],
       ),
     );

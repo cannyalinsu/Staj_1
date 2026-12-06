@@ -16,7 +16,7 @@ String journalCsv(List<Doc> docs, Company company, PostingConfig config) {
     no++;
     final date = d.date ?? d.createdAt;
     final day = '${_pad(date.day)}.${_pad(date.month)}.${date.year}';
-    final what = [d.sellerName ?? d.type.label, d.category.label].join(' - ');
+    final what = [d.partyName ?? d.type.label, d.isSale ? 'Satış' : d.category.label].join(' - ');
     for (final e in entries) {
       b.writeln([
         no,
@@ -28,7 +28,7 @@ String journalCsv(List<Doc> docs, Company company, PostingConfig config) {
         e.credit == 0 ? '' : tl(e.credit, symbol: false),
         d.type.label,
         d.number ?? '',
-        d.sellerTaxId ?? '',
+        d.partyTaxId ?? '',
       ].map(_cell).join(';'));
     }
   }

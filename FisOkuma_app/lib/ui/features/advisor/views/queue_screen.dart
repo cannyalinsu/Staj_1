@@ -8,14 +8,17 @@ import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/doc_list.dart';
 import '../../../core/widgets/parts.dart';
 import '../../doc/views/doc_screen.dart';
+import '../../../../data/services/firestore_store.dart';
+import '../../books/views/books_screen.dart';
 import '../../start/views/company_form_screen.dart';
+import '../../start/views/invite_sheets.dart';
 import '../view_models/queue_view_model.dart';
 import 'export_screen.dart';
 
 /// Müşavirin bir mükellef için kontrol kuyruğu.
 class QueueScreen extends StatefulWidget {
   const QueueScreen({super.key, required this.companyId});
-  final int companyId;
+  final String companyId;
 
   @override
   State<QueueScreen> createState() => _QueueScreenState();
@@ -60,12 +63,17 @@ class _QueueScreenState extends State<QueueScreen> {
                     tooltip: 'Daha fazla',
                     icon: Icon(Icons.more_vert_rounded, color: p.ink),
                     color: p.card,
-                    onSelected: (v) => v == 0
-                        ? _push(ExportScreen(companyId: widget.companyId))
-                        : _push(CompanyFormScreen(company: _vm.company)),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 0, child: Text('Onaylılar ve aktarım')),
-                      PopupMenuItem(value: 1, child: Text('Firma bilgisi')),
+                    onSelected: (v) => switch (v) {
+                      0 => _push(BooksScreen(companyId: widget.companyId)),
+                      1 => _push(ExportScreen(companyId: widget.companyId)),
+                      2 => showInvite(context, widget.companyId, InviteRole.member),
+                      _ => _push(CompanyFormScreen(company: _vm.company)),
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 0, child: Text('Defter ve beyanlar')),
+                      const PopupMenuItem(value: 1, child: Text('Onaylılar ve aktarım')),
+                      if (context.read<Ledger>().cloud) const PopupMenuItem(value: 2, child: Text('Mükellefi davet et')),
+                      const PopupMenuItem(value: 3, child: Text('Firma bilgisi')),
                     ],
                   ),
                 ),

@@ -15,9 +15,9 @@ class Issue {
 /// Mükerrer anahtarı: ETTN ya da VKN + no + tarih.
 String? dupKey(Doc d) {
   if (d.ettn?.isNotEmpty == true) return 'e:${d.ettn!.toLowerCase()}';
-  if (d.sellerTaxId == null || d.number == null || d.date == null) return null;
+  if (d.partyTaxId == null || d.number == null || d.date == null) return null;
   final dt = d.date!;
-  return 'n:${d.sellerTaxId}:${d.number}:${dt.year}-${dt.month}-${dt.day}:${d.zNo ?? ''}';
+  return 'n:${d.partyTaxId}:${d.number}:${dt.year}-${dt.month}-${dt.day}:${d.zNo ?? ''}';
 }
 
 /// Belgeyi kurallara göre denetler; en ağır sorun önce gelir.
@@ -33,17 +33,18 @@ List<Issue> checkDoc(Doc d, {required Company company, Iterable<Doc> others = co
     out.add(const Issue(Level.error, 'Tarih ileri bir gün'));
   }
 
-  final seller = d.sellerTaxId;
+  final seller = d.partyTaxId;
+  final who = d.isSale ? 'Müşteri' : 'Satıcı';
   if (seller == null || seller.isEmpty) {
-    out.add(const Issue(Level.warning, 'Satıcı vergi no yok'));
+    if (!d.isSale) out.add(Issue(Level.warning, '$who vergi no yok'));
   } else if (isPlaceholderId(seller)) {
-    out.add(const Issue(Level.info, 'Satıcı vergi no genel'));
+    out.add(Issue(Level.info, '$who vergi no genel'));
   } else if (!isValidTaxId(seller)) {
     out.add(const Issue(Level.error, 'Vergi no geçersiz'));
   }
 
   final buyer = d.buyerTaxId;
-  if (buyer != null && buyer.isNotEmpty && !isPlaceholderId(buyer) && buyer != company.taxId) {
+  if (!d.isSale && buyer != null && buyer.isNotEmpty && !isPlaceholderId(buyer) && buyer != company.taxId) {
     out.add(const Issue(Level.error, 'Alıcı başka firma'));
   }
 
@@ -60,7 +61,7 @@ List<Issue> checkDoc(Doc d, {required Company company, Iterable<Doc> others = co
     }
   }
 
-  if (d.type == DocType.receipt && d.total != null && d.total! > rules.invoiceLimit) {
+  if (!d.isSale && d.type == DocType.receipt && d.total != null && d.total! > rules.invoiceLimit) {
     out.add(Issue(Level.warning, '${tl(rules.invoiceLimit, symbol: true).replaceAll(',00', '')} üstü fatura olmalı'));
   }
 
@@ -69,11 +70,11 @@ List<Issue> checkDoc(Doc d, {required Company company, Iterable<Doc> others = co
     out.add(const Issue(Level.error, 'Mükerrer olabilir'));
   }
 
-  if (d.category.car && company.hasCar) {
+  if (!d.isSale && d.category.car && company.hasCar) {
     out.add(Issue(Level.warning, 'Binek araç · %${(rules.carExpenseRatio * 100).round()} gider'));
   }
-  if (d.type == DocType.freelance) out.add(const Issue(Level.info, 'Stopaj %20'));
-  if (d.category == Category.fixture && d.baseTotal <= rules.fixtureLimit) {
+  if (d.type == DocType.freelance && !d.isSale) out.add(const Issue(Level.info, 'Stopaj %20'));
+  if (!d.isSale && d.category == Category.fixture && d.baseTotal <= rules.fixtureLimit) {
     out.add(const Issue(Level.info, 'Doğrudan gider yazılabilir'));
   }
 

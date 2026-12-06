@@ -1,14 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mizan/domain/calendar.dart';
 import 'package:mizan/domain/checks.dart';
+import 'package:mizan/domain/models/asset.dart';
 import 'package:mizan/domain/models/company.dart';
 import 'package:mizan/domain/models/document.dart';
 import 'package:mizan/domain/money.dart';
 import 'package:mizan/domain/posting.dart';
 import 'package:mizan/domain/qr_parser.dart';
 import 'package:mizan/domain/receipt_parser.dart';
+import 'package:mizan/domain/reports.dart';
 import 'package:mizan/domain/tax_ids.dart';
 
-const company = Company(id: 1, name: 'Yılmaz Gıda', taxId: '1234567890', bookType: BookType.balance, hasCar: true);
+const company = Company(id: 'c1', name: 'Yılmaz Gıda', taxId: '1234567890', bookType: BookType.balance, hasCar: true);
 
 void main() {
   group('tutar', () {
@@ -64,8 +67,8 @@ Z NO: 0123''';
 
     test('alanlar ve oranlar', () {
       final r = parseReceipt(text);
-      expect(r.sellerName, 'KARDEŞLER MARKET');
-      expect(r.sellerTaxId, '1234567890');
+      expect(r.partyName, 'KARDEŞLER MARKET');
+      expect(r.partyTaxId, '1234567890');
       expect(r.date, DateTime(2026, 12, 3));
       expect(r.number, '0042');
       expect(r.zNo, '0123');
@@ -86,16 +89,16 @@ Z NO: 0123''';
 
     test('kontrol hanesi tutmayan VKN yine de gösterilir', () {
       final r = parseReceipt('A MARKET\nKADIKOY V.D. 4829157360\nTOPLAM *10,00');
-      expect(r.sellerTaxId, '4829157360');
+      expect(r.partyTaxId, '4829157360');
       expect(r.uncertain, contains('taxId'));
     });
   });
 
   group('kontrol ve kayıt', () {
     Doc doc({double total = 2400, Category cat = Category.fuel, String? number = '1'}) => Doc(
-      id: 1,
-      companyId: 1,
-      sellerTaxId: '1234567890',
+      id: '1',
+      companyId: 'c1',
+      partyTaxId: '1234567890',
       number: number,
       date: DateTime(2026, 12, 3),
       lines: const [VatLine(rate: 20, base: 2000, vat: 400)],
@@ -107,7 +110,7 @@ Z NO: 0123''';
 
     test('toplam tutmuyor ve mükerrer', () {
       final d = doc(total: 2500);
-      final issues = checkDoc(d, company: company, others: [doc().copyWith(id: 2)], now: DateTime(2026, 12, 5));
+      final issues = checkDoc(d, company: company, others: [doc().copyWith(id: '2')], now: DateTime(2026, 12, 5));
       final texts = issues.map((i) => i.text);
       expect(texts, contains('Toplam tutmuyor'));
       expect(texts, contains('Mükerrer olabilir'));
@@ -135,6 +138,85 @@ Z NO: 0123''';
       expect(debit, credit);
       expect(e.firstWhere((x) => x.account == '360').credit, 2000);
       expect(e.firstWhere((x) => x.account == '102').credit, 10000);
+    });
+  });
+
+  group('satış ve raporlar', () {
+    Doc sale({double base = 1000, int month = 11, Payment pay = Payment.credit, DocStatus st = DocStatus.approved}) => Doc(
+      id: 's$month$base',
+      companyId: 'c1',
+      direction: Direction.sale,
+      status: st,
+      partyTaxId: '1234567890',
+      date: DateTime(2026, month, 10),
+      lines: [VatLine(rate: 20, base: base, vat: base * 0.2)],
+      total: base * 1.2,
+      payment: pay,
+      createdAt: DateTime(2026, month, 10),
+    );
+    Doc buy({double base = 2500, int month = 11, DocStatus st = DocStatus.approved}) => Doc(
+      id: 'b$month$base$st',
+      companyId: 'c1',
+      status: st,
+      partyTaxId: '1234567890',
+      date: DateTime(2026, month, 5),
+      lines: [VatLine(rate: 20, base: base, vat: base * 0.2)],
+      total: base * 1.2,
+      category: Category.goods,
+      createdAt: DateTime(2026, month, 5),
+    );
+
+    test('veresiye satış kaydı', () {
+      final e = suggestEntries(sale(), company);
+      expect([for (final x in e) '${x.account} ${x.debit} ${x.credit}'], ['120 1200.0 0.0', '600 0.0 1000.0', '391 0.0 200.0']);
+    });
+
+    test('serbest meslek satışında stopaj', () {
+      final e = suggestEntries(sale(base: 10000).copyWith(type: DocType.freelance, payment: Payment.bank), company);
+      expect(e.firstWhere((x) => x.account == '193').debit, 2000);
+      expect(e.first.debit, 10000);
+    });
+
+    test('KDV devreden aya taşınır', () {
+      final m = vatMonths([sale(), buy(), sale(base: 2000, month: 12)], DateTime(2026, 12));
+      expect(m.first.carryOut, 300);
+      expect(m.last.carryIn, 300);
+      expect(m.last.payable, 100);
+    });
+
+    test('mizan borç ve alacak eşit', () {
+      final lines = journal(
+        docs: [sale(), buy()],
+        assets: const [],
+        company: company,
+        config: const PostingConfig(),
+        from: DateTime(2026),
+        to: DateTime(2026, 12, 31),
+      );
+      final rows = trialBalance(lines);
+      final d = rows.fold(0.0, (a, r) => a + r.debit);
+      final c = rows.fold(0.0, (a, r) => a + r.credit);
+      expect(r2(d), r2(c));
+      expect(rows.firstWhere((r) => r.account == '600').balance, -1000);
+    });
+
+    test('Ba sınırı ve taslak hariç', () {
+      final rows = babs([buy(base: 3000), buy(base: 3000.5), buy(base: 9000, st: DocStatus.draft)], 2026, 11);
+      expect(rows.length, 1);
+      expect(rows.first.count, 2);
+      expect(rows.first.sale, isFalse);
+    });
+
+    test('amortisman planı', () {
+      final a = Asset(companyId: 'c1', name: 'Makine', cost: 10000, date: DateTime(2026, 3), life: 5, method: DepMethod.declining);
+      expect([for (final s in a.schedule()) s.$2], [4000, 2400, 1440, 864, 1296]);
+      expect(a.accumulated(2027), 6400);
+    });
+
+    test('takvim hafta sonunu pazartesiye kaydırır', () {
+      final list = deadlines(DateTime(2026, 12, 6), BookType.balance, days: 40);
+      expect(list.firstWhere((d) => d.title.startsWith('KDV')).date, DateTime(2026, 12, 28));
+      expect(list.firstWhere((d) => d.title.startsWith('Muhtasar')).date, DateTime(2026, 12, 28));
     });
   });
 }

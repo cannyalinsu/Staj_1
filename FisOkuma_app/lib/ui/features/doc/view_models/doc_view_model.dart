@@ -4,7 +4,9 @@ import '../../../../data/repositories/ledger.dart';
 import '../../../../domain/checks.dart';
 import '../../../../domain/models/document.dart';
 import '../../../../domain/money.dart';
+import '../../../../domain/models/asset.dart';
 import '../../../../domain/posting.dart';
+import '../../../../domain/tax_rules.dart';
 
 /// Tek belgenin düzenlenen kopyası; kontroller her değişimde yenilenir.
 class DocViewModel extends ChangeNotifier {
@@ -35,6 +37,23 @@ class DocViewModel extends ChangeNotifier {
     if (key == null) return null;
     return _ledger.docsOf(_doc.companyId).where((o) => o.id != _doc.id && dupKey(o) == key).firstOrNull;
   }
+
+  /// Sınırın üstündeki demirbaş faturası için henüz kart açılmadı.
+  bool get needsAsset =>
+      !_doc.isSale &&
+      _doc.id != null &&
+      _doc.category == Category.fixture &&
+      _doc.baseTotal > TaxRules.forDate(_doc.date).fixtureLimit &&
+      !_ledger.assetsOf(_doc.companyId).any((a) => a.docId == _doc.id);
+
+  Asset get assetDraft => Asset(
+    companyId: _doc.companyId,
+    name: _doc.partyName ?? 'Demirbaş',
+    cost: _doc.baseTotal,
+    date: _doc.day,
+    life: 5,
+    docId: _doc.id,
+  );
 
   double get linesTotal => r2(_doc.lines.fold(0.0, (a, l) => a + l.gross));
 

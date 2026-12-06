@@ -1,3 +1,5 @@
+import '../../domain/ids.dart';
+import '../../domain/models/asset.dart';
 import '../../domain/models/company.dart';
 import '../../domain/models/document.dart';
 import '../../domain/tax_ids.dart';
@@ -9,15 +11,16 @@ String _vkn(String nine) => [for (var i = 0; i < 10; i++) '$nine$i'].firstWhere(
 /// Kontrol kuyruğunda her durumdan örnek olan veri.
 Future<void> seedDemo(LedgerStore s, DateTime now) async {
   final yilmazId = _vkn('482915736');
-  final yilmaz = await s.saveCompany(Company(name: 'Yılmaz Gıda Ltd.', taxId: yilmazId, hasCar: true));
-  final deniz = await s.saveCompany(Company(name: 'Deniz Kırtasiye', taxId: _vkn('305118842'), bookType: BookType.business));
-  final ece = await s.saveCompany(Company(name: 'Ece Tasarım', taxId: _vkn('771204593'), bookType: BookType.freelance));
-  await s.setSetting('company', '$yilmaz');
+  const yilmaz = 'demo-yilmaz', deniz = 'demo-deniz', ece = 'demo-ece';
+  await s.saveCompany(Company(id: yilmaz, name: 'Yılmaz Gıda Ltd.', taxId: yilmazId, hasCar: true));
+  await s.saveCompany(Company(id: deniz, name: 'Deniz Kırtasiye', taxId: _vkn('305118842'), bookType: BookType.business));
+  await s.saveCompany(Company(id: ece, name: 'Ece Tasarım', taxId: _vkn('771204593'), bookType: BookType.freelance));
+  await s.setSetting('company', yilmaz);
 
   DateTime day(int back) => DateTime(now.year, now.month, now.day - back);
   var n = 0;
   Future<void> add(
-    int company,
+    String company,
     int back,
     String seller,
     List<VatLine> lines, {
@@ -30,16 +33,19 @@ Future<void> seedDemo(LedgerStore s, DateTime now) async {
     String? buyer,
     String? note,
     Set<String> uncertain = const {},
+    Direction direction = Direction.purchase,
   }) async {
     n++;
     final gross = lines.fold(0.0, (a, l) => a + l.gross);
     await s.saveDoc(Doc(
+      id: newId(),
       companyId: company,
+      direction: direction,
       type: type,
       status: status,
       source: source,
-      sellerName: seller,
-      sellerTaxId: _vkn('${100000000 + n * 7919}'),
+      partyName: seller,
+      partyTaxId: _vkn('${100000000 + n * 7919}'),
       buyerTaxId: buyer,
       number: '${1000 + n}',
       zNo: type == DocType.receipt ? '${200 + n}' : null,
@@ -83,4 +89,34 @@ Future<void> seedDemo(LedgerStore s, DateTime now) async {
   await add(deniz, 1, 'Yıldız Petrol', const [VatLine(rate: 20, base: 1000, vat: 200)], category: Category.fuel);
   await add(ece, 1, 'Bulut Yazılım', const [VatLine(rate: 20, base: 750, vat: 150)],
       type: DocType.eArchive, source: DocSource.qr, category: Category.service, payment: Payment.card);
+
+  // Satışlar ve geçen aydan kayda girmiş belgeler: KDV özeti, mizan ve Ba-Bs dolu görünsün.
+  const ok = DocStatus.approved;
+  const sale = Direction.sale;
+  await add(yilmaz, 3, 'Lezzet Restoran Ltd.', const [VatLine(rate: 1, base: 18000, vat: 180)],
+      type: DocType.eInvoice, source: DocSource.manual, direction: sale, status: ok, payment: Payment.credit);
+  await add(yilmaz, 1, 'Perakende satışlar (Z raporu)', const [
+    VatLine(rate: 1, base: 9200, vat: 92),
+    VatLine(rate: 20, base: 2400, vat: 480),
+  ], source: DocSource.manual, direction: sale, status: ok, payment: Payment.cash);
+  await add(yilmaz, 35, 'Lezzet Restoran Ltd.', const [VatLine(rate: 1, base: 15500, vat: 155)],
+      type: DocType.eInvoice, source: DocSource.manual, direction: sale, status: DocStatus.exported, payment: Payment.bank);
+  await add(yilmaz, 33, 'Anadolu Un A.Ş.', const [VatLine(rate: 1, base: 22000, vat: 220)],
+      type: DocType.eInvoice, source: DocSource.qr, category: Category.goods, status: DocStatus.exported,
+      payment: Payment.credit, buyer: yilmazId);
+  await add(yilmaz, 31, 'Yıldız Petrol', [v20], category: Category.fuel, status: DocStatus.exported);
+  await add(yilmaz, 29, 'Teknik Bilgisayar', const [VatLine(rate: 20, base: 32000, vat: 6400)],
+      type: DocType.eInvoice, source: DocSource.qr, category: Category.fixture, status: DocStatus.exported,
+      payment: Payment.bank, buyer: yilmazId);
+  await s.saveAsset(Asset(id: newId(), companyId: yilmaz, name: 'Dizüstü bilgisayarlar', cost: 32000, date: day(29), life: 4));
+  await s.saveAsset(Asset(
+    id: newId(),
+    companyId: yilmaz,
+    name: 'Soğuk hava dolabı',
+    cost: 85000,
+    date: DateTime(now.year - 1, 3, 10),
+    life: 10,
+  ));
+  await add(ece, 2, 'Kaya Hukuk Bürosu', const [VatLine(rate: 20, base: 20000, vat: 4000)],
+      type: DocType.freelance, source: DocSource.manual, direction: sale, status: ok, payment: Payment.bank);
 }

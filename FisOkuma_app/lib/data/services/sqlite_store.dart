@@ -1,119 +1,83 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../../domain/models/asset.dart';
 import '../../domain/models/company.dart';
 import '../../domain/models/document.dart';
 import 'ledger_store.dart';
 
+/// Bu telefondaki depo (deneme ve çevrimdışı kullanım). Kayıtlar JSON olarak tutulur.
 class SqliteStore implements LedgerStore {
   SqliteStore._(this._db);
 
-  static const version = 1;
+  static const version = 2;
   final Database _db;
 
   static Future<SqliteStore> open() async {
+    Future<void> create(Database db) async {
+      await db.execute('CREATE TABLE companies(id TEXT PRIMARY KEY, data TEXT NOT NULL)');
+      await db.execute('CREATE TABLE docs(id TEXT PRIMARY KEY, company_id TEXT NOT NULL, data TEXT NOT NULL)');
+      await db.execute('CREATE INDEX docs_company ON docs(company_id)');
+      await db.execute('CREATE TABLE assets(id TEXT PRIMARY KEY, company_id TEXT NOT NULL, data TEXT NOT NULL)');
+      await db.execute('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    }
+
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'mizan.db'),
       version: version,
-      onCreate: (db, _) async {
-        await db.execute('''CREATE TABLE companies(
-          id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, tax_id TEXT NOT NULL,
-          book_type TEXT NOT NULL, has_car INTEGER NOT NULL)''');
-        await db.execute('''CREATE TABLE docs(
-          id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL, type TEXT NOT NULL,
-          status TEXT NOT NULL, source TEXT NOT NULL, seller_name TEXT, seller_tax_id TEXT,
-          buyer_tax_id TEXT, number TEXT, z_no TEXT, ettn TEXT, date INTEGER, lines TEXT NOT NULL,
-          total REAL, payment TEXT NOT NULL, category TEXT NOT NULL, image_path TEXT, note TEXT,
-          uncertain TEXT NOT NULL, created_at INTEGER NOT NULL)''');
-        await db.execute('CREATE INDEX docs_company ON docs(company_id)');
-        await db.execute('CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+      onCreate: (db, _) => create(db),
+      onUpgrade: (db, from, _) async {
+        // 1 → 2: tamsayı kimlikten metin kimliğe. Eski sürümde yalnız deneme verisi vardı.
+        if (from < 2) {
+          await db.execute('DROP TABLE IF EXISTS docs');
+          await db.execute('DROP TABLE IF EXISTS companies');
+          await db.delete('settings');
+          await create(db);
+        }
       },
     );
     return SqliteStore._(db);
   }
 
   @override
+  Stream<void> get changes => const Stream.empty();
+
+  Map<String, Object?> _json(Object? v) => (jsonDecode(v as String) as Map).cast<String, Object?>();
+
+  Future<void> _put(String table, String id, Map<String, Object?> data, {String? companyId}) => _db.insert(
+    table,
+    {'id': id, 'company_id': ?companyId, 'data': jsonEncode(data)},
+    conflictAlgorithm: ConflictAlgorithm.replace,
+  );
+
+  @override
   Future<List<Company>> companies() async => [
-    for (final r in await _db.query('companies', orderBy: 'name'))
-      Company(
-        id: r['id'] as int,
-        name: r['name'] as String,
-        taxId: r['tax_id'] as String,
-        bookType: BookType.values.byName(r['book_type'] as String),
-        hasCar: r['has_car'] == 1,
-      ),
-  ];
+    for (final r in await _db.query('companies')) Company.fromMap(r['id'] as String, _json(r['data'])),
+  ]..sort((a, b) => a.name.compareTo(b.name));
 
   @override
-  Future<int> saveCompany(Company c) async {
-    final row = {'name': c.name, 'tax_id': c.taxId, 'book_type': c.bookType.name, 'has_car': c.hasCar ? 1 : 0};
-    if (c.id == null) return _db.insert('companies', row);
-    await _db.update('companies', row, where: 'id = ?', whereArgs: [c.id]);
-    return c.id!;
-  }
+  Future<void> saveCompany(Company c) => _put('companies', c.id!, c.toMap());
 
   @override
-  Future<List<Doc>> docs() async => [for (final r in await _db.query('docs')) _doc(r)];
+  Future<List<Doc>> docs() async => [for (final r in await _db.query('docs')) Doc.fromMap(r['id'] as String, _json(r['data']))];
 
   @override
-  Future<int> saveDoc(Doc d) async {
-    final row = {
-      'company_id': d.companyId,
-      'type': d.type.name,
-      'status': d.status.name,
-      'source': d.source.name,
-      'seller_name': d.sellerName,
-      'seller_tax_id': d.sellerTaxId,
-      'buyer_tax_id': d.buyerTaxId,
-      'number': d.number,
-      'z_no': d.zNo,
-      'ettn': d.ettn,
-      'date': d.date?.millisecondsSinceEpoch,
-      'lines': jsonEncode([for (final l in d.lines) l.toJson()]),
-      'total': d.total,
-      'payment': d.payment.name,
-      'category': d.category.name,
-      'image_path': d.imagePath,
-      'note': d.note,
-      'uncertain': d.uncertain.join(','),
-      'created_at': d.createdAt.millisecondsSinceEpoch,
-    };
-    if (d.id == null) return _db.insert('docs', row);
-    await _db.update('docs', row, where: 'id = ?', whereArgs: [d.id]);
-    return d.id!;
-  }
-
-  Doc _doc(Map<String, Object?> r) {
-    DateTime? ms(Object? v) => v == null ? null : DateTime.fromMillisecondsSinceEpoch(v as int);
-    final unc = r['uncertain'] as String;
-    return Doc(
-      id: r['id'] as int,
-      companyId: r['company_id'] as int,
-      type: DocType.values.byName(r['type'] as String),
-      status: DocStatus.values.byName(r['status'] as String),
-      source: DocSource.values.byName(r['source'] as String),
-      sellerName: r['seller_name'] as String?,
-      sellerTaxId: r['seller_tax_id'] as String?,
-      buyerTaxId: r['buyer_tax_id'] as String?,
-      number: r['number'] as String?,
-      zNo: r['z_no'] as String?,
-      ettn: r['ettn'] as String?,
-      date: ms(r['date']),
-      lines: [for (final m in jsonDecode(r['lines'] as String) as List) VatLine.fromJson(m as Map<String, dynamic>)],
-      total: (r['total'] as num?)?.toDouble(),
-      payment: Payment.values.byName(r['payment'] as String),
-      category: Category.values.byName(r['category'] as String),
-      imagePath: r['image_path'] as String?,
-      note: r['note'] as String?,
-      uncertain: unc.isEmpty ? const {} : unc.split(',').toSet(),
-      createdAt: ms(r['created_at'])!,
-    );
-  }
+  Future<void> saveDoc(Doc d) => _put('docs', d.id!, d.toMap(), companyId: d.companyId);
 
   @override
-  Future<void> deleteDoc(int id) => _db.delete('docs', where: 'id = ?', whereArgs: [id]);
+  Future<void> deleteDoc(Doc d) => _db.delete('docs', where: 'id = ?', whereArgs: [d.id]);
+
+  @override
+  Future<List<Asset>> assets() async => [for (final r in await _db.query('assets')) Asset.fromMap(r['id'] as String, _json(r['data']))];
+
+  @override
+  Future<void> saveAsset(Asset a) => _put('assets', a.id!, a.toMap(), companyId: a.companyId);
+
+  @override
+  Future<void> deleteAsset(Asset a) => _db.delete('assets', where: 'id = ?', whereArgs: [a.id]);
 
   @override
   Future<Map<String, String>> settings() async => {
@@ -130,9 +94,17 @@ class SqliteStore implements LedgerStore {
   }
 
   @override
+  Future<Uint8List?> image(Doc d) async => null;
+
+  /// Veriyi siler; çalışma kipi (yerel/bulut) ayarı korunur.
+  @override
   Future<void> clear() async {
     await _db.delete('docs');
+    await _db.delete('assets');
     await _db.delete('companies');
-    await _db.delete('settings');
+    await _db.delete('settings', where: 'key != ?', whereArgs: ['mode']);
   }
+
+  @override
+  Future<void> close() async {}
 }

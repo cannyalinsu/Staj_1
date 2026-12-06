@@ -7,6 +7,7 @@ class TaxRules {
     required this.fixtureLimit,
     this.vatRates = const {0, 1, 10, 20},
     this.carExpenseRatio = 0.70,
+    this.babsLimit = 5000,
   });
 
   final int year;
@@ -20,6 +21,9 @@ class TaxRules {
 
   /// GVK 40/5: binek otomobil giderinin gider yazılabilen oranı.
   final double carExpenseRatio;
+
+  /// Form Ba/Bs: aynı kişiden aylık KDV hariç bu tutar ve üstü. 2026 durumu teyit edilmedi.
+  final double babsLimit;
 
   static const _byYear = {
     2025: TaxRules(year: 2025, invoiceLimit: 9900, fixtureLimit: 9900),

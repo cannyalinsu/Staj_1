@@ -23,7 +23,7 @@ class DocGroups extends StatelessWidget {
   final List<Doc> docs;
   final Reason Function(Doc) reason;
   final void Function(Doc) onTap;
-  final Set<int> selected;
+  final Set<String> selected;
   final void Function(Doc)? onLongPress;
 
   @override
@@ -93,7 +93,7 @@ class DocTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(doc.total == null ? '—' : tl(doc.total!), style: AppText.amount.copyWith(color: p.ink)),
+              Text(doc.total == null ? '—' : '${doc.isSale ? '+' : ''}${tl(doc.total!)}', style: AppText.amount.copyWith(color: doc.isSale ? p.ok : p.ink)),
             ],
           ),
         ),

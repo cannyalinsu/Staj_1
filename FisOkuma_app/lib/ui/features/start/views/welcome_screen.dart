@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../../data/repositories/ledger.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/parts.dart';
+import 'auth_screen.dart';
 
 /// İlk açılış: rol seçimi ya da örnek verilerle deneme.
 class WelcomeScreen extends StatelessWidget {
@@ -12,7 +13,6 @@ class WelcomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = MizanPalette.of(context);
-    final ledger = context.read<Ledger>();
     return Scaffold(
       body: ListView(
         padding: EdgeInsets.fromLTRB(0, MediaQuery.paddingOf(context).top + 48, 0, 32),
@@ -33,21 +33,21 @@ class WelcomeScreen extends StatelessWidget {
               ],
             ),
           ),
-          const SectionLabel('KİMSİN?'),
+          const SectionLabel('BAŞLA'),
           Panel(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             child: Column(
               children: [
                 _RoleRow(
-                  title: 'Mükellefim',
-                  text: 'Fiş ve faturalarımı çekip müşavirime gönderirim.',
-                  onTap: () => ledger.setRole(Role.client),
+                  title: 'Hesapla giriş yap',
+                  text: 'Mükellef ve müşavir kendi telefonundan aynı firmayı görür.',
+                  onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AuthScreen())),
                 ),
                 Divider(height: 1, indent: 16, endIndent: 16, color: p.line),
                 _RoleRow(
-                  title: 'Mali müşavirim',
-                  text: 'Mükelleflerimin belgelerini kontrol edip onaylarım.',
-                  onTap: () => ledger.setRole(Role.advisor),
+                  title: 'Örnek verilerle dene',
+                  text: 'Hesap gerekmez; üç örnek firma bu telefona yüklenir.',
+                  onTap: () => _demo(context),
                 ),
               ],
             ),
@@ -55,15 +55,15 @@ class WelcomeScreen extends StatelessWidget {
           const SizedBox(height: 12),
           Center(
             child: TextButton(
-              onPressed: () => _demo(context),
+              onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RoleScreen())),
               style: TextButton.styleFrom(foregroundColor: p.accent, minimumSize: const Size(48, 48)),
-              child: Text('Örnek verilerle dene', style: AppText.body.copyWith(fontWeight: FontWeight.w700)),
+              child: Text('Hesapsız, yalnız bu telefonda kullan', style: AppText.body.copyWith(fontWeight: FontWeight.w700)),
             ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(40, 20, 40, 0),
             child: Text(
-              'Görüntüler bu telefonda okunur, hiçbir sunucuya gönderilmez.',
+              'Fiş görüntüleri telefonda okunur. Hesapla kullanınca belgeler yalnız firmanın müşaviriyle paylaşılır.',
               textAlign: TextAlign.center,
               style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500),
             ),
@@ -131,6 +131,60 @@ class _RoleRow extends StatelessWidget {
             Icon(Icons.chevron_right_rounded, color: p.badge),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Rol seçimi: hesapla girişten sonra ya da hesapsız kullanımda.
+class RoleScreen extends StatelessWidget {
+  const RoleScreen({super.key});
+
+  Future<void> _pick(BuildContext context, Role r) async {
+    await context.read<Ledger>().setRole(r);
+    if (context.mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MizanPalette.of(context);
+    final ledger = context.watch<Ledger>();
+    return Scaffold(
+      body: Column(
+        children: [
+          TopBar(
+            title: 'Kimsin?',
+            subtitle: ledger.cloud ? '${ledger.email} ile giriş yapıldı.' : 'Veriler yalnız bu telefonda tutulur.',
+            back: !ledger.cloud,
+          ),
+          Panel(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            child: Column(
+              children: [
+                _RoleRow(
+                  title: 'Mükellefim',
+                  text: 'Fiş ve faturalarımı çekip müşavirime gönderirim.',
+                  onTap: () => _pick(context, Role.client),
+                ),
+                Divider(height: 1, indent: 16, endIndent: 16, color: p.line),
+                _RoleRow(
+                  title: 'Mali müşavirim',
+                  text: 'Mükelleflerimin belgelerini kontrol edip onaylarım.',
+                  onTap: () => _pick(context, Role.advisor),
+                ),
+              ],
+            ),
+          ),
+          if (ledger.cloud)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: TextButton(
+                onPressed: ledger.signOut,
+                style: TextButton.styleFrom(foregroundColor: p.accent, minimumSize: const Size(48, 48)),
+                child: Text('Başka hesapla gir', style: AppText.body.copyWith(fontWeight: FontWeight.w700)),
+              ),
+            ),
+        ],
       ),
     );
   }

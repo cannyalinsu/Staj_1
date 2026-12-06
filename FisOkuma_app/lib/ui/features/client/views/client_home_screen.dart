@@ -8,6 +8,7 @@ import '../../../core/format.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/doc_list.dart';
 import '../../../core/widgets/parts.dart';
+import '../../books/views/books_screen.dart';
 import '../../doc/views/add_doc_flow.dart';
 import '../../doc/views/doc_screen.dart';
 import '../../settings/views/settings_sheet.dart';
@@ -16,7 +17,7 @@ import '../view_models/client_home_view_model.dart';
 /// Mükellefin ana ekranı.
 class ClientHomeScreen extends StatefulWidget {
   const ClientHomeScreen({super.key, required this.companyId});
-  final int companyId;
+  final String companyId;
 
   @override
   State<ClientHomeScreen> createState() => _ClientHomeScreenState();
@@ -74,6 +75,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
                     onPressed: () => showSettings(context),
                     icon: Icon(Icons.tune_rounded, color: p.ink),
                   ),
+                  trailing: IconButton(
+                    tooltip: 'Defter ve beyanlar',
+                    onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => BooksScreen(companyId: widget.companyId))),
+                    icon: Icon(Icons.menu_book_rounded, color: p.ink),
+                  ),
                 ),
                 Expanded(
                   child: ListView(
@@ -83,6 +89,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
                         title: '${upTr(monthName(now.month))} GİDERİ',
                         total: m.total,
                         vat: m.vat,
+                        sales: m.sales,
                         count: m.count,
                         parts: [
                           if (m.drafts > 0) ('${m.drafts} taslak', p.warn),
@@ -140,10 +147,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
 }
 
 class _MonthCard extends StatelessWidget {
-  const _MonthCard({required this.title, required this.total, required this.vat, required this.count, required this.parts});
+  const _MonthCard({required this.title, required this.total, required this.vat, required this.sales, required this.count, required this.parts});
   final String title;
   final double total;
   final double vat;
+  final double sales;
   final int count;
   final List<(String, Color)> parts;
 
@@ -159,6 +167,7 @@ class _MonthCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(tl(total), style: AppText.big.copyWith(color: p.ink)),
           Text('İndirilecek KDV ${tl(vat)} · $count belge', style: AppText.body.copyWith(color: p.ink2, fontSize: 14)),
+          if (sales > 0) Text('Satış ${tl(sales)}', style: AppText.body.copyWith(color: p.ok, fontSize: 14)),
           if (parts.isNotEmpty) ...[
             Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Container(height: 1, color: p.line)),
             Wrap(

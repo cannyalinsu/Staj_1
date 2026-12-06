@@ -1,0 +1,229 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+
+import '../../domain/ids.dart';
+import '../../domain/models/asset.dart';
+import '../../domain/models/company.dart';
+import '../../domain/models/document.dart';
+import 'image_codec.dart';
+import 'ledger_store.dart';
+
+enum InviteRole { member, advisor }
+
+/// Bulut deposu. Dinleyiciler önbelleği güncel tutar; yazmalar beklenmez
+/// (çevrimdışıyken Firestore yerelde tutar, bağlantı gelince gönderir).
+class FirestoreStore implements LedgerStore {
+  FirestoreStore(this.uid, {FirebaseFirestore? db}) : _db = db ?? FirebaseFirestore.instance {
+    _subs.add(_users.doc(uid).snapshots().listen((s) {
+      _settings = {for (final e in (s.data() ?? const {}).entries) e.key: '${e.value}'};
+      _ready['user'] = true;
+      _emit();
+    }, onError: _log));
+    for (final q in [
+      _companies.where('advisorUid', isEqualTo: uid),
+      _companies.where('memberUids', arrayContains: uid),
+    ]) {
+      final key = 'c${_subs.length}';
+      _subs.add(q.snapshots().listen((s) {
+        for (final c in s.docChanges) {
+          if (c.type == DocumentChangeType.removed) {
+            _companyMap.remove(c.doc.id);
+          } else {
+            _companyMap[c.doc.id] = Company.fromMap(c.doc.id, c.doc.data()!);
+          }
+        }
+        _ready[key] = true;
+        _syncCompanies();
+        _emit();
+      }, onError: _log));
+    }
+  }
+
+  final String uid;
+  final FirebaseFirestore _db;
+  final _changes = StreamController<void>.broadcast();
+  final _subs = <StreamSubscription<Object?>>[];
+  final _companySubs = <String, List<StreamSubscription<Object?>>>{};
+  final _companyMap = <String, Company>{};
+  final _docMap = <String, Map<String, Doc>>{};
+  final _assetMap = <String, Map<String, Asset>>{};
+  final _ready = <String, bool>{};
+  Map<String, String> _settings = {};
+
+  CollectionReference<Map<String, dynamic>> get _companies => _db.collection('companies');
+  CollectionReference<Map<String, dynamic>> get _users => _db.collection('users');
+  CollectionReference<Map<String, dynamic>> get _invites => _db.collection('invites');
+  CollectionReference<Map<String, dynamic>> _docsOf(String cid) => _companies.doc(cid).collection('docs');
+  CollectionReference<Map<String, dynamic>> _assetsOf(String cid) => _companies.doc(cid).collection('assets');
+
+  /// İlk anlık görüntüler geldi mi (kullanıcı + iki firma sorgusu).
+  bool get ready => _ready.length >= 3;
+
+  void _emit() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  void _log(Object e) => debugPrint('firestore: $e');
+
+  /// Görünen firmalar değişince belge ve demirbaş dinleyicilerini ekle/kaldır.
+  void _syncCompanies() {
+    for (final id in _companySubs.keys.where((id) => !_companyMap.containsKey(id)).toList()) {
+      for (final s in _companySubs.remove(id)!) {
+        s.cancel();
+      }
+      _docMap.remove(id);
+      _assetMap.remove(id);
+    }
+    for (final id in _companyMap.keys.where((id) => !_companySubs.containsKey(id))) {
+      _companySubs[id] = [
+        _docsOf(id).snapshots().listen((s) {
+          _docMap[id] = {for (final d in s.docs) d.id: Doc.fromMap(d.id, d.data())};
+          _emit();
+        }, onError: _log),
+        _assetsOf(id).snapshots().listen((s) {
+          _assetMap[id] = {for (final d in s.docs) d.id: Asset.fromMap(d.id, d.data())};
+          _emit();
+        }, onError: _log),
+      ];
+    }
+  }
+
+  void _write(Future<void> f) => f.catchError(_log);
+
+  @override
+  Stream<void> get changes => _changes.stream;
+
+  @override
+  Future<List<Company>> companies() async => _companyMap.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+
+  @override
+  Future<void> saveCompany(Company c) async {
+    final known = _companyMap[c.id];
+    if (known == null) {
+      _write(_companies.doc(c.id).set(c.toMap()));
+    } else {
+      // Üyelik alanları yalnız davetle değişir.
+      _write(_companies.doc(c.id).update({'name': c.name, 'taxId': c.taxId, 'bookType': c.bookType.name, 'hasCar': c.hasCar}));
+    }
+    _companyMap[c.id!] = c;
+    _syncCompanies();
+  }
+
+  @override
+  Future<List<Doc>> docs() async => [for (final m in _docMap.values) ...m.values];
+
+  @override
+  Future<void> saveDoc(Doc d) async {
+    var doc = d;
+    final path = d.imagePath;
+    if (!d.hasImage && path != null && File(path).existsSync()) {
+      final bytes = await compressForCloud(path);
+      if (bytes != null) {
+        _write(_docsOf(d.companyId).doc(d.id).collection('files').doc('image').set({'data': Blob(bytes), 'at': FieldValue.serverTimestamp()}));
+        doc = d.copyWith(hasImage: true);
+      }
+    }
+    (_docMap[d.companyId] ??= {})[d.id!] = doc;
+    _write(_docsOf(d.companyId).doc(d.id).set(doc.toMap()));
+  }
+
+  @override
+  Future<void> deleteDoc(Doc d) async {
+    _docMap[d.companyId]?.remove(d.id);
+    if (d.hasImage) _write(_docsOf(d.companyId).doc(d.id).collection('files').doc('image').delete());
+    _write(_docsOf(d.companyId).doc(d.id).delete());
+  }
+
+  @override
+  Future<List<Asset>> assets() async => [for (final m in _assetMap.values) ...m.values];
+
+  @override
+  Future<void> saveAsset(Asset a) async {
+    (_assetMap[a.companyId] ??= {})[a.id!] = a;
+    _write(_assetsOf(a.companyId).doc(a.id).set(a.toMap()));
+  }
+
+  @override
+  Future<void> deleteAsset(Asset a) async {
+    _assetMap[a.companyId]?.remove(a.id);
+    _write(_assetsOf(a.companyId).doc(a.id).delete());
+  }
+
+  @override
+  Future<Map<String, String>> settings() async => {..._settings};
+
+  @override
+  Future<void> setSetting(String key, String? value) async {
+    if (value == null) {
+      _settings.remove(key);
+    } else {
+      _settings[key] = value;
+    }
+    _write(_users.doc(uid).set({key: value ?? FieldValue.delete()}, SetOptions(merge: true)));
+  }
+
+  @override
+  Future<Uint8List?> image(Doc d) async {
+    if (!d.hasImage) return null;
+    try {
+      final s = await _docsOf(d.companyId).doc(d.id).collection('files').doc('image').get();
+      return (s.data()?['data'] as Blob?)?.bytes;
+    } catch (e) {
+      _log(e);
+      return null;
+    }
+  }
+
+  /// 7 gün geçerli davet kodu.
+  Future<String> createInvite(String companyId, InviteRole role) async {
+    final code = inviteCode();
+    await _invites.doc(code).set({
+      'companyId': companyId,
+      'role': role.name,
+      'createdBy': uid,
+      'expiresAt': Timestamp.fromDate(DateTime.now().add(const Duration(days: 7))),
+    });
+    return code;
+  }
+
+  /// Kodla firmaya katılır. Hata varsa kullanıcıya gösterilecek metni döner.
+  Future<String?> join(String raw, {required bool asAdvisor}) async {
+    final code = raw.trim().toUpperCase();
+    final DocumentSnapshot<Map<String, dynamic>> inv;
+    try {
+      inv = await _invites.doc(code).get();
+    } on FirebaseException {
+      return 'Bağlantı yok ya da kod okunamadı.';
+    }
+    final data = inv.data();
+    if (data == null) return 'Bu kod bulunamadı.';
+    if ((data['expiresAt'] as Timestamp).toDate().isBefore(DateTime.now())) return 'Kodun süresi dolmuş.';
+    final role = data['role'] as String;
+    if (asAdvisor != (role == InviteRole.advisor.name)) {
+      return asAdvisor ? 'Bu kod mükellef için; müşavir kodu iste.' : 'Bu kod müşavir için; mükellef kodu iste.';
+    }
+    final ref = _companies.doc(data['companyId'] as String);
+    try {
+      await ref.update(asAdvisor
+          ? {'advisorUid': uid, 'usedInvite': code}
+          : {'memberUids': FieldValue.arrayUnion([uid]), 'usedInvite': code});
+    } on FirebaseException catch (e) {
+      return e.code == 'permission-denied' ? 'Bu firmaya katılınamadı (zaten bağlı ya da başka müşaviri var).' : 'Katılınamadı: ${e.code}';
+    }
+    return null;
+  }
+
+  @override
+  Future<void> clear() async {}
+
+  @override
+  Future<void> close() async {
+    for (final s in [..._subs, for (final l in _companySubs.values) ...l]) {
+      await s.cancel();
+    }
+    await _changes.close();
+  }
+}

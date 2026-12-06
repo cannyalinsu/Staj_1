@@ -5,8 +5,8 @@ class ReadResult {
   const ReadResult({
     this.type = DocType.receipt,
     required this.source,
-    this.sellerName,
-    this.sellerTaxId,
+    this.partyName,
+    this.partyTaxId,
     this.buyerTaxId,
     this.number,
     this.zNo,
@@ -21,8 +21,8 @@ class ReadResult {
 
   final DocType type;
   final DocSource source;
-  final String? sellerName;
-  final String? sellerTaxId;
+  final String? partyName;
+  final String? partyTaxId;
   final String? buyerTaxId;
   final String? number;
   final String? zNo;
@@ -34,12 +34,12 @@ class ReadResult {
   final Category? category;
   final Set<String> uncertain;
 
-  Doc toDoc({required int companyId, String? imagePath, DateTime? now}) => Doc(
+  Doc toDoc({required String companyId, String? imagePath, DateTime? now}) => Doc(
     companyId: companyId,
     type: type,
     source: source,
-    sellerName: sellerName,
-    sellerTaxId: sellerTaxId,
+    partyName: partyName,
+    partyTaxId: partyTaxId,
     buyerTaxId: buyerTaxId,
     number: number,
     zNo: zNo,

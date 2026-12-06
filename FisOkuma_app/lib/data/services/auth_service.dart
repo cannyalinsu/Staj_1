@@ -1,0 +1,41 @@
+import 'package:firebase_auth/firebase_auth.dart';
+
+/// E-posta + şifre ile giriş. Hata metinleri Türkçe döner.
+class AuthService {
+  AuthService({FirebaseAuth? auth}) : _auth = auth ?? FirebaseAuth.instance;
+  final FirebaseAuth _auth;
+
+  User? get user => _auth.currentUser;
+
+  /// Başarılıysa null, değilse kullanıcıya gösterilecek metin.
+  Future<String?> signIn(String email, String password) =>
+      _run(() => _auth.signInWithEmailAndPassword(email: email.trim(), password: password));
+
+  Future<String?> register(String name, String email, String password) => _run(() async {
+    final c = await _auth.createUserWithEmailAndPassword(email: email.trim(), password: password);
+    await c.user?.updateDisplayName(name.trim());
+  });
+
+  Future<String?> resetPassword(String email) => _run(() => _auth.sendPasswordResetEmail(email: email.trim()));
+
+  Future<void> signOut() => _auth.signOut();
+
+  Future<String?> _run(Future<void> Function() f) async {
+    try {
+      await f();
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return switch (e.code) {
+        'invalid-email' => 'E-posta adresi geçersiz.',
+        'user-not-found' || 'wrong-password' || 'invalid-credential' => 'E-posta ya da şifre yanlış.',
+        'email-already-in-use' => 'Bu e-postayla zaten hesap var; giriş yap.',
+        'weak-password' => 'Şifre en az 6 karakter olmalı.',
+        'network-request-failed' => 'İnternet bağlantısı yok.',
+        'too-many-requests' => 'Çok fazla deneme. Biraz sonra tekrar dene.',
+        'operation-not-allowed' || 'configuration-not-found' => 'E-posta ile giriş Firebase konsolunda henüz açılmamış.',
+        _ when '${e.message}'.contains('CONFIGURATION_NOT_FOUND') => 'E-posta ile giriş Firebase konsolunda henüz açılmamış.',
+        _ => 'Giriş yapılamadı (${e.code}).',
+      };
+    }
+  }
+}

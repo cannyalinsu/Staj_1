@@ -1,3 +1,4 @@
+import 'models/asset.dart';
 import 'models/company.dart';
 import 'models/document.dart';
 import 'money.dart';
@@ -6,15 +7,23 @@ import 'tax_rules.dart';
 const accountNames = {
   '100': 'Kasa',
   '102': 'Bankalar',
+  '108': 'Diğer hazır değerler (kart)',
+  '120': 'Alıcılar',
   '153': 'Ticari mallar',
   '191': 'İndirilecek KDV',
+  '193': 'Peşin ödenen vergiler',
   '255': 'Demirbaşlar',
+  '257': 'Birikmiş amortismanlar',
+  '300': 'Banka kredileri (kart)',
   '309': 'Diğer mali borçlar (kart)',
   '320': 'Satıcılar',
   '360': 'Ödenecek vergi ve fonlar',
+  '391': 'Hesaplanan KDV',
+  '600': 'Yurt içi satışlar',
   '689': 'Diğer olağandışı giderler (KKEG)',
   '760': 'Pazarlama satış dağıtım giderleri',
   '770': 'Genel yönetim giderleri',
+  '900': 'KKEG (nazım)',
 };
 
 /// Yevmiye satırı önerisi.
@@ -35,16 +44,20 @@ class PostingConfig {
   final String cardAccount;
 }
 
-String paymentAccount(Payment p, PostingConfig c) => switch (p) {
+String paymentAccount(Payment p, PostingConfig c, {bool sale = false}) => switch (p) {
   Payment.cash => '100',
-  Payment.card => c.cardAccount,
+  Payment.card => sale ? '108' : c.cardAccount,
   Payment.bank => '102',
-  Payment.credit => '320',
+  Payment.credit => sale ? '120' : '320',
 };
 
 /// Önerilen yevmiye kaydı. KDV ayrımı yoksa boş döner.
 List<Entry> suggestEntries(Doc d, Company company, {PostingConfig config = const PostingConfig()}) {
   if (d.lines.isEmpty) return const [];
+  return d.isSale ? _sale(d, company, config) : _purchase(d, company, config);
+}
+
+List<Entry> _purchase(Doc d, Company company, PostingConfig config) {
   final rules = TaxRules.forDate(d.date);
   final base = d.baseTotal;
   final vat = d.vatTotal;
@@ -55,8 +68,9 @@ List<Entry> suggestEntries(Doc d, Company company, {PostingConfig config = const
   final out = <Entry>[];
   if (d.category.car && company.hasCar) {
     final allowed = r2(base * rules.carExpenseRatio);
-    out.add(Entry(expense, debit: allowed, note: '%${(rules.carExpenseRatio * 100).round()} gider'));
-    out.add(Entry(config.kkegAccount, debit: r2(base - allowed), note: '%${100 - (rules.carExpenseRatio * 100).round()}'));
+    final pct = (rules.carExpenseRatio * 100).round();
+    out.add(Entry(expense, debit: allowed, note: '%$pct gider'));
+    out.add(Entry(config.kkegAccount, debit: r2(base - allowed), note: '%${100 - pct}'));
   } else {
     out.add(Entry(expense, debit: base));
   }
@@ -70,4 +84,32 @@ List<Entry> suggestEntries(Doc d, Company company, {PostingConfig config = const
   }
   out.add(Entry(paymentAccount(d.payment, config), credit: payable));
   return out;
+}
+
+/// Satış: tahsilat / 600 / 391. Serbest meslek makbuzunda alıcı %20 stopajı keser (193).
+List<Entry> _sale(Doc d, Company company, PostingConfig config) {
+  final base = d.baseTotal;
+  final vat = d.vatTotal;
+  var received = r2(base + vat);
+  final out = <Entry>[];
+  final withheld = d.type == DocType.freelance && (d.partyTaxId?.length ?? 0) == 10;
+  if (withheld) {
+    final stopaj = r2(base * 0.20);
+    out.add(Entry('193', debit: stopaj, note: 'Kesilen stopaj %20'));
+    received = r2(received - stopaj);
+  }
+  out.insert(0, Entry(paymentAccount(d.payment, config, sale: true), debit: received));
+  out.add(Entry('600', credit: base));
+  if (vat > 0) out.add(Entry('391', credit: vat));
+  return out;
+}
+
+/// [year] için demirbaş amortisman kaydı (770 / 257).
+List<Entry> depreciationEntries(Asset a, int year) {
+  final amount = a.schedule().where((s) => s.$1 == year).fold(0.0, (x, s) => x + s.$2);
+  if (amount <= 0) return const [];
+  return [
+    Entry('770', debit: r2(amount), note: 'Amortisman ${a.name}'),
+    Entry('257', credit: r2(amount), note: a.name),
+  ];
 }

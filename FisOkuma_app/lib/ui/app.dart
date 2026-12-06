@@ -5,6 +5,7 @@ import '../data/repositories/ledger.dart';
 import 'core/themes/app_theme.dart';
 import 'features/advisor/views/advisor_home_screen.dart';
 import 'features/client/views/client_home_screen.dart';
+import 'features/start/views/client_setup_screen.dart';
 import 'features/start/views/company_form_screen.dart';
 import 'features/start/views/welcome_screen.dart';
 
@@ -23,18 +24,43 @@ class MizanApp extends StatelessWidget {
   );
 }
 
-/// Role göre açılış ekranı.
+/// Kipe ve role göre açılış ekranı.
 class _Root extends StatelessWidget {
   const _Root();
 
   @override
   Widget build(BuildContext context) {
-    final (role, company) = context.select<Ledger, (Role?, int?)>((l) => (l.role, l.myCompany?.id));
+    final (cloud, syncing, role, company) = context.select<Ledger, (bool, bool, Role?, String?)>(
+      (l) => (l.cloud, l.syncing, l.role, l.myCompany?.id),
+    );
+    if (syncing) return const _Syncing();
     return switch (role) {
+      null when cloud => const RoleScreen(),
       null => const WelcomeScreen(),
-      Role.client when company == null => const CompanyFormScreen(mine: true),
+      Role.client when company == null => cloud ? const ClientSetupScreen() : const CompanyFormScreen(mine: true),
       Role.client => ClientHomeScreen(key: ValueKey(company), companyId: company!),
       Role.advisor => const AdvisorHomeScreen(),
     };
+  }
+}
+
+class _Syncing extends StatelessWidget {
+  const _Syncing();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MizanPalette.of(context);
+    return Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(dimension: 30, child: CircularProgressIndicator(strokeWidth: 3, color: p.accent)),
+            const SizedBox(height: 16),
+            Text('Belgeler eşitleniyor', style: AppText.body.copyWith(color: p.ink2)),
+          ],
+        ),
+      ),
+    );
   }
 }

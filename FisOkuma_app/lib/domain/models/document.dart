@@ -16,6 +16,15 @@ enum DocType {
   bool get isInvoice => this == eInvoice || this == eArchive || this == invoice;
 }
 
+/// Alış (gider) mı satış (gelir) mı.
+enum Direction {
+  purchase('Alış'),
+  sale('Satış');
+
+  const Direction(this.label);
+  final String label;
+}
+
 enum DocStatus {
   draft('Taslak'),
   sent('Gönderildi'),
@@ -29,6 +38,9 @@ enum DocStatus {
 
   /// Müşavirin kuyruğunda mı.
   bool get inQueue => this == sent;
+
+  /// Kayda girmiş sayılır (rapor ve beyan hesapları).
+  bool get booked => this == approved || this == exported;
 }
 
 /// Bilgi nereden okundu.
@@ -98,16 +110,17 @@ class VatLine {
   );
 }
 
-/// Fiş ya da fatura.
+/// Fiş ya da fatura (alış ya da satış).
 class Doc {
   const Doc({
     this.id,
     required this.companyId,
+    this.direction = Direction.purchase,
     this.type = DocType.receipt,
     this.status = DocStatus.draft,
     this.source = DocSource.manual,
-    this.sellerName,
-    this.sellerTaxId,
+    this.partyName,
+    this.partyTaxId,
     this.buyerTaxId,
     this.number,
     this.zNo,
@@ -118,18 +131,24 @@ class Doc {
     this.payment = Payment.cash,
     this.category = Category.other,
     this.imagePath,
+    this.hasImage = false,
     this.note,
     this.uncertain = const {},
     required this.createdAt,
   });
 
-  final int? id;
-  final int companyId;
+  final String? id;
+  final String companyId;
+  final Direction direction;
   final DocType type;
   final DocStatus status;
   final DocSource source;
-  final String? sellerName;
-  final String? sellerTaxId;
+
+  /// Karşı taraf: alışta satıcı, satışta müşteri.
+  final String? partyName;
+  final String? partyTaxId;
+
+  /// Alış belgesinde yazan alıcı (bizim firma olmalı).
   final String? buyerTaxId;
 
   /// Fiş no ya da fatura no.
@@ -141,7 +160,12 @@ class Doc {
   final double? total;
   final Payment payment;
   final Category category;
+
+  /// Bu telefondaki görüntü dosyası (başka cihazda olmayabilir).
   final String? imagePath;
+
+  /// Görüntü bulutta da var.
+  final bool hasImage;
 
   /// Müşavirin sorusu ya da notu.
   final String? note;
@@ -150,18 +174,21 @@ class Doc {
   final Set<String> uncertain;
   final DateTime createdAt;
 
+  bool get isSale => direction == Direction.sale;
   double get vatTotal => r2(lines.fold(0, (a, l) => a + l.vat));
   double get baseTotal => r2(lines.fold(0, (a, l) => a + l.base));
-  String get title => sellerName?.trim().isNotEmpty == true ? sellerName! : type.label;
+  DateTime get day => date ?? createdAt;
+  String get title => partyName?.trim().isNotEmpty == true ? partyName! : (isSale ? 'Satış' : type.label);
 
   Doc copyWith({
-    int? id,
-    int? companyId,
+    String? id,
+    String? companyId,
+    Direction? direction,
     DocType? type,
     DocStatus? status,
     DocSource? source,
-    String? Function()? sellerName,
-    String? Function()? sellerTaxId,
+    String? Function()? partyName,
+    String? Function()? partyTaxId,
     String? Function()? buyerTaxId,
     String? Function()? number,
     String? Function()? zNo,
@@ -172,16 +199,18 @@ class Doc {
     Payment? payment,
     Category? category,
     String? Function()? imagePath,
+    bool? hasImage,
     String? Function()? note,
     Set<String>? uncertain,
   }) => Doc(
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
+    direction: direction ?? this.direction,
     type: type ?? this.type,
     status: status ?? this.status,
     source: source ?? this.source,
-    sellerName: sellerName != null ? sellerName() : this.sellerName,
-    sellerTaxId: sellerTaxId != null ? sellerTaxId() : this.sellerTaxId,
+    partyName: partyName != null ? partyName() : this.partyName,
+    partyTaxId: partyTaxId != null ? partyTaxId() : this.partyTaxId,
     buyerTaxId: buyerTaxId != null ? buyerTaxId() : this.buyerTaxId,
     number: number != null ? number() : this.number,
     zNo: zNo != null ? zNo() : this.zNo,
@@ -192,8 +221,64 @@ class Doc {
     payment: payment ?? this.payment,
     category: category ?? this.category,
     imagePath: imagePath != null ? imagePath() : this.imagePath,
+    hasImage: hasImage ?? this.hasImage,
     note: note != null ? note() : this.note,
     uncertain: uncertain ?? this.uncertain,
     createdAt: createdAt,
   );
+
+  /// Depolama biçimi (sqlite ve Firestore aynı alanları kullanır).
+  Map<String, Object?> toMap() => {
+    'companyId': companyId,
+    'direction': direction.name,
+    'type': type.name,
+    'status': status.name,
+    'source': source.name,
+    'partyName': partyName,
+    'partyTaxId': partyTaxId,
+    'buyerTaxId': buyerTaxId,
+    'number': number,
+    'zNo': zNo,
+    'ettn': ettn,
+    'date': date?.millisecondsSinceEpoch,
+    'lines': [for (final l in lines) l.toJson()],
+    'total': total,
+    'payment': payment.name,
+    'category': category.name,
+    'imagePath': imagePath,
+    'hasImage': hasImage,
+    'note': note,
+    'uncertain': uncertain.toList(),
+    'createdAt': createdAt.millisecondsSinceEpoch,
+  };
+
+  factory Doc.fromMap(String id, Map<String, Object?> m) {
+    DateTime? ms(Object? v) => v == null ? null : DateTime.fromMillisecondsSinceEpoch((v as num).toInt());
+    T pick<T extends Enum>(List<T> values, Object? name, T fallback) =>
+        values.where((v) => v.name == name).firstOrNull ?? fallback;
+    return Doc(
+      id: id,
+      companyId: m['companyId'] as String,
+      direction: pick(Direction.values, m['direction'], Direction.purchase),
+      type: pick(DocType.values, m['type'], DocType.other),
+      status: pick(DocStatus.values, m['status'], DocStatus.draft),
+      source: pick(DocSource.values, m['source'], DocSource.manual),
+      partyName: m['partyName'] as String?,
+      partyTaxId: m['partyTaxId'] as String?,
+      buyerTaxId: m['buyerTaxId'] as String?,
+      number: m['number'] as String?,
+      zNo: m['zNo'] as String?,
+      ettn: m['ettn'] as String?,
+      date: ms(m['date']),
+      lines: [for (final l in (m['lines'] as List? ?? const [])) VatLine.fromJson(Map<String, dynamic>.from(l as Map))],
+      total: (m['total'] as num?)?.toDouble(),
+      payment: pick(Payment.values, m['payment'], Payment.cash),
+      category: pick(Category.values, m['category'], Category.other),
+      imagePath: m['imagePath'] as String?,
+      hasImage: m['hasImage'] == true,
+      note: m['note'] as String?,
+      uncertain: {for (final u in (m['uncertain'] as List? ?? const [])) u as String},
+      createdAt: ms(m['createdAt']) ?? DateTime.now(),
+    );
+  }
 }

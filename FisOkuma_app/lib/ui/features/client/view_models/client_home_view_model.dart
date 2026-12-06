@@ -12,8 +12,8 @@ class ClientHomeViewModel extends ChangeNotifier {
   }
 
   final Ledger _ledger;
-  final int companyId;
-  final Set<int> selected = {};
+  final String companyId;
+  final Set<String> selected = {};
 
   Company get company => _ledger.company(companyId);
   List<Doc> get _all => _ledger.docsOf(companyId);
@@ -25,19 +25,21 @@ class ClientHomeViewModel extends ChangeNotifier {
   List<Doc> get docs =>
       _all.where((d) => d.status != DocStatus.question && d.status != DocStatus.rejected).toList();
 
-  List<int> get draftIds => [for (final d in _all) if (d.status == DocStatus.draft) d.id!];
+  List<String> get draftIds => [for (final d in _all) if (d.status == DocStatus.draft) d.id!];
 
   bool get selecting => selected.isNotEmpty;
 
-  ({double total, double vat, int count, int drafts, int waiting, int approved}) month(DateTime now) {
+  ({double total, double vat, double sales, int count, int drafts, int waiting, int approved}) month(DateTime now) {
     final m = _all.where((d) {
       final t = d.date ?? d.createdAt;
       return t.year == now.year && t.month == now.month && d.status != DocStatus.rejected;
     });
+    final buys = m.where((d) => !d.isSale);
     return (
-      total: r2(m.fold(0.0, (a, d) => a + (d.total ?? 0))),
-      vat: r2(m.fold(0.0, (a, d) => a + d.vatTotal)),
-      count: m.length,
+      total: r2(buys.fold(0.0, (a, d) => a + (d.total ?? 0))),
+      vat: r2(buys.fold(0.0, (a, d) => a + d.vatTotal)),
+      sales: r2(m.where((d) => d.isSale).fold(0.0, (a, d) => a + (d.total ?? 0))),
+      count: buys.length,
       drafts: m.where((d) => d.status == DocStatus.draft).length,
       waiting: m.where((d) => d.status == DocStatus.sent || d.status == DocStatus.question).length,
       approved: m.where((d) => d.status == DocStatus.approved || d.status == DocStatus.exported).length,

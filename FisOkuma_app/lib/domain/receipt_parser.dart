@@ -139,8 +139,8 @@ ReadResult parseReceipt(String text) {
   return ReadResult(
     type: DocType.receipt,
     source: DocSource.ocr,
-    sellerName: seller,
-    sellerTaxId: taxId,
+    partyName: seller,
+    partyTaxId: taxId,
     number: number,
     zNo: zNo,
     date: date,

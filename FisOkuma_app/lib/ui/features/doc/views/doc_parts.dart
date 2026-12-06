@@ -1,6 +1,10 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../data/repositories/ledger.dart';
 
 import '../../../../domain/checks.dart';
 import '../../../../domain/models/document.dart';
@@ -57,32 +61,63 @@ class AdvisorNote extends StatelessWidget {
   }
 }
 
-/// Belge görüntüsü; dokununca yakınlaştırılabilir tam ekran.
-class DocThumb extends StatelessWidget {
-  const DocThumb({super.key, required this.path});
-  final String path;
+/// Belge görüntüsü; bu telefonda yoksa buluttan gelir. Dokununca yakınlaştırılabilir tam ekran.
+class DocThumb extends StatefulWidget {
+  const DocThumb({super.key, required this.doc});
+  final Doc doc;
+
+  @override
+  State<DocThumb> createState() => _DocThumbState();
+}
+
+class _DocThumbState extends State<DocThumb> {
+  late final String? _path = widget.doc.imagePath;
+  late final bool _local = _path != null && File(_path).existsSync();
+  late final Future<Uint8List?> _remote = _local ? Future.value(null) : context.read<Ledger>().image(widget.doc);
+
+  ImageProvider? _provider(Uint8List? bytes) => _local ? FileImage(File(_path!)) : (bytes == null ? null : MemoryImage(bytes));
 
   @override
   Widget build(BuildContext context) {
-    final file = File(path);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-      child: GestureDetector(
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => Scaffold(
-              backgroundColor: Colors.black,
-              appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
-              body: InteractiveViewer(maxScale: 6, child: Center(child: Image.file(file))),
+    final p = MizanPalette.of(context);
+    return FutureBuilder<Uint8List?>(
+      future: _remote,
+      builder: (context, s) {
+        final image = _provider(s.data);
+        if (image == null) {
+          final waiting = s.connectionState != ConnectionState.done;
+          return Panel(
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            padding: const EdgeInsets.all(18),
+            child: Text(waiting ? 'Görüntü yükleniyor…' : 'Görüntü bu telefonda yok.', style: AppText.body.copyWith(color: p.muted)),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          child: GestureDetector(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  backgroundColor: Colors.black,
+                  appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
+                  body: InteractiveViewer(maxScale: 6, child: Center(child: Image(image: image))),
+                ),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image(
+                image: ResizeImage.resizeIfNeeded(900, null, image),
+                height: 180,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+              ),
             ),
           ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: Image.file(file, height: 180, width: double.infinity, fit: BoxFit.cover, alignment: Alignment.topCenter, cacheWidth: 900),
-        ),
-      ),
+        );
+      },
     );
   }
 }

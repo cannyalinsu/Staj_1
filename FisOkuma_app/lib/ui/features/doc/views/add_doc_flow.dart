@@ -1,22 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../data/repositories/ledger.dart';
 import '../../../../data/services/scan_service.dart';
 import '../../../../domain/models/document.dart';
 import '../../../core/themes/app_theme.dart';
 import 'doc_screen.dart';
 
-enum _Way { scan, gallery, manual }
+enum _Way { scan, gallery, manual, sale }
 
 /// Belge ekleme: tara / galeri / elle → okuma sonucu ekranı.
-Future<void> addDocument(BuildContext context, int companyId) async {
+Future<void> addDocument(BuildContext context, String companyId) async {
   final way = await showModalBottomSheet<_Way>(context: context, builder: (_) => const _WaySheet());
   if (way == null || !context.mounted) return;
 
   final scan = context.read<ScanService>();
+  final ownTaxId = context.read<Ledger>().company(companyId).taxId;
   Doc doc;
   if (way == _Way.manual) {
     doc = Doc(companyId: companyId, createdAt: DateTime.now());
+  } else if (way == _Way.sale) {
+    doc = Doc(companyId: companyId, direction: Direction.sale, type: DocType.eArchive, payment: Payment.credit, createdAt: DateTime.now());
   } else {
     final path = way == _Way.scan ? await scan.scan() : await scan.pick();
     if (path == null || !context.mounted) return;
@@ -24,6 +28,15 @@ Future<void> addDocument(BuildContext context, int companyId) async {
     try {
       final r = await scan.read(path);
       doc = r.toDoc(companyId: companyId, imagePath: path);
+      // Satıcı bizsek bu bir satış faturasıdır: karşı taraf alıcı olur.
+      if (doc.partyTaxId == ownTaxId) {
+        doc = doc.copyWith(
+          direction: Direction.sale,
+          partyTaxId: () => doc.buyerTaxId,
+          buyerTaxId: () => null,
+          payment: Payment.credit,
+        );
+      }
     } catch (_) {
       doc = Doc(
         companyId: companyId,
@@ -110,6 +123,7 @@ class _WaySheet extends StatelessWidget {
           row(_Way.scan, Icons.document_scanner_outlined, 'Kamerayla tara', 'Kenarları bulur, düzeltir; karekodu okur'),
           row(_Way.gallery, Icons.photo_library_outlined, 'Galeriden seç', 'Daha önce çekilmiş fiş ya da fatura'),
           row(_Way.manual, Icons.edit_note_rounded, 'Elle gir', 'Fiş yanında değilse ya da okunmuyorsa'),
+          row(_Way.sale, Icons.north_east_rounded, 'Satış gir', 'Kestiğin fatura ya da günlük Z raporu'),
           const SizedBox(height: 12),
         ],
       ),

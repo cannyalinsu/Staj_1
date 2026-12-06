@@ -10,6 +10,7 @@ import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/fields.dart';
 import '../../../core/widgets/parts.dart';
 import '../view_models/doc_view_model.dart';
+import '../../books/views/assets_screen.dart';
 import 'doc_parts.dart';
 import 'vat_line_sheet.dart';
 
@@ -24,8 +25,8 @@ class DocScreen extends StatefulWidget {
 
 class _DocScreenState extends State<DocScreen> {
   late final _vm = DocViewModel(context.read<Ledger>(), widget.doc);
-  late final _seller = TextEditingController(text: widget.doc.sellerName);
-  late final _taxId = TextEditingController(text: widget.doc.sellerTaxId);
+  late final _seller = TextEditingController(text: widget.doc.partyName);
+  late final _taxId = TextEditingController(text: widget.doc.partyTaxId);
   late final _number = TextEditingController(text: widget.doc.number);
   late final _zNo = TextEditingController(text: widget.doc.zNo);
   late final _total = TextEditingController(text: widget.doc.total == null ? '' : tl(widget.doc.total!, symbol: false));
@@ -150,7 +151,7 @@ class _DocScreenState extends State<DocScreen> {
                     children: [
                       if (d.note != null && (d.status == DocStatus.question || d.status == DocStatus.rejected))
                         AdvisorNote(text: d.note!, rejected: d.status == DocStatus.rejected),
-                      if (d.imagePath != null) DocThumb(path: d.imagePath!),
+                      if (d.imagePath != null || d.hasImage) DocThumb(doc: d),
                       const SectionLabel('KONTROL'),
                       IssueList(
                         issues: _vm.issues,
@@ -160,27 +161,39 @@ class _DocScreenState extends State<DocScreen> {
                           MaterialPageRoute<void>(builder: (_) => DocScreen(doc: _vm.duplicate!)),
                         ),
                       ),
-                      const SectionLabel('BELGE'),
+                      SectionLabel(d.isSale ? 'SATIŞ BELGESİ' : 'BELGE'),
+                      if (edit)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                          child: ChoiceChips<DocType>(
+                            values: d.isSale
+                                ? const [DocType.eArchive, DocType.eInvoice, DocType.invoice, DocType.freelance, DocType.receipt]
+                                : DocType.values,
+                            value: d.type,
+                            label: (t) => d.isSale && t == DocType.receipt ? 'Z raporu' : t.label,
+                            onChanged: (t) => _vm.update((x) => x.copyWith(type: t)),
+                          ),
+                        ),
                       Panel(
                         padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
                         child: Column(
                           children: [
                             LabeledField(
-                              label: 'SATICI',
+                              label: d.isSale ? 'MÜŞTERİ' : 'SATICI',
                               controller: _seller,
                               enabled: edit,
                               hint: 'Ünvan',
                               warn: unsure.contains('seller'),
-                              onChanged: (v) => _vm.update((x) => x.copyWith(sellerName: _opt(v)), field: 'seller'),
+                              onChanged: (v) => _vm.update((x) => x.copyWith(partyName: _opt(v)), field: 'seller'),
                             ),
                             LabeledField(
-                              label: 'SATICI VERGİ NO',
+                              label: d.isSale ? 'MÜŞTERİ VERGİ NO' : 'SATICI VERGİ NO',
                               controller: _taxId,
                               enabled: edit,
                               keyboardType: TextInputType.number,
                               formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
                               warn: unsure.contains('taxId'),
-                              onChanged: (v) => _vm.update((x) => x.copyWith(sellerTaxId: _opt(v)), field: 'taxId'),
+                              onChanged: (v) => _vm.update((x) => x.copyWith(partyTaxId: _opt(v)), field: 'taxId'),
                             ),
                             DateRow(date: d.date, warn: unsure.contains('date'), onTap: edit ? _pickDate : null),
                             Row(
@@ -222,22 +235,24 @@ class _DocScreenState extends State<DocScreen> {
                       ),
                       SectionLabel('KDV', action: edit ? 'oran ekle' : null, onAction: () => _editLine(null)),
                       VatTable(doc: d, sum: _vm.linesTotal, warn: unsure.contains('lines'), onTap: edit ? _editLine : null),
-                      const SectionLabel('GİDER TÜRÜ VE ÖDEME'),
+                      SectionLabel(d.isSale ? 'TAHSİLAT' : 'GİDER TÜRÜ VE ÖDEME'),
                       Panel(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            ChoiceChips<Category>(
-                              values: Category.values,
-                              value: d.category,
-                              label: (c) => c.label,
-                              onChanged: edit ? (c) => _vm.update((x) => x.copyWith(category: c)) : null,
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              child: Container(height: 1, color: p.line),
-                            ),
+                            if (!d.isSale) ...[
+                              ChoiceChips<Category>(
+                                values: Category.values,
+                                value: d.category,
+                                label: (c) => c.label,
+                                onChanged: edit ? (c) => _vm.update((x) => x.copyWith(category: c)) : null,
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                child: Container(height: 1, color: p.line),
+                              ),
+                            ],
                             ChoiceChips<Payment>(
                               values: Payment.values,
                               value: d.payment,
@@ -250,6 +265,15 @@ class _DocScreenState extends State<DocScreen> {
                       if (advisor) ...[
                         const SectionLabel('ÖNERİLEN KAYIT'),
                         EntryTable(entries: _vm.entries),
+                        if (_vm.needsAsset)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                            child: OutlinedButton(
+                              onPressed: () => showAssetSheet(context, companyId: d.companyId, draft: _vm.assetDraft),
+                              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: p.accent),
+                              child: const Text('Demirbaş kartı aç'),
+                            ),
+                          ),
                       ],
                     ],
                   ),

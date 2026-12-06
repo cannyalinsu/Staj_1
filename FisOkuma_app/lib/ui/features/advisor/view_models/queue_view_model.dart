@@ -13,8 +13,8 @@ class QueueViewModel extends ChangeNotifier {
   }
 
   final Ledger _ledger;
-  final int companyId;
-  final Set<int> selected = {};
+  final String companyId;
+  final Set<String> selected = {};
 
   Company get company => _ledger.company(companyId);
   List<Doc> get queue => _ledger.queueOf(companyId);
@@ -23,7 +23,7 @@ class QueueViewModel extends ChangeNotifier {
   (Level, String) reason(Doc d) => headline(d, _ledger.issues(d));
 
   /// Hata ya da uyarısı olmayan belgeler.
-  List<int> get readyIds => [
+  List<String> get readyIds => [
     for (final d in queue)
       if (!_ledger.issues(d).any((i) => i.level != Level.info)) d.id!,
   ];
