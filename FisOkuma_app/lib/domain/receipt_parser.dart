@@ -15,7 +15,7 @@ String fold(String s) {
 }
 
 final _amount = RegExp(r'\*?\s*(\d{1,3}(?:[.,]\d{3})*[.,]\d{2}|\d+[.,]\d{2})(?!\d)');
-final _date = RegExp(r'(\d{2})[./-](\d{2})[./-](\d{4})');
+final _date = RegExp(r'(\d{2})[./-] ?(\d{2})[./-] ?(\d{4})'); // OCR ayırıcıdan sonra boşluk koyabilir ("28.07. 2020")
 final _fisNo = RegExp(r'FIS\s*N[O0]\s*[:.]?\s*(\d+)');
 final _zNo = RegExp(r'Z\s*N[O0]\s*[:.]?\s*(\d+)');
 /// Satırın tamamı "etiket *tutar" (adet, oran gibi başka sayı yok).
@@ -36,7 +36,12 @@ String _colon(Match m) {
   return h.length == 2 && int.parse(h) < 24 && min < 60 ? m[0]! : '$h,${m[2]}';
 }
 
-String _fixDigits(String l) => (l.contains('SAAT') || _date.hasMatch(l) ? l : l.replaceAllMapped(_colonAmount, _colon))
+bool _colonOk(String l) => !l.contains('SAAT') && !_date.hasMatch(l);
+
+/// Satırda ":" ile okunmuş tutar var mı (nokta vuruşlu, kötü okunmuş baskı işareti).
+bool _hasColonAmount(String l) => _colonOk(l) && _colonAmount.allMatches(l).any((m) => _colon(m) != m[0]);
+
+String _fixDigits(String l) => (_colonOk(l) ? l.replaceAllMapped(_colonAmount, _colon) : l)
     .replaceAllMapped(_splitDecimal, (m) => '${m[1]}${m[2]}')
     .replaceAllMapped(_ocrAmount, (m) => m[0]!.contains(RegExp(r'\d')) ? m[0]!.replaceAll('O', '0') : m[0]!);
 
@@ -85,6 +90,51 @@ Iterable<(String, int)> _zeroVariants(String s) sync* {
 
 int _cents(double v) => (v * 100).round();
 
+final _isoDate = RegExp(r'(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)');
+final _shortDate = RegExp(r'(?<![\d.,/-])(\d{2})[./-](\d{2})[./-](\d{2})(?![\d.,/-])');
+final _monthDate = RegExp(
+  r'(?<![A-Z])(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUNE?|JULY?|AUG(?:UST)?|SEP(?:T(?:EMBER)?)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)'
+  r'\.?\s*(\d{1,2})([,\s"\x27’]*)(\d{4}|\d{2})(?!\d)',
+);
+const _months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+/// Belge tarihi ve emin olunmadığı. Önce gün.ay.yıl (çizgili sıfır onarımıyla), sonra ISO;
+/// en son 2 haneli yıl ve İngilizce ay adı (bunlar işaretli döner).
+(DateTime, bool)? _findDate(String all) {
+  final maxYear = DateTime.now().year + 1;
+  bool okYear(int v) => v >= 2000 && v <= maxYear;
+  // DateTime 31.09'u 01.10'a kaydırır; takvimde olmayan gün geçersizdir.
+  DateTime? valid(int y, int mo, int d) {
+    if (!okYear(y) || mo < 1 || mo > 12 || d < 1) return null;
+    final t = DateTime(y, mo, d);
+    return t.month == mo && t.day == d ? t : null;
+  }
+
+  for (final m in _date.allMatches(all)) {
+    final d = _datePart(m[1]!, (v) => v >= 1 && v <= 31);
+    final mo = _datePart(m[2]!, (v) => v >= 1 && v <= 12);
+    final y = _datePart(m[3]!, okYear);
+    if (d == null || mo == null || y == null) continue;
+    if (valid(y.$1, mo.$1, d.$1) case final t?) return (t, d.$2 || mo.$2 || y.$2);
+  }
+  for (final m in _isoDate.allMatches(all)) {
+    if (valid(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!)) case final t?) return (t, false);
+  }
+  for (final m in _shortDate.allMatches(all)) {
+    if (valid(2000 + int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!)) case final t?) return (t, true);
+  }
+  for (final m in _monthDate.allMatches(all)) {
+    if (m[3]!.isEmpty && okYear(int.parse('${m[2]}${m[4]}'))) continue; // "MAY 2024": gün yok, yalnız yıl
+    final y = int.parse(m[4]!);
+    if (valid(y < 100 ? 2000 + y : y, _months.indexOf(m[1]!.substring(0, 3)) + 1, int.parse(m[2]!)) case final t?) return (t, true);
+  }
+  return null;
+}
+
+/// Toplam etiketleri (yabancı fişler dahil); ara toplam, vergi, indirim ve adet satırları hariç.
+final _totalLabel = RegExp(r'(?<![A-Z])(GENEL ?TOPLAM|TOPLAM|GRAND ?TOTAL|TOTAL|SUMME|SUMA|MONTANT D\S*|BALANCE DUE|BILL IS)(?![A-Z])');
+final _notTotal = RegExp(r'SUB|SOUS|ARA ?TOPLAM|KDV|TAX|VAT|TVA|MWST|PTU|PDV|IVA|GST|HST|DISC|INDIRIM|ITEM|QTY|NUMBER|ADET');
+
 const _skipName = ['TARIH', 'SAAT', 'FIS', 'V.D', 'VD.', 'VKN', 'TEL', 'CAD', 'SOK', 'MAH', 'NO:'];
 
 /// Yazar kasa fişinin OCR metni.
@@ -120,18 +170,11 @@ ReadResult parseReceipt(String text) {
     uncertain.add('taxId');
   }
 
-  DateTime? date;
-  final dm = _date.firstMatch(all);
-  if (dm != null) {
-    final d = _datePart(dm.group(1)!, (v) => v >= 1 && v <= 31);
-    final mo = _datePart(dm.group(2)!, (v) => v >= 1 && v <= 12);
-    final y = _datePart(dm.group(3)!, (v) => v >= 2000 && v <= DateTime.now().year + 1);
-    if (d != null && mo != null && y != null) {
-      date = DateTime(y.$1, mo.$1, d.$1);
-      if (d.$2 || mo.$2 || y.$2) uncertain.add('date');
-    }
-  }
-  if (date == null) uncertain.add('date');
+  final found = _findDate(all);
+  final date = found?.$1;
+  if (found == null || found.$2) uncertain.add('date');
+  // Okuma kötüyse (onarım ya da tahmin gerektiyse) geçerli görünen tarih de yanlış olabilir (2018 → 2013).
+  var poor = rawLines.any((l) => _hasColonAmount(fold(l)));
 
   final number = _fisNo.firstMatch(all)?.group(1);
   if (number == null) uncertain.add('number');
@@ -145,7 +188,7 @@ ReadResult parseReceipt(String text) {
       topKdv = _lastAmount(l);
     } else if (_kdvOnly.hasMatch(l)) {
       topKdv = _lastAmount(l) ?? topKdv; // "KDV *0,61" (OCR V'yi U/Ų da okur)
-    } else if (compact.startsWith('TOPLAM') || compact.startsWith('GENELTOPLAM') || _topOnly.hasMatch(l)) {
+    } else if ((_totalLabel.hasMatch(l) && !_notTotal.hasMatch(l)) || _topOnly.hasMatch(l)) {
       total = _lastAmount(l) ?? total;
     } else if (!compact.startsWith('ARATOPLAM') && !compact.startsWith('KDV')) {
       for (final m in _rateItem.allMatches(l)) {
@@ -172,18 +215,38 @@ ReadResult parseReceipt(String text) {
       topKdv = v;
       if (total != null && _zeroVariants(total.toStringAsFixed(2)).any((t) => double.parse(t.$1) == g)) total = g;
       uncertain.add('total');
+      poor = true;
     }
+  }
+
+  // Kalem yok, toplam ile KDV hiçbir oranla tutmuyor (ör. KDV toplamdan büyük): aynı onarım, oran da aranır.
+  if (vatLines.isEmpty && total != null && topKdv != null && !_rates.any((r) => (_cents(total! * r / (100 + r)) - _cents(topKdv!)).abs() <= 1)) {
+    final hits = <(double, double, int)>{
+      for (final g in _zeroVariants(total.toStringAsFixed(2)))
+        for (final v in _zeroVariants(topKdv.toStringAsFixed(2)))
+          for (final r in _rates)
+            if (_cents(double.parse(g.$1) * r / (100 + r)) == _cents(double.parse(v.$1)) && double.parse(v.$1) > 0) (double.parse(g.$1), double.parse(v.$1), r),
+    };
+    if (hits.length == 1) {
+      final (g, v, r) = hits.single;
+      total = g;
+      topKdv = v;
+      vatLines = [VatLine.fromGross(r, g)];
+    }
+    uncertain.add('total');
+    poor = true;
   }
 
   // Toplam etiketi okunamadıysa ödeme satırındaki tutar (nakitte para üstü varsa alınmaz).
   if (total == null && vatLines.isEmpty) {
     for (final l in lines) {
       final cash = l.contains('NAKIT');
-      if (!(l.contains('KART') || l.contains('KREDI') || cash) || (cash && RegExp(r'PARA\s*UST|USTU').hasMatch(all))) continue;
+      if (!(RegExp(r'KART|KREDI|VISA|MASTERCARD|CARD|CARTE').hasMatch(l) || cash) || (cash && RegExp(r'PARA\s*UST|USTU').hasMatch(all))) continue;
       final a = _lastAmount(l);
       if (a != null) {
         total = a;
         uncertain.add('total');
+        poor = true;
         break;
       }
     }
@@ -202,6 +265,7 @@ ReadResult parseReceipt(String text) {
     if (fit.length == 1) {
       vatLines = [VatLine.fromGross(fit.single, total)];
       uncertain.add('lines');
+      poor = true;
     }
   }
 
@@ -228,6 +292,19 @@ ReadResult parseReceipt(String text) {
     final vat = r2(vatLines.fold(0.0, (a, l) => a + l.vat));
     if (!near(vat, topKdv, tol: 0.05 * vatLines.length)) uncertain.add('lines');
   }
+  // Toplam kalem satırlarıyla doğrulanamıyorsa metinde ikinci kez (ödeme, kalem) geçmeli; tek yerde geçen tutarı
+  // OCR yanlış okumuş olabilir (8.07 → 3.07).
+  if (total != null && !(byRate.isNotEmpty && near(sum, total))) {
+    final c = _cents(total);
+    // Tarihin gün.ay kısmı ("03.07.2020" → 3,07) tutar sayılmasın.
+    final noDates = all.replaceAll(_date, ' ').replaceAll(_isoDate, ' ').replaceAll(_shortDate, ' ');
+    final seen = _amount.allMatches(noDates).where((m) {
+      final a = parseAmount(m.group(1)!);
+      return a != null && _cents(a) == c;
+    }).length;
+    if (seen < 2) uncertain.add('total');
+  }
+  if (poor) uncertain.add('date');
 
   Payment? payment;
   if (all.contains('KREDI') || all.contains('KART') || all.contains('BANKA KARTI')) {

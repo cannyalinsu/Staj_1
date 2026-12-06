@@ -48,3 +48,6 @@ app.*.map.json
 .widget_preview/
 integration_test/fixtures.g.dart
 integration_test/real.g.dart
+integration_test/dataset.g.dart
+test_data/receipts/*.jpg
+test_data/receipts/ocr.json

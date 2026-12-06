@@ -7,9 +7,10 @@ kullanılacak kontrol listesi: [../GUVENLIK_VE_TEST_REHBERI.md](../GUVENLIK_VE_T
 
 | Ne | Komut |
 |---|---|
-| Birim ve widget testleri (138 test, 1 bilerek atlanıyor) | `flutter test` |
+| Birim ve widget testleri (146 test, 1 bilerek atlanıyor) | `flutter test` |
 | Fiş/fatura okuma, cihazda (6 belge × 3) | `python tool/make_fixtures.py <geçici klasör>` (Pillow, qrcode gerekir), sonra `flutter test integration_test/scan_test.dart -d <cihaz>` |
 | Gerçek fiş fotoğrafları, cihazda (Commons, 2 belge × 3) | `python tool/real_fixtures.py`, sonra `flutter test integration_test/real_scan_test.dart -d <cihaz>` |
+| İnternet veri seti, 30 fiş/fatura (Commons + CORD) | `python tool/receipts_dataset.py download`, `embed`, cihaz testi `integration_test/dataset_ocr_test.dart`, `collect`, sonra `flutter test test/dataset_test.dart` (ayrıntı betiğin başında) |
 | Çıkışta önbellek ve dosya temizliği, cihazda gerçek Firebase | `flutter test integration_test/signout_test.dart -d <cihaz>` |
 | Firma ve hesap silme, canlı kurallarla | `flutter test integration_test/account_delete_test.dart -d <cihaz>` |
 | Kural saldırı denemesi (58 durum) | `MIZAN_TEST_PASSWORD=... node tool/rules_attack.mjs android/app/google-services.json` |
@@ -42,6 +43,13 @@ Notlar:
 - Nokta vuruşlu baskı: virgül `:` okunuyor (`15:99`); saat olamayan değer tutar sayılıyor. "Toplam" etiketleri hiç okunmuyor: toplam ödeme satırından, oran metindeki KDV tutarından bulunuyor.
 - `TOP` ve tek başına `KDV` (OCR'da `KDŲ`) etiketleri.
 - Onarılamayanlar: geçerli ama yanlış okunan yıl (2018 → 2012) ve `B047` okunan fiş no. Bunları kullanıcı fotoğrafla karşılaştırarak düzeltir.
+
+**İnternet veri seti** (`test_data/receipts/manifest.json`: kaynak, lisans, yazar, beklenen değer; görseller git dışı)
+- 30 belge: 23 Commons fotoğrafı (Türkiye, Almanya, Fransa, Polonya, Hırvatistan, ABD, Kanada, Ürdün, Hindistan, Endonezya; fiş, adisyon, fatura, el yazısı, 1939 faturası), 6 CORD fişi.
+- Ölçüt: alan başına doğru / işaretli (boş ya da "emin değil") / sessiz yanlış. Sessiz yanlış 0 olmalı; doğru sayısı mandalla korunur.
+- Başlangıç: toplam 1 doğru, 1 sessiz yanlış; tarih 5 doğru, 1 sessiz yanlış. Sonra: toplam 12, tarih 13 doğru, sessiz yanlış 0.
+- Eklenenler: yabancı toplam etiketleri (TOTAL, SUMME, SUMA, MONTANT DÛ, BALANCE DUE), ISO / 2 haneli yıllı / İngilizce aylı tarih, VISA/CARD ödeme satırı, kalemle doğrulanamayan toplamın metinde iki kez geçme şartı, kötü okumada tarihin de işaretlenmesi.
+- Bilerek okunmayanlar: kuruşsuz ya da 3 ondalıklı para birimleri (rupi, dinar), el yazısı, çok uzaktan çekim, ABD tarihi (ay/gün). Bunlar işaretli kalır, uydurulmaz.
 
 **Güvenlik ve yayın hazırlığı**
 

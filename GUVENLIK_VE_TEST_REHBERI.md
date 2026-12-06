@@ -28,6 +28,7 @@ her test önce kırmızı yandı mı, yazandan başkası baktı mı, bozulursa g
 | Rastgele girdi (fuzz) | Bozuk/kötü niyetli girdilerle çökmeme (2000 deneme) | `scenarios_test.dart` karekod bölümü |
 | Cihaz testi, üretilmiş görsellerle | Gerçek ML Kit okuması; görseller Python ile üretilip base64 olarak teste gömülür, her belge 3 kez okunup tutarlılık denetlenir | `tool/make_fixtures.py`, `integration_test/scan_test.dart` |
 | Cihaz testi, gerçek fotoğraflarla | Üretilmiş görselin yakalamadığı hatalar (yazıcı yazı tipi, nokta vuruşlu baskı). Açık lisanslı fotoğraf (Commons) indirilir, depoya konmaz; ML Kit'in ham metni birim teste kopyalanır | `tool/real_fixtures.py`, `integration_test/real_scan_test.dart`, `test/real_ocr_test.dart` |
+| İnternet veri seti ölçümü | Açık lisanslı 30 belge; beklenen değerler manifestte. Cihaz ham okumayı çıkarır, ölçüm cihazsız tekrarlanır. Ölçüt: doğru / işaretli / sessiz yanlış; sessiz yanlış 0, doğru sayısı mandal | `tool/receipts_dataset.py`, `integration_test/dataset_ocr_test.dart`, `test/dataset_test.dart` |
 | Sahte Firestore | Bulut deposu mantığı, Firebase'siz | `fake_cloud_firestore`, `test/firestore_store_test.dart` |
 | Sahte Firestore + kurallar | "Sunucu reddederse" yolları | `FakeFirebaseFirestore(securityRules: ..., authObject: Stream.value({'uid': 'u1'}))` |
 | Bellekte SQLite | Yerel depo; `open({String? path})` ile `inMemoryDatabasePath` | `sqflite_common_ffi`, `test/delete_company_test.dart` |

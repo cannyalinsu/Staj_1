@@ -1,0 +1,423 @@
+[
+ {
+  "file": "c01.jpg",
+  "source": "commons",
+  "title": "Augustiner Neuhausen Rechnung 2020.JPG",
+  "url": "https://commons.wikimedia.org/wiki/File:Augustiner_Neuhausen_Rechnung_2020.JPG",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/5/5e/Augustiner_Neuhausen_Rechnung_2020.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "license": "Public domain",
+  "author": "User:Mateus2019",
+  "kind": "restoran fişi",
+  "expect": {
+   "total": 23.5,
+   "date": "2020-09-10"
+  }
+ },
+ {
+  "file": "c02.jpg",
+  "source": "commons",
+  "title": "Basin Restaurant Petra check 2021.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Basin_Restaurant_Petra_check_2021.jpg",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/9/9a/Basin_Restaurant_Petra_check_2021.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "license": "CC BY-SA 4.0",
+  "author": "Fallaner",
+  "kind": "restoran adisyonu, 3 ondalıklı dinar",
+  "expect": {
+   "total": 34.098,
+   "date": "2021-11-10"
+  }
+ },
+ {
+  "file": "c03.jpg",
+  "source": "commons",
+  "title": "Bill Vishwanand 2026-01-28.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Bill_Vishwanand_2026-01-28.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/Bill_Vishwanand_2026-01-28.jpg/1920px-Bill_Vishwanand_2026-01-28.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC0",
+  "author": "Sakurakat",
+  "kind": "restoran faturası, 2 haneli yıl",
+  "expect": {
+   "total": 525.0,
+   "date": "2026-01-28"
+  }
+ },
+ {
+  "file": "c04.jpg",
+  "source": "commons",
+  "title": "Cave Bar Petra receipt 2021.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Cave_Bar_Petra_receipt_2021.jpg",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/7/75/Cave_Bar_Petra_receipt_2021.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "license": "CC BY-SA 4.0",
+  "author": "Fallaner",
+  "kind": "bar adisyonu, 3 ondalıklı dinar",
+  "expect": {
+   "total": 65.205,
+   "date": "2021-11-10"
+  }
+ },
+ {
+  "file": "c05.jpg",
+  "source": "commons",
+  "title": "Elit Cikolata 1939 Fatura.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Elit_Cikolata_1939_Fatura.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/Elit_Cikolata_1939_Fatura.jpg/1920px-Elit_Cikolata_1939_Fatura.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "author": "Elitchocolate",
+  "kind": "el yazısı fatura 1939",
+  "expect": {
+   "total": 34.15,
+   "date": "1939-06-07"
+  }
+ },
+ {
+  "file": "c06.jpg",
+  "source": "commons",
+  "title": "McDo station Longueuil - 2026-08-12 - 01.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:McDo_station_Longueuil_-_2026-08-12_-_01.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/McDo_station_Longueuil_-_2026-08-12_-_01.jpg/1920px-McDo_station_Longueuil_-_2026-08-12_-_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "author": "Jeangagnon",
+  "kind": "fast food fişi, elde fotoğraf, karekodlu",
+  "expect": {
+   "total": 4.82,
+   "date": "2026-08-12"
+  }
+ },
+ {
+  "file": "c07.jpg",
+  "source": "commons",
+  "title": "McDonald restaurant check (49630428986).jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:McDonald_restaurant_check_(49630428986).jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/McDonald_restaurant_check_%2849630428986%29.jpg/1920px-McDonald_restaurant_check_%2849630428986%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 2.0",
+  "author": "Cheng-en Cheng from Taichung City, Taiwan",
+  "kind": "fast food fişi, elde fotoğraf",
+  "expect": {
+   "total": 9.4,
+   "date": "2019-09-25"
+  }
+ },
+ {
+  "file": "c08.jpg",
+  "source": "commons",
+  "title": "Media Markt Türkiye faturası 2018.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Media_Markt_T%C3%BCrkiye_faturas%C4%B1_2018.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Media_Markt_T%C3%BCrkiye_faturas%C4%B1_2018.jpg/1920px-Media_Markt_T%C3%BCrkiye_faturas%C4%B1_2018.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "author": "Satirdan kahraman",
+  "kind": "e-arşiv fatura, nokta vuruşlu",
+  "expect": {
+   "total": 15.99,
+   "date": "2018-03-25",
+   "taxId": "6130636884"
+  }
+ },
+ {
+  "file": "c09.jpg",
+  "source": "commons",
+  "title": "Pink Peacock receipt.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Pink_Peacock_receipt.jpg",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/9/9a/Pink_Peacock_receipt.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "license": "CC BY-SA 4.0",
+  "author": "Pink Peacock",
+  "kind": "el yazısı adisyon",
+  "expect": {
+   "total": 5.0
+  }
+ },
+ {
+  "file": "c10.jpg",
+  "source": "commons",
+  "title": "Samsunspor otopark alanı fiş.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Samsunspor_otopark_alan%C4%B1_fi%C5%9F.jpg",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/8/8b/Samsunspor_otopark_alan%C4%B1_fi%C5%9F.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "license": "CC BY-SA 4.0",
+  "author": "Cobija",
+  "kind": "yazar kasa fişi, çizgili sıfır",
+  "expect": {
+   "total": 4.0,
+   "date": "2016-02-08",
+   "taxId": "7420442321"
+  }
+ },
+ {
+  "file": "c12.jpg",
+  "source": "commons",
+  "title": "20151007 174039-S.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:20151007_174039-S.jpg",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/a/a4/20151007_174039-S.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "license": "CC BY-SA 4.0",
+  "author": "Adeeto",
+  "kind": "masada küçük fiş, uzak çekim",
+  "expect": {
+   "total": 4.2
+  }
+ },
+ {
+  "file": "c13.jpg",
+  "source": "commons",
+  "title": "CRO — Istria – Umag (cash receipt Pivo Točeno) 2020.JPG",
+  "url": "https://commons.wikimedia.org/wiki/File:CRO_%E2%80%94_Istria_%E2%80%93_Umag_(cash_receipt_Pivo_To%C4%8Deno)_2020.JPG",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/d/da/CRO_%E2%80%94_Istria_%E2%80%93_Umag_%28cash_receipt_Pivo_To%C4%8Deno%29_2020.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "license": "Public domain",
+  "author": "User:Mateus2019",
+  "kind": "bar fişi",
+  "expect": {
+   "total": 24.0,
+   "date": "2020-07-28"
+  }
+ },
+ {
+  "file": "c14.jpg",
+  "source": "commons",
+  "title": "Castorama Wroclaw Krzywoustego receipt 2021.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Castorama_Wroclaw_Krzywoustego_receipt_2021.jpg",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/e/ea/Castorama_Wroclaw_Krzywoustego_receipt_2021.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "license": "CC BY-SA 4.0",
+  "author": "Fallaner",
+  "kind": "mağaza fişi, ISO tarih",
+  "expect": {
+   "total": 61.96,
+   "date": "2021-09-23"
+  }
+ },
+ {
+  "file": "c15.jpg",
+  "source": "commons",
+  "title": "Coinstar receipt 2009.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Coinstar_receipt_2009.jpg",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/1/14/Coinstar_receipt_2009.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "license": "CC BY-SA 4.0",
+  "author": "Sesamehoneytart",
+  "kind": "makine fişi, eğik",
+  "expect": {
+   "total": 26.16
+  }
+ },
+ {
+  "file": "c17.jpg",
+  "source": "commons",
+  "title": "Rechnung im Restaurant (12616946535).jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Rechnung_im_Restaurant_(12616946535).jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/Rechnung_im_Restaurant_%2812616946535%29.jpg/1920px-Rechnung_im_Restaurant_%2812616946535%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 2.0",
+  "author": "jad99 from Graz, Austria",
+  "kind": "peçeteye el yazısı hesap",
+  "expect": {
+   "total": 180.0
+  }
+ },
+ {
+  "file": "c19.jpg",
+  "source": "commons",
+  "title": "The Works (4516012841).jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:The_Works_(4516012841).jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/The_Works_%284516012841%29.jpg/1920px-The_Works_%284516012841%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 2.0",
+  "author": "Morgan from Montreal, Quebec, Canada",
+  "kind": "tepside küçük fiş",
+  "expect": {
+   "total": 8.07,
+   "date": "2010-04-12"
+  }
+ },
+ {
+  "file": "c20.jpg",
+  "source": "commons",
+  "title": "Tickets de caisse de la crêperie Tante Lucie.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Tickets_de_caisse_de_la_cr%C3%AAperie_Tante_Lucie.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Tickets_de_caisse_de_la_cr%C3%AAperie_Tante_Lucie.jpg/1920px-Tickets_de_caisse_de_la_cr%C3%AAperie_Tante_Lucie.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "Public domain",
+  "author": "Crêperie Tante Lucie",
+  "kind": "restoran fişi (sol)",
+  "expect": {
+   "total": 19.0,
+   "date": "2019-03-09"
+  },
+  "crop": [
+   0,
+   0,
+   0.5,
+   1
+  ]
+ },
+ {
+  "file": "c20b.jpg",
+  "source": "commons",
+  "title": "Tickets de caisse de la crêperie Tante Lucie.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Tickets_de_caisse_de_la_cr%C3%AAperie_Tante_Lucie.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Tickets_de_caisse_de_la_cr%C3%AAperie_Tante_Lucie.jpg/1920px-Tickets_de_caisse_de_la_cr%C3%AAperie_Tante_Lucie.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "Public domain",
+  "author": "Crêperie Tante Lucie",
+  "kind": "restoran fişi (sağ)",
+  "expect": {
+   "total": 19.4,
+   "date": "2019-03-10"
+  },
+  "crop": [
+   0.5,
+   0,
+   1,
+   1
+  ]
+ },
+ {
+  "file": "c21.jpg",
+  "source": "commons",
+  "title": "Family Dollar store receipt.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Family_Dollar_store_receipt.jpg",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Family_Dollar_store_receipt.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "license": "CC BY-SA 3.0",
+  "author": "Corn cheese",
+  "kind": "buruşuk market fişi",
+  "expect": {
+   "total": 2.18
+  }
+ },
+ {
+  "file": "c22.jpg",
+  "source": "commons",
+  "title": "Kassenbon.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Kassenbon.jpg",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/3/35/Kassenbon.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "license": "Public domain",
+  "author": "Lkawer",
+  "kind": "market fişi 2007, 2 haneli yıl",
+  "expect": {
+   "total": 14.84,
+   "date": "2007-12-08"
+  }
+ },
+ {
+  "file": "c24.jpg",
+  "source": "commons",
+  "title": "OSE Food Apprenticeship Receipt - Casey’s Pizza 23 July 2021.jpeg",
+  "url": "https://commons.wikimedia.org/wiki/File:OSE_Food_Apprenticeship_Receipt_-_Casey%E2%80%99s_Pizza_23_July_2021.jpeg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/OSE_Food_Apprenticeship_Receipt_-_Casey%E2%80%99s_Pizza_23_July_2021.jpeg/1920px-OSE_Food_Apprenticeship_Receipt_-_Casey%E2%80%99s_Pizza_23_July_2021.jpeg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "author": "Cryptogoth",
+  "kind": "buruşuk uzun fiş",
+  "expect": {
+   "total": 74.18
+  }
+ },
+ {
+  "file": "c25.jpg",
+  "source": "commons",
+  "title": "OSE Food Receipt - Cameron Market 21 July 2021.jpeg",
+  "url": "https://commons.wikimedia.org/wiki/File:OSE_Food_Receipt_-_Cameron_Market_21_July_2021.jpeg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/OSE_Food_Receipt_-_Cameron_Market_21_July_2021.jpeg/1920px-OSE_Food_Receipt_-_Cameron_Market_21_July_2021.jpeg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "author": "Cryptogoth",
+  "kind": "buruşuk uzun fiş, ABD tarihi",
+  "expect": {
+   "total": 87.79,
+   "date": "2021-07-21"
+  }
+ },
+ {
+  "file": "c26.jpg",
+  "source": "commons",
+  "title": "Receipt from Lawson in South Tangerang, Indonesia with QRIS CPM (2025-09-02).jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Receipt_from_Lawson_in_South_Tangerang,_Indonesia_with_QRIS_CPM_(2025-09-02).jpg",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/1/17/Receipt_from_Lawson_in_South_Tangerang%2C_Indonesia_with_QRIS_CPM_%282025-09-02%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "license": "CC BY 4.0",
+  "author": "VulcanSphere",
+  "kind": "market fişi, rupi",
+  "expect": {
+   "total": 13000.0,
+   "date": "2025-09-02"
+  }
+ },
+ {
+  "file": "k01.jpg",
+  "source": "cord",
+  "title": "CORD v2 test #0",
+  "cord_row": 0,
+  "url": "https://huggingface.co/datasets/naver-clova-ix/cord-v2",
+  "license": "CC BY 4.0",
+  "author": "NAVER Clova AI (CORD)",
+  "kind": "Endonezya fişi, rupi (kuruşsuz)",
+  "expect": {
+   "total": 60000.0
+  }
+ },
+ {
+  "file": "k02.jpg",
+  "source": "cord",
+  "title": "CORD v2 test #1",
+  "cord_row": 1,
+  "url": "https://huggingface.co/datasets/naver-clova-ix/cord-v2",
+  "license": "CC BY 4.0",
+  "author": "NAVER Clova AI (CORD)",
+  "kind": "Endonezya fişi, rupi (kuruşsuz)",
+  "expect": {
+   "total": 91000.0
+  }
+ },
+ {
+  "file": "k03.jpg",
+  "source": "cord",
+  "title": "CORD v2 test #2",
+  "cord_row": 2,
+  "url": "https://huggingface.co/datasets/naver-clova-ix/cord-v2",
+  "license": "CC BY 4.0",
+  "author": "NAVER Clova AI (CORD)",
+  "kind": "Endonezya fişi, rupi (kuruşsuz)",
+  "expect": {
+   "total": 28000.0
+  }
+ },
+ {
+  "file": "k05.jpg",
+  "source": "cord",
+  "title": "CORD v2 test #4",
+  "cord_row": 4,
+  "url": "https://huggingface.co/datasets/naver-clova-ix/cord-v2",
+  "license": "CC BY 4.0",
+  "author": "NAVER Clova AI (CORD)",
+  "kind": "Endonezya fişi, rupi (kuruşsuz)",
+  "expect": {
+   "total": 174600.0
+  }
+ },
+ {
+  "file": "k06.jpg",
+  "source": "cord",
+  "title": "CORD v2 test #5",
+  "cord_row": 5,
+  "url": "https://huggingface.co/datasets/naver-clova-ix/cord-v2",
+  "license": "CC BY 4.0",
+  "author": "NAVER Clova AI (CORD)",
+  "kind": "Endonezya fişi, rupi (kuruşsuz)",
+  "expect": {
+   "total": 31000.0
+  }
+ },
+ {
+  "file": "k08.jpg",
+  "source": "cord",
+  "title": "CORD v2 test #7",
+  "cord_row": 7,
+  "url": "https://huggingface.co/datasets/naver-clova-ix/cord-v2",
+  "license": "CC BY 4.0",
+  "author": "NAVER Clova AI (CORD)",
+  "kind": "Endonezya fişi, rupi (kuruşsuz)",
+  "expect": {
+   "total": 111000.0
+  }
+ },
+ {
+  "file": "k12.jpg",
+  "source": "cord",
+  "title": "CORD v2 test #11",
+  "cord_row": 11,
+  "url": "https://huggingface.co/datasets/naver-clova-ix/cord-v2",
+  "license": "CC BY 4.0",
+  "author": "NAVER Clova AI (CORD)",
+  "kind": "Endonezya fişi, rupi (kuruşsuz)",
+  "expect": {
+   "total": 230000.0
+  }
+ }
+]
