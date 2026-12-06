@@ -50,6 +50,7 @@ service cloud.firestore {
       allow get: if signedIn();
       // En çok 7 gün geçerli, yalnız tanımlı alanlar.
       allow create: if signedIn()
+        && code.matches('^[A-HJ-NP-Z2-9]{8}$')
         && request.resource.data.keys().hasOnly(['companyId', 'role', 'createdBy', 'expiresAt'])
         && request.resource.data.createdBy == me()
         && request.resource.data.role in ['member', 'advisor']

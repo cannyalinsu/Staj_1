@@ -169,7 +169,7 @@ class _PasswordFieldState extends State<_PasswordField> {
             style: AppText.row.copyWith(color: p.ink, fontSize: 17),
             decoration: InputDecoration(
               isDense: true,
-              hintText: 'En az 6 karakter',
+              hintText: 'En az 8 karakter, harf ve rakam',
               hintStyle: AppText.row.copyWith(color: p.badge, fontSize: 17),
               contentPadding: const EdgeInsets.symmetric(vertical: 8),
               border: none,

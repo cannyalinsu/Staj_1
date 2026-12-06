@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../../domain/ids.dart';
 import '../../../../data/repositories/ledger.dart';
 import '../../../../data/services/firestore_store.dart';
 import '../../../core/themes/app_theme.dart';
@@ -154,15 +155,15 @@ class _JoinSheetState extends State<_JoinSheet> {
           LabeledField(
             label: 'DAVET KODU',
             controller: _code,
-            hint: '6 karakter',
+            hint: '$inviteLength karakter',
             error: _error == null ? null : 'OLMADI',
-            formatters: [LengthLimitingTextInputFormatter(6), _Upper()],
+            formatters: [LengthLimitingTextInputFormatter(inviteLength), _Upper()],
             onChanged: (_) => setState(() {}),
           ),
           if (_error != null) Text(_error!, style: AppText.reason.copyWith(color: p.err)),
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: _busy || _code.text.trim().length != 6 ? null : _join,
+            onPressed: _busy || !isInviteCode(_code.text.trim()) ? null : _join,
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: p.accent),
             child: Text(_busy ? 'Bekle…' : 'Katıl', style: AppText.button.copyWith(fontSize: 16)),
           ),

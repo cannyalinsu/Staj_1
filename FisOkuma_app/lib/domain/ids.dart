@@ -6,11 +6,17 @@ const _chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 /// Firestore biçiminde 20 karakterlik kimlik.
 String newId() => String.fromCharCodes(Iterable.generate(20, (_) => _chars.codeUnitAt(_rnd.nextInt(_chars.length))));
 
-/// Davet kodu: karışmayan harf ve rakamlardan 6 karakter (0/O, 1/I yok).
-String inviteCode() {
-  const safe = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return String.fromCharCodes(Iterable.generate(6, (_) => safe.codeUnitAt(_rnd.nextInt(safe.length))));
-}
+/// Davet kodu: karışmayan harf ve rakamlardan 8 karakter (0/O, 1/I yok). 32^8 ≈ 1,1 trilyon olasılık;
+/// tek kullanımlık ve en çok 7 gün geçerli olmasıyla birlikte deneme yanılmaya dayanıklı.
+/// Kurallar da bu biçimi ister (firestore.rules, invites).
+const inviteLength = 8;
+const _inviteChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+String inviteCode() =>
+    String.fromCharCodes(Iterable.generate(inviteLength, (_) => _inviteChars.codeUnitAt(_rnd.nextInt(_inviteChars.length))));
+
+final _invitePattern = RegExp('^[$_inviteChars]{$inviteLength}\$');
+bool isInviteCode(String s) => _invitePattern.hasMatch(s);
 
 /// ETTN için rastgele UUID (sürüm 4).
 String uuid4() {
