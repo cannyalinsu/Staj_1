@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/checks.dart';
+import '../../domain/export.dart';
 import '../../domain/ids.dart';
 import '../../domain/models/asset.dart';
 import '../../domain/models/company.dart';
@@ -175,6 +176,12 @@ class Ledger extends ChangeNotifier {
     await _store.setSetting('kkeg', c.kkegAccount);
     await _set('card', c.cardAccount);
   }
+
+  /// Muhasebe programına aktarım biçimi; ayarlanmamışsa tahmini fiş aktarımı biçimi.
+  ExportLayout get exportLayout => ExportLayout.decode(_settings['exportLayout']);
+
+  /// null: varsayılana döner.
+  Future<void> setExportLayout(ExportLayout? l) => _set('exportLayout', l?.encode());
 
   /// Yeni firmada bulut üyeliği role göre yazılır (kurallar bunu ister).
   Future<String> saveCompany(Company c, {bool mine = false}) async {

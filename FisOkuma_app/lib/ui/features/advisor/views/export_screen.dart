@@ -12,6 +12,7 @@ import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/doc_list.dart';
 import '../../../core/widgets/parts.dart';
 import '../../doc/views/doc_screen.dart';
+import 'export_layout_screen.dart';
 
 /// Onaylanan belgelerin yevmiye dosyası.
 class ExportScreen extends StatelessWidget {
@@ -21,11 +22,18 @@ class ExportScreen extends StatelessWidget {
   Future<void> _export(BuildContext context, List<Doc> docs) async {
     final ledger = context.read<Ledger>();
     final company = ledger.company(companyId);
-    final csv = journalCsv(docs, company, ledger.posting);
+    final layout = ledger.exportLayout;
+    final texts = journalFiles(docs, company, ledger.posting, layout);
     final now = DateTime.now();
-    final file = await shareTarget('yevmiye_${company.name}_${now.year}${now.month.toString().padLeft(2, '0')}.csv');
-    await file.writeAsString(csv);
-    final r = await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'text/csv')], title: 'Yevmiye aktarımı'));
+    final stem = 'yevmiye_${company.name}_${now.year}${now.month.toString().padLeft(2, '0')}';
+    final files = <XFile>[];
+    for (final (i, t) in texts.indexed) {
+      // Program dosya başına sınırlı fiş alır; fazlası _2, _3 diye ayrı dosyaya gider.
+      final file = await shareTarget(texts.length == 1 ? '$stem.csv' : '${stem}_${i + 1}.csv');
+      await file.writeAsBytes(exportBytes(t, cp1254: layout.cp1254));
+      files.add(XFile(file.path, mimeType: 'text/csv'));
+    }
+    final r = await SharePlus.instance.share(ShareParams(files: files, title: 'Yevmiye aktarımı'));
     if (!context.mounted || r.status == ShareResultStatus.dismissed) return;
     final mark = await showDialog<bool>(
       context: context,
@@ -39,6 +47,21 @@ class ExportScreen extends StatelessWidget {
       ),
     );
     if (mark == true) await ledger.setStatus([for (final d in docs) d.id!], DocStatus.exported);
+  }
+
+  static String _describe(ExportLayout l) {
+    final name = switch (l.copyWith(accountMap: const {}).encode()) {
+      final s when s == ExportLayout.fisAktarim.encode() => 'Fiş aktarımı',
+      final s when s == ExportLayout.general.encode() => 'Genel yevmiye',
+      _ => 'Ayarlanmış biçim',
+    };
+    final sep = l.separator == '\t' ? 'sekme' : l.separator;
+    return [
+      name,
+      '${l.columns.length} sütun, $sep ayraç',
+      if (l.maxFis > 0) 'dosya başına ${l.maxFis} fiş',
+      if (l.accountMap.isNotEmpty) '${l.accountMap.length} hesap eşlendi',
+    ].join(' · ');
   }
 
   @override
@@ -72,11 +95,15 @@ class ExportScreen extends StatelessWidget {
                       Text('${ready.length} belge', style: AppText.big.copyWith(color: pal.ink)),
                       Text('Yevmiye borç toplamı ${tl(r2(debit))}', style: AppText.body.copyWith(color: pal.ink2, fontSize: 14)),
                       if (exported > 0 || noLines > 0) ...[
-                        Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Container(height: 1, color: pal.line)),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Container(height: 1, color: pal.line),
+                        ),
                         Wrap(
                           spacing: 16,
                           children: [
-                            if (noLines > 0) Text('$noLines belgede KDV ayrımı yok, atlanır', style: AppText.reason.copyWith(color: pal.warn)),
+                            if (noLines > 0)
+                              Text('$noLines belgede KDV ayrımı yok, atlanır', style: AppText.reason.copyWith(color: pal.warn)),
                             if (exported > 0) Text('$exported belge daha önce aktarıldı', style: AppText.reason.copyWith(color: pal.ok)),
                           ],
                         ),
@@ -84,11 +111,25 @@ class ExportScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(28, 14, 28, 0),
-                  child: Text(
-                    'Dosya ; ayraçlı CSV\'dir, Excel\'de açılır. Muhasebe programının içe aktarma şablonu farklıysa sütunlar ona göre uyarlanır.',
-                    style: AppText.body.copyWith(color: pal.ink2, fontSize: 14),
+                const SizedBox(height: 12),
+                Panel(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                      title: Text(
+                        'Dosya biçimi',
+                        style: AppText.row.copyWith(color: pal.ink, fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        _describe(ledger.exportLayout),
+                        style: AppText.reason.copyWith(color: pal.muted, fontWeight: FontWeight.w500),
+                      ),
+                      trailing: Icon(Icons.chevron_right_rounded, color: pal.muted),
+                      onTap: () =>
+                          Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ExportLayoutScreen(companyId: companyId))),
+                    ),
                   ),
                 ),
                 if (ready.isEmpty)
@@ -104,10 +145,7 @@ class ExportScreen extends StatelessWidget {
               ],
             ),
           ),
-          BottomBar(
-            label: 'Yevmiye dosyasını paylaş',
-            onPressed: ready.length == noLines ? null : () => _export(context, ready),
-          ),
+          BottomBar(label: 'Yevmiye dosyasını paylaş', onPressed: ready.length == noLines ? null : () => _export(context, ready)),
         ],
       ),
     );
