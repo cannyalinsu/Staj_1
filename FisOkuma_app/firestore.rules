@@ -78,15 +78,19 @@ service cloud.firestore {
       allow update: if signedIn() && companyShape() && (
         // Bilgi düzeltme: üyelik alanlarına dokunmadan.
         (canSee(resource.data) && !changed().hasAny(['advisorUid', 'memberUids', 'usedInvite']))
-        // Müşavir üyeleri yönetir.
-        || isAdvisorOf(resource.data)
+        // Müşavir bilgileri düzeltir ve üye çıkarabilir; firmayı başkasına devredemez, kodsuz üye ekleyemez.
+        || (isAdvisorOf(resource.data)
+            && request.resource.data.get('advisorUid', null) in [me(), null]
+            && request.resource.data.memberUids.hasOnly(resource.data.memberUids))
         // Mükellef müşavirin kodu ile katılır.
         || (changed().hasOnly(['memberUids', 'usedInvite'])
             && request.resource.data.memberUids == resource.data.memberUids.concat([me()])
             && validInvite(request.resource.data.usedInvite, cid, 'member'))
         // Üye firmadan kendisi ayrılır (hesap silme).
         || (changed().hasOnly(['memberUids']) && isMemberOf(resource.data)
-            && request.resource.data.memberUids == resource.data.memberUids.removeAll([me()]))
+            && request.resource.data.memberUids == resource.data.memberUids.removeAll([me()])
+            // Müşavirsiz firmanın son üyesi ayrılamaz (firma sahipsiz kalır); önce firmayı silmeli.
+            && (resource.data.get('advisorUid', null) != null || request.resource.data.memberUids.size() > 0))
         // Müşavir mükellefin kodu ile firmayı üstlenir.
         || (changed().hasOnly(['advisorUid', 'usedInvite'])
             && resource.data.get('advisorUid', null) == null
@@ -120,8 +124,17 @@ service cloud.firestore {
 
       // Demirbaşlar ve satış dışı kayıtlar için genel alt koleksiyonlar.
       match /{sub}/{id} {
+        // Uygulamanın modelleriyle aynı alanlar (lib/domain/models/{asset,employee,move}.dart, _keys).
+        function subShape() {
+          let k = request.resource.data.keys();
+          return (sub == 'assets' && k.hasOnly(['companyId', 'name', 'cost', 'date', 'life', 'method', 'docId']))
+            || (sub == 'employees' && k.hasOnly(['companyId', 'name', 'tckn', 'title', 'gross', 'start', 'end', 'incentive']))
+            || (sub == 'moves' && k.hasOnly(['companyId', 'kind', 'method', 'partyName', 'partyTaxId', 'date', 'amount',
+                'due', 'ref', 'status', 'settledAt', 'note']));
+        }
+
         allow read, delete: if signedIn() && sub in ['assets', 'employees', 'moves'] && canSee(companyData(cid));
-        allow create, update: if signedIn() && sub in ['assets', 'employees', 'moves'] && ownCompany(cid)
+        allow create, update: if signedIn() && sub in ['assets', 'employees', 'moves'] && ownCompany(cid) && subShape()
           && canSee(companyData(cid));
       }
     }
