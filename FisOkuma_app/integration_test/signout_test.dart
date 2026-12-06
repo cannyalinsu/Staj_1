@@ -6,11 +6,11 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mizan/data/repositories/ledger.dart';
 import 'package:mizan/data/services/auth_service.dart';
+import 'package:mizan/data/services/cloud_init.dart';
 import 'package:mizan/data/services/pdf_service.dart';
 import 'package:mizan/data/services/sqlite_store.dart';
 import 'package:mizan/domain/models/company.dart';
@@ -22,7 +22,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('çıkış: önbellek ve paylaşım dosyaları silinir, görsel yolu buluta gitmez', (t) async {
-    await Firebase.initializeApp();
+    await initCloud();
     final rnd = Random.secure();
     final email = 'cikis${DateTime.now().millisecondsSinceEpoch}@mizan-test.dev';
     final password = 'T${List.generate(12, (_) => rnd.nextInt(36).toRadixString(36)).join()}9';

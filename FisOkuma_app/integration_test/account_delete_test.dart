@@ -6,11 +6,11 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:integration_test/integration_test.dart';
 import 'package:mizan/data/services/auth_service.dart';
+import 'package:mizan/data/services/cloud_init.dart';
 import 'package:mizan/data/services/firestore_store.dart';
 import 'package:mizan/domain/models/company.dart';
 import 'package:mizan/domain/models/document.dart';
@@ -21,7 +21,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('firma ve hesap silme canlı kurallarla çalışır, geride veri kalmaz', (t) async {
-    await Firebase.initializeApp();
+    await initCloud();
     final fs = FirebaseFirestore.instance;
     final auth = AuthService();
     final rnd = Random.secure();
