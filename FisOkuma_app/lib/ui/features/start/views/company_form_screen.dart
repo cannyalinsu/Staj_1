@@ -61,6 +61,16 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
     if (mounted && Navigator.canPop(context)) Navigator.pop(context);
   }
 
+  Future<void> _delete() async {
+    final c = widget.company!;
+    final ledger = context.read<Ledger>();
+    final nav = Navigator.of(context);
+    final ok = await showDialog<bool>(context: context, builder: (_) => _DeleteDialog(name: c.name));
+    if (ok != true) return;
+    await ledger.deleteCompany(c.id!);
+    nav.popUntil((r) => r.isFirst);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = MizanPalette.of(context);
@@ -142,12 +152,69 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
                     ],
                   ),
                 ),
+                if (widget.company?.id != null && context.read<Ledger>().canDeleteCompany(widget.company!)) ...[
+                  const SizedBox(height: 20),
+                  Center(
+                    child: TextButton(
+                      onPressed: _delete,
+                      style: TextButton.styleFrom(foregroundColor: p.err, minimumSize: const Size(48, 48)),
+                      child: Text('Firmayı sil', style: AppText.body.copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
           BottomBar(label: first ? 'Devam et' : 'Kaydet', onPressed: _save),
         ],
       ),
+    );
+  }
+}
+
+/// Kalıcı silme onayı: saklama yükümlülüğü hatırlatılır, kutu işaretlenmeden silinmez.
+class _DeleteDialog extends StatefulWidget {
+  const _DeleteDialog({required this.name});
+  final String name;
+
+  @override
+  State<_DeleteDialog> createState() => _DeleteDialogState();
+}
+
+class _DeleteDialogState extends State<_DeleteDialog> {
+  bool _ok = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MizanPalette.of(context);
+    return AlertDialog(
+      title: const Text('Firma silinsin mi?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${widget.name} firmasının belgeleri, görselleri, demirbaşları, personeli ve cari kayıtları kalıcı olarak silinir. '
+            'Geri alınamaz.\n\nVergi Usul Kanunu\'na göre defter ve belgeler 5 yıl saklanmalıdır; silmeden önce dışa aktar.',
+          ),
+          const SizedBox(height: 8),
+          CheckboxListTile(
+            value: _ok,
+            onChanged: (v) => setState(() => _ok = v ?? false),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Kayıtları dışa aktardım ya da saklamam gerekmiyor'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Vazgeç')),
+        TextButton(
+          onPressed: _ok ? () => Navigator.pop(context, true) : null,
+          style: TextButton.styleFrom(foregroundColor: p.err),
+          child: const Text('Kalıcı olarak sil'),
+        ),
+      ],
     );
   }
 }

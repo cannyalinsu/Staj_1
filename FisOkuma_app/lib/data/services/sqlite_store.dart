@@ -16,7 +16,8 @@ class SqliteStore implements LedgerStore {
   static const version = 3;
   final Database _db;
 
-  static Future<SqliteStore> open() async {
+  /// [path] verilmezse uygulamanın veritabanı; testte bellekte açılır.
+  static Future<SqliteStore> open({String? path}) async {
     Future<void> records(Database db) =>
         db.execute('CREATE TABLE IF NOT EXISTS records(kind TEXT NOT NULL, id TEXT NOT NULL, company_id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(kind, id))');
     Future<void> create(Database db) async {
@@ -29,7 +30,7 @@ class SqliteStore implements LedgerStore {
     }
 
     final db = await openDatabase(
-      p.join(await getDatabasesPath(), 'mizan.db'),
+      path ?? p.join(await getDatabasesPath(), 'mizan.db'),
       version: version,
       onCreate: (db, _) => create(db),
       onUpgrade: (db, from, _) async {
@@ -65,6 +66,14 @@ class SqliteStore implements LedgerStore {
 
   @override
   Future<void> saveCompany(Company c) => _put('companies', c.id!, c.toMap());
+
+  @override
+  Future<void> deleteCompany(String id) => _db.transaction((t) async {
+    for (final table in ['docs', 'assets', 'records']) {
+      await t.delete(table, where: 'company_id = ?', whereArgs: [id]);
+    }
+    await t.delete('companies', where: 'id = ?', whereArgs: [id]);
+  });
 
   @override
   Future<List<Doc>> docs() async => [for (final r in await _db.query('docs')) Doc.fromMap(r['id'] as String, _json(r['data']))];

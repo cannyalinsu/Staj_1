@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -171,6 +172,21 @@ class Ledger extends ChangeNotifier {
     if (mine) await _store.setSetting('company', company.id);
     await load();
     return company.id!;
+  }
+
+  /// Bulutta yalnız firmanın müşaviri silebilir (kurallar da böyle); telefondaki kipte herkes.
+  bool canDeleteCompany(Company c) => !cloud || (c.advisorUid != null && c.advisorUid == uid);
+
+  /// Firmayı ve altındaki her şeyi siler; bu telefondaki görselleri de.
+  Future<void> deleteCompany(String id) async {
+    final paths = [for (final d in docsOf(id)) ?d.imagePath];
+    await _store.deleteCompany(id);
+    for (final path in paths) {
+      final f = File(path);
+      if (await f.exists()) await f.delete();
+    }
+    if (_settings['company'] == id) await _store.setSetting('company', null);
+    await load();
   }
 
   Future<String> saveDoc(Doc d) async {

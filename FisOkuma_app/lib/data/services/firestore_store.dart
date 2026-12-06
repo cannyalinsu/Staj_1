@@ -174,6 +174,34 @@ class FirestoreStore implements LedgerStore {
     _write(_docsOf(d.companyId).doc(d.id).delete());
   }
 
+  /// Firestore alt koleksiyonları kendiliğinden silmez; hepsi tek tek silinir.
+  /// Sıra önemli: kurallar her silmede firmayı okur, firma en son silinir. Yazmalar kuyruğa sırayla girer,
+  /// çevrimdışıyken de bağlanınca aynı sırayla gider. Liste sunucudan (yoksa önbellekten) alınır.
+  @override
+  Future<void> deleteCompany(String id) async {
+    final c = _companies.doc(id);
+    for (final d in (await c.collection('docs').get()).docs) {
+      for (final f in (await d.reference.collection('files').get()).docs) {
+        _write(f.reference.delete());
+      }
+      _write(d.reference.delete());
+    }
+    for (final sub in ['assets', ...recordKinds]) {
+      for (final r in (await c.collection(sub).get()).docs) {
+        _write(r.reference.delete());
+      }
+    }
+    _write(c.delete());
+    _companyMap.remove(id);
+    _syncCompanies();
+    _docMap.remove(id);
+    _assetMap.remove(id);
+    for (final m in _recordMap.values) {
+      m.remove(id);
+    }
+    _emit();
+  }
+
   @override
   Future<List<Asset>> assets() async => [for (final m in _assetMap.values) ...m.values];
 

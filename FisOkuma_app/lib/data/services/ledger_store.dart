@@ -15,6 +15,9 @@ abstract class LedgerStore {
 
   Future<List<Company>> companies();
   Future<void> saveCompany(Company c);
+
+  /// Firmayı ve altındaki her şeyi siler (belgeler, görseller, demirbaş, personel, cari).
+  Future<void> deleteCompany(String id);
   Future<List<Doc>> docs();
   Future<void> saveDoc(Doc d);
   Future<void> deleteDoc(Doc d);

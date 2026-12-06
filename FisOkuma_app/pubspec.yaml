@@ -34,6 +34,7 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   fake_cloud_firestore: ^4.5.0
+  sqflite_common_ffi: ^2.4.7
 
 flutter:
   uses-material-design: true
