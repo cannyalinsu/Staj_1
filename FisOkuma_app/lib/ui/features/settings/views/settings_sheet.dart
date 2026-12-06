@@ -1,0 +1,140 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../data/repositories/ledger.dart';
+import '../../../../domain/posting.dart';
+import '../../../../domain/tax_rules.dart';
+import '../../../core/themes/app_theme.dart';
+import '../../start/views/company_form_screen.dart';
+
+Future<void> showSettings(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (_) => const _SettingsSheet(),
+);
+
+class _SettingsSheet extends StatelessWidget {
+  const _SettingsSheet();
+
+  Future<void> _reset(BuildContext context) async {
+    final ledger = context.read<Ledger>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Her şey silinsin mi?'),
+        content: const Text('Firmalar, belgeler ve ayarlar silinir. Bu işlem geri alınamaz.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sil')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    await ledger.reset();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MizanPalette.of(context);
+    final ledger = context.watch<Ledger>();
+    final advisor = ledger.role == Role.advisor;
+    final cfg = ledger.posting;
+    final rules = TaxRules.forDate(DateTime.now());
+
+    Widget row(String title, String text, VoidCallback onTap, {Color? tone}) => InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(28, 13, 24, 13),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: AppText.row.copyWith(color: tone ?? p.ink, fontWeight: FontWeight.w600)),
+                  Text(text, style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    Widget accounts(String label, String value, List<String> options, PostingConfig Function(String) make) => Padding(
+      padding: const EdgeInsets.fromLTRB(28, 8, 24, 8),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: AppText.row.copyWith(color: p.ink, fontSize: 15))),
+          SegmentedButton<String>(
+            segments: [for (final o in options) ButtonSegment(value: o, label: Text(o))],
+            selected: {value},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => ledger.setPosting(make(s.first)),
+          ),
+        ],
+      ),
+    );
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Ayarlar', textAlign: TextAlign.center, style: AppText.title.copyWith(color: p.ink, fontSize: 19)),
+            const SizedBox(height: 8),
+            if (!advisor && ledger.myCompany != null)
+              row('Firma bilgisi', '${ledger.myCompany!.name} · ${ledger.myCompany!.bookType.label}', () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => CompanyFormScreen(company: ledger.myCompany, mine: true)),
+                );
+              }),
+            if (advisor) ...[
+              accounts('KKEG hesabı', cfg.kkegAccount, const ['689', '900'],
+                  (v) => PostingConfig(kkegAccount: v, cardAccount: cfg.cardAccount)),
+              accounts('Kredi kartı hesabı', cfg.cardAccount, const ['300', '309'],
+                  (v) => PostingConfig(kkegAccount: cfg.kkegAccount, cardAccount: v)),
+            ],
+            row(
+              advisor ? 'Mükellef gözüyle bak' : 'Müşavir gözüyle bak',
+              'Bu sürümde iki rol aynı telefonda çalışır',
+              () {
+                Navigator.pop(context);
+                ledger.setRole(advisor ? Role.client : Role.advisor);
+              },
+            ),
+            row(
+              ledger.isDemo ? 'Örnek veriyi sil' : 'Her şeyi sil',
+              'Baştan başla',
+              () => _reset(context),
+              tone: p.err,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 12, 28, 16),
+              child: Text(
+                '${rules.year} kuralları: fatura sınırı ${tl0(rules.invoiceLimit)}, doğrudan gider sınırı ${tl0(rules.fixtureLimit)}, '
+                'binek araç gideri %${(rules.carExpenseRatio * 100).round()}.',
+                style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Kuruşsuz tutar: ₺12.000
+String tl0(double v) {
+  final s = v.round().toString();
+  final b = StringBuffer('₺');
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write('.');
+    b.write(s[i]);
+  }
+  return b.toString();
+}

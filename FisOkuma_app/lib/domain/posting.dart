@@ -1,0 +1,73 @@
+import 'models/company.dart';
+import 'models/document.dart';
+import 'money.dart';
+import 'tax_rules.dart';
+
+const accountNames = {
+  '100': 'Kasa',
+  '102': 'Bankalar',
+  '153': 'Ticari mallar',
+  '191': 'İndirilecek KDV',
+  '255': 'Demirbaşlar',
+  '309': 'Diğer mali borçlar (kart)',
+  '320': 'Satıcılar',
+  '360': 'Ödenecek vergi ve fonlar',
+  '689': 'Diğer olağandışı giderler (KKEG)',
+  '760': 'Pazarlama satış dağıtım giderleri',
+  '770': 'Genel yönetim giderleri',
+};
+
+/// Yevmiye satırı önerisi.
+class Entry {
+  const Entry(this.account, {this.debit = 0, this.credit = 0, this.note});
+  final String account;
+  final double debit;
+  final double credit;
+  final String? note;
+
+  String get name => accountNames[account] ?? account;
+}
+
+/// Kayıt ayarları (müşavir değiştirebilir).
+class PostingConfig {
+  const PostingConfig({this.kkegAccount = '689', this.cardAccount = '309'});
+  final String kkegAccount;
+  final String cardAccount;
+}
+
+String paymentAccount(Payment p, PostingConfig c) => switch (p) {
+  Payment.cash => '100',
+  Payment.card => c.cardAccount,
+  Payment.bank => '102',
+  Payment.credit => '320',
+};
+
+/// Önerilen yevmiye kaydı. KDV ayrımı yoksa boş döner.
+List<Entry> suggestEntries(Doc d, Company company, {PostingConfig config = const PostingConfig()}) {
+  if (d.lines.isEmpty) return const [];
+  final rules = TaxRules.forDate(d.date);
+  final base = d.baseTotal;
+  final vat = d.vatTotal;
+
+  var expense = d.category.account;
+  if (d.category == Category.fixture && base <= rules.fixtureLimit) expense = '770';
+
+  final out = <Entry>[];
+  if (d.category.car && company.hasCar) {
+    final allowed = r2(base * rules.carExpenseRatio);
+    out.add(Entry(expense, debit: allowed, note: '%${(rules.carExpenseRatio * 100).round()} gider'));
+    out.add(Entry(config.kkegAccount, debit: r2(base - allowed), note: '%${100 - (rules.carExpenseRatio * 100).round()}'));
+  } else {
+    out.add(Entry(expense, debit: base));
+  }
+  if (vat > 0) out.add(Entry('191', debit: vat));
+
+  var payable = r2(base + vat);
+  if (d.type == DocType.freelance) {
+    final stopaj = r2(base * 0.20);
+    out.add(Entry('360', credit: stopaj, note: 'Stopaj %20'));
+    payable = r2(payable - stopaj);
+  }
+  out.add(Entry(paymentAccount(d.payment, config), credit: payable));
+  return out;
+}

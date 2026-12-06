@@ -1,0 +1,137 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../data/repositories/ledger.dart';
+import '../../../core/themes/app_theme.dart';
+import '../../../core/widgets/parts.dart';
+
+/// İlk açılış: rol seçimi ya da örnek verilerle deneme.
+class WelcomeScreen extends StatelessWidget {
+  const WelcomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MizanPalette.of(context);
+    final ledger = context.read<Ledger>();
+    return Scaffold(
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(0, MediaQuery.paddingOf(context).top + 48, 0, 32),
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('MİZAN', style: AppText.label.copyWith(color: p.accent, fontSize: 13, letterSpacing: 2)),
+                const SizedBox(height: 10),
+                Text('Fişi çek,\nmüşavirin onaylasın.', style: AppText.big.copyWith(color: p.ink, height: 1.15)),
+                const SizedBox(height: 12),
+                Text(
+                  'Fiş ve faturaları telefonda okur, KDV\'yi ayırır, hataları gösterir. Müşavir kontrol eder, kayda hazır hâle getirir.',
+                  style: AppText.body.copyWith(color: p.ink2),
+                ),
+              ],
+            ),
+          ),
+          const SectionLabel('KİMSİN?'),
+          Panel(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            child: Column(
+              children: [
+                _RoleRow(
+                  title: 'Mükellefim',
+                  text: 'Fiş ve faturalarımı çekip müşavirime gönderirim.',
+                  onTap: () => ledger.setRole(Role.client),
+                ),
+                Divider(height: 1, indent: 16, endIndent: 16, color: p.line),
+                _RoleRow(
+                  title: 'Mali müşavirim',
+                  text: 'Mükelleflerimin belgelerini kontrol edip onaylarım.',
+                  onTap: () => ledger.setRole(Role.advisor),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: TextButton(
+              onPressed: () => _demo(context),
+              style: TextButton.styleFrom(foregroundColor: p.accent, minimumSize: const Size(48, 48)),
+              child: Text('Örnek verilerle dene', style: AppText.body.copyWith(fontWeight: FontWeight.w700)),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(40, 20, 40, 0),
+            child: Text(
+              'Görüntüler bu telefonda okunur, hiçbir sunucuya gönderilmez.',
+              textAlign: TextAlign.center,
+              style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _demo(BuildContext context) async {
+    final role = await showModalBottomSheet<Role>(
+      context: context,
+      builder: (c) {
+        final p = MizanPalette.of(c);
+        Widget row(Role r, String t, String s) => ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 4),
+          title: Text(t, style: AppText.row.copyWith(color: p.ink, fontWeight: FontWeight.w700)),
+          subtitle: Text(s, style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500)),
+          onTap: () => Navigator.pop(c, r),
+        );
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Hangi gözle bakalım?', style: AppText.title.copyWith(color: p.ink, fontSize: 19)),
+              const SizedBox(height: 8),
+              row(Role.client, 'Mükellef', 'Yılmaz Gıda Ltd. olarak belgelerini gör.'),
+              row(Role.advisor, 'Mali müşavir', 'Üç mükellefin kontrol kuyruğunu gör.'),
+              const SizedBox(height: 12),
+            ],
+          ),
+        );
+      },
+    );
+    if (role != null && context.mounted) await context.read<Ledger>().startDemo(role);
+  }
+}
+
+class _RoleRow extends StatelessWidget {
+  const _RoleRow({required this.title, required this.text, required this.onTap});
+  final String title;
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MizanPalette.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 16, 8, 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: AppText.row.copyWith(color: p.ink, fontSize: 18, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(text, style: AppText.body.copyWith(color: p.ink2, fontSize: 14)),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: p.badge),
+          ],
+        ),
+      ),
+    );
+  }
+}
