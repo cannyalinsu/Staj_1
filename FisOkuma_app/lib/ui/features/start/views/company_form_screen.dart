@@ -23,6 +23,8 @@ class CompanyFormScreen extends StatefulWidget {
 class _CompanyFormScreenState extends State<CompanyFormScreen> {
   late final _name = TextEditingController(text: widget.company?.name);
   late final _taxId = TextEditingController(text: widget.company?.taxId);
+  late final _office = TextEditingController(text: widget.company?.taxOffice);
+  late final _address = TextEditingController(text: widget.company?.address);
   late BookType _book = widget.company?.bookType ?? BookType.balance;
   late bool _car = widget.company?.hasCar ?? false;
   bool _tried = false;
@@ -31,6 +33,8 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
   void dispose() {
     _name.dispose();
     _taxId.dispose();
+    _office.dispose();
+    _address.dispose();
     super.dispose();
   }
 
@@ -49,6 +53,8 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
       taxId: _taxId.text.trim(),
       bookType: _book,
       hasCar: _car,
+      taxOffice: _office.text.trim(),
+      address: _address.text.trim(),
     );
     final ledger = context.read<Ledger>();
     await ledger.saveCompany(c, mine: widget.mine);
@@ -98,6 +104,8 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
                         error: _taxError,
                         onChanged: (_) => setState(() {}),
                       ),
+                      LabeledField(label: 'VERGİ DAİRESİ', controller: _office, hint: 'Fatura için, örn. Kadıköy'),
+                      LabeledField(label: 'ADRES', controller: _address, hint: 'Cadde no, İlçe/İl'),
                     ],
                   ),
                 ),

@@ -4,6 +4,9 @@ import '../../domain/models/asset.dart';
 import '../../domain/models/company.dart';
 import '../../domain/models/document.dart';
 
+/// Firma altındaki genel kayıt türleri (bulutta alt koleksiyon adı).
+const recordKinds = ['employees', 'moves'];
+
 /// Kalıcı depo: bu telefonda (sqflite) ya da bulutta (Firestore).
 /// Kayıtların kimliği çağıran tarafta verilir; depo yalnız yazar.
 abstract class LedgerStore {
@@ -18,6 +21,10 @@ abstract class LedgerStore {
   Future<List<Asset>> assets();
   Future<void> saveAsset(Asset a);
   Future<void> deleteAsset(Asset a);
+  /// Firma alt kayıtları ([recordKinds]): personel, cari hareketler. Her harita 'companyId' taşır.
+  Future<List<(String, Map<String, Object?>)>> records(String kind);
+  Future<void> saveRecord(String kind, String id, Map<String, Object?> data);
+  Future<void> deleteRecord(String kind, String companyId, String id);
   Future<Map<String, String>> settings();
   Future<void> setSetting(String key, String? value);
 

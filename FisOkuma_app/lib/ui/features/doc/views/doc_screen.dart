@@ -12,6 +12,7 @@ import '../../../core/widgets/parts.dart';
 import '../view_models/doc_view_model.dart';
 import '../../books/views/assets_screen.dart';
 import 'doc_parts.dart';
+import 'invoice_screen.dart';
 import 'vat_line_sheet.dart';
 
 /// Okuma sonucu (mükellef) ve kontrol/onay (müşavir) ekranı.
@@ -152,6 +153,7 @@ class _DocScreenState extends State<DocScreen> {
                       if (d.note != null && (d.status == DocStatus.question || d.status == DocStatus.rejected))
                         AdvisorNote(text: d.note!, rejected: d.status == DocStatus.rejected),
                       if (d.imagePath != null || d.hasImage) DocThumb(doc: d),
+                      if (d.issued) IssuedInvoice(doc: d, editable: edit && !_vm.isNew),
                       const SectionLabel('KONTROL'),
                       IssueList(
                         issues: _vm.issues,
@@ -233,8 +235,8 @@ class _DocScreenState extends State<DocScreen> {
                           ],
                         ),
                       ),
-                      SectionLabel('KDV', action: edit ? 'oran ekle' : null, onAction: () => _editLine(null)),
-                      VatTable(doc: d, sum: _vm.linesTotal, warn: unsure.contains('lines'), onTap: edit ? _editLine : null),
+                      SectionLabel('KDV', action: edit && !d.issued ? 'oran ekle' : null, onAction: () => _editLine(null)),
+                      VatTable(doc: d, sum: _vm.linesTotal, warn: unsure.contains('lines'), onTap: edit && !d.issued ? _editLine : null),
                       SectionLabel(d.isSale ? 'TAHSİLAT' : 'GİDER TÜRÜ VE ÖDEME'),
                       Panel(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),

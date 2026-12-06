@@ -9,7 +9,13 @@ import '../../../../domain/reports.dart';
 import '../../../core/format.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/parts.dart';
+import '../../../../domain/cari.dart';
+import '../../../../domain/models/move.dart';
+import '../../../../domain/payroll.dart';
 import 'assets_screen.dart';
+import 'cari_screens.dart';
+import 'payroll_screen.dart';
+import 'returns_screen.dart';
 import 'babs_calendar_screens.dart';
 import 'statements_screen.dart';
 import 'trial_screen.dart';
@@ -34,6 +40,14 @@ class BooksScreen extends StatelessWidget {
     final babsCount = babs(docs, lastMonth.year, lastMonth.month).length;
     final next = deadlines(now, company.bookType).firstOrNull;
     final assets = ledger.assetsOf(companyId);
+    final staff = ledger.employeesOf(companyId);
+    final slips = payroll(staff, now.year, now.month);
+    final cari = cariAccounts(docs, ledger.movesOf(companyId));
+    final receivable = cari.where((a) => a.balance > 0).fold(0.0, (x, a) => x + a.balance);
+    final payableCari = cari.where((a) => a.balance < 0).fold(0.0, (x, a) => x - a.balance);
+    final papers = ledger.movesOf(companyId).where((m) => m.method.paper && m.status == PaperStatus.open).toList()
+      ..sort((a, b) => (a.due ?? a.date).compareTo(b.due ?? b.date));
+    final nextPaper = papers.firstOrNull;
     void push(Widget w) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => w));
 
     Widget row(String title, String detail, Widget screen, {Color? tone}) => InkWell(
@@ -84,6 +98,7 @@ class BooksScreen extends StatelessWidget {
                         CalendarScreen(companyId: companyId),
                         tone: next != null && next.date.difference(now).inDays <= 7 ? p.warn : null,
                       ),
+                      row('Beyanname taslakları', 'KDV-1 · Muhtasar ve SGK · PDF', ReturnsScreen(companyId: companyId)),
                     ],
                   ),
                 ),
@@ -101,11 +116,31 @@ class BooksScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SectionLabel('PERSONEL VE CARİ'),
+                Panel(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Column(
+                    children: [
+                      row(
+                        'Bordro',
+                        staff.isEmpty ? 'Personel kartı yok' : '${slips.length} çalışan · net ${tl(slips.fold(0.0, (a, s) => a + s.net))}',
+                        PayrollScreen(companyId: companyId),
+                      ),
+                      row('Cari hesaplar', 'Alacak ${tl(receivable)} · borç ${tl(payableCari)}', CariScreen(companyId: companyId)),
+                      row(
+                        'Çek ve senetler',
+                        nextPaper == null ? 'Açık kâğıt yok' : '${papers.length} açık · en yakın vade ${shortDay(nextPaper.due ?? nextPaper.date)}',
+                        ChequesScreen(companyId: companyId),
+                        tone: nextPaper != null && (nextPaper.due ?? nextPaper.date).difference(now).inDays <= 7 ? p.warn : null,
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 4),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(28, 10, 28, 0),
                   child: Text(
-                    'Hesaplar müşavirin onayladığı belgelerden üretilir. Beyannameler e-Beyanname sistemiyle müşavirce verilir.',
+                    'Hesaplar müşavirin onayladığı belgelerden, bordrodan ve cari hareketlerden üretilir. Beyannameler e-Beyanname sistemiyle müşavirce verilir.',
                     style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500),
                   ),
                 ),

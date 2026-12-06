@@ -110,6 +110,38 @@ class VatLine {
   );
 }
 
+/// Uygulamada kesilen faturanın kalemi. [price] KDV hariç birim fiyat.
+class InvoiceItem {
+  const InvoiceItem({required this.name, this.qty = 1, this.unit = 'Adet', required this.price, this.rate = 20});
+  final String name;
+  final double qty;
+  final String unit;
+  final double price;
+  final int rate;
+
+  double get base => r2(qty * price);
+  double get vat => r2(base * rate / 100);
+
+  Map<String, Object> toJson() => {'n': name, 'q': qty, 'u': unit, 'p': price, 'r': rate};
+  factory InvoiceItem.fromJson(Map<String, dynamic> m) => InvoiceItem(
+    name: m['n'] as String? ?? '',
+    qty: (m['q'] as num?)?.toDouble() ?? 1,
+    unit: m['u'] as String? ?? 'Adet',
+    price: (m['p'] as num?)?.toDouble() ?? 0,
+    rate: (m['r'] as num?)?.toInt() ?? 20,
+  );
+}
+
+/// Kalemlerden oran başına matrah/KDV.
+List<VatLine> linesOf(List<InvoiceItem> items) {
+  final by = <int, (double, double)>{};
+  for (final i in items) {
+    final c = by[i.rate] ?? (0.0, 0.0);
+    by[i.rate] = (r2(c.$1 + i.base), r2(c.$2 + i.vat));
+  }
+  return [for (final e in by.entries) VatLine(rate: e.key, base: e.value.$1, vat: e.value.$2)]..sort((a, b) => b.rate.compareTo(a.rate));
+}
+
 /// Fiş ya da fatura (alış ya da satış).
 class Doc {
   const Doc({
@@ -134,6 +166,9 @@ class Doc {
     this.hasImage = false,
     this.note,
     this.uncertain = const {},
+    this.items = const [],
+    this.partyAddress = '',
+    this.partyTaxOffice = '',
     required this.createdAt,
   });
 
@@ -172,7 +207,15 @@ class Doc {
 
   /// Okumada emin olunmayan alanlar: seller, taxId, date, number, total, lines.
   final Set<String> uncertain;
+
+  /// Uygulamada kesilen faturanın kalemleri ve alıcı adresi (okunan belgelerde boş).
+  final List<InvoiceItem> items;
+  final String partyAddress;
+  final String partyTaxOffice;
   final DateTime createdAt;
+
+  /// Bu uygulamada kesildi (UBL ve PDF üretilebilir).
+  bool get issued => isSale && items.isNotEmpty;
 
   bool get isSale => direction == Direction.sale;
   double get vatTotal => r2(lines.fold(0, (a, l) => a + l.vat));
@@ -202,6 +245,9 @@ class Doc {
     bool? hasImage,
     String? Function()? note,
     Set<String>? uncertain,
+    List<InvoiceItem>? items,
+    String? partyAddress,
+    String? partyTaxOffice,
   }) => Doc(
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
@@ -224,6 +270,9 @@ class Doc {
     hasImage: hasImage ?? this.hasImage,
     note: note != null ? note() : this.note,
     uncertain: uncertain ?? this.uncertain,
+    items: items ?? this.items,
+    partyAddress: partyAddress ?? this.partyAddress,
+    partyTaxOffice: partyTaxOffice ?? this.partyTaxOffice,
     createdAt: createdAt,
   );
 
@@ -249,6 +298,9 @@ class Doc {
     'hasImage': hasImage,
     'note': note,
     'uncertain': uncertain.toList(),
+    if (items.isNotEmpty) 'items': [for (final i in items) i.toJson()],
+    if (partyAddress.isNotEmpty) 'partyAddress': partyAddress,
+    if (partyTaxOffice.isNotEmpty) 'partyTaxOffice': partyTaxOffice,
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -278,6 +330,9 @@ class Doc {
       hasImage: m['hasImage'] == true,
       note: m['note'] as String?,
       uncertain: {for (final u in (m['uncertain'] as List? ?? const [])) u as String},
+      items: [for (final i in (m['items'] as List? ?? const [])) InvoiceItem.fromJson(Map<String, dynamic>.from(i as Map))],
+      partyAddress: m['partyAddress'] as String? ?? '',
+      partyTaxOffice: m['partyTaxOffice'] as String? ?? '',
       createdAt: ms(m['createdAt']) ?? DateTime.now(),
     );
   }

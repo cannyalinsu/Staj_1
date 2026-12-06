@@ -8,6 +8,8 @@ import '../../domain/ids.dart';
 import '../../domain/models/asset.dart';
 import '../../domain/models/company.dart';
 import '../../domain/models/document.dart';
+import '../../domain/models/employee.dart';
+import '../../domain/models/move.dart';
 import '../../domain/posting.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_store.dart';
@@ -29,6 +31,8 @@ class Ledger extends ChangeNotifier {
   List<Company> _companies = [];
   List<Doc> _docs = [];
   List<Asset> _assets = [];
+  List<Employee> _employees = [];
+  List<Move> _moves = [];
   Map<String, String> _settings = {};
   bool loaded = false;
 
@@ -77,6 +81,8 @@ class Ledger extends ChangeNotifier {
     _companies = await _store.companies();
     _docs = await _store.docs();
     _assets = await _store.assets();
+    _employees = [for (final (id, m) in await _store.records('employees')) Employee.fromMap(id, m)];
+    _moves = [for (final (id, m) in await _store.records('moves')) Move.fromMap(id, m)];
     _settings = await _store.settings();
     loaded = true;
     notifyListeners();
@@ -117,6 +123,14 @@ class Ledger extends ChangeNotifier {
   List<Asset> assetsOf(String companyId) =>
       _assets.where((a) => a.companyId == companyId).toList()..sort((a, b) => b.date.compareTo(a.date));
 
+  /// Personel, girişe göre.
+  List<Employee> employeesOf(String companyId) =>
+      _employees.where((e) => e.companyId == companyId).toList()..sort((a, b) => a.start.compareTo(b.start));
+
+  /// Tahsilat ve ödemeler, yeniden eskiye.
+  List<Move> movesOf(String companyId) =>
+      _moves.where((m) => m.companyId == companyId).toList()..sort((a, b) => b.date.compareTo(a.date));
+
   List<Issue> issues(Doc d) =>
       checkDoc(d, company: company(d.companyId), others: _docs.where((o) => o.companyId == d.companyId));
 
@@ -139,6 +153,8 @@ class Ledger extends ChangeNotifier {
               taxId: c.taxId,
               bookType: c.bookType,
               hasCar: c.hasCar,
+              address: c.address,
+              taxOffice: c.taxOffice,
               advisorUid: role == Role.advisor ? uid : null,
               memberUids: role == Role.advisor ? const [] : [uid!],
             )
@@ -180,6 +196,28 @@ class Ledger extends ChangeNotifier {
 
   Future<void> deleteAsset(Asset a) async {
     await _store.deleteAsset(a);
+    await load();
+  }
+
+  Future<void> saveEmployee(Employee e) async {
+    final x = e.id == null ? e.copyWith(id: newId()) : e;
+    await _store.saveRecord('employees', x.id!, x.toMap());
+    await load();
+  }
+
+  Future<void> deleteEmployee(Employee e) async {
+    await _store.deleteRecord('employees', e.companyId, e.id!);
+    await load();
+  }
+
+  Future<void> saveMove(Move m) async {
+    final x = m.id == null ? m.copyWith(id: newId()) : m;
+    await _store.saveRecord('moves', x.id!, x.toMap());
+    await load();
+  }
+
+  Future<void> deleteMove(Move m) async {
+    await _store.deleteRecord('moves', m.companyId, m.id!);
     await load();
   }
 

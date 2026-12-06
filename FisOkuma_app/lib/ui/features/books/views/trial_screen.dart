@@ -16,6 +16,8 @@ List<JournalLine> periodJournal(Ledger ledger, String companyId, DateTime month,
   assets: ledger.assetsOf(companyId),
   company: ledger.company(companyId),
   config: ledger.posting,
+  employees: ledger.employeesOf(companyId),
+  moves: ledger.movesOf(companyId),
   from: onlyMonth ? DateTime(month.year, month.month) : DateTime(month.year),
   to: DateTime(month.year, month.month + 1, 0, 23, 59),
 );

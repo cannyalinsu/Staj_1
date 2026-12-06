@@ -50,6 +50,9 @@ class FirestoreStore implements LedgerStore {
   final _companyMap = <String, Company>{};
   final _docMap = <String, Map<String, Doc>>{};
   final _assetMap = <String, Map<String, Asset>>{};
+
+  /// tür → firma → kimlik → veri
+  final _recordMap = {for (final k in recordKinds) k: <String, Map<String, Map<String, Object?>>>{}};
   final _ready = <String, bool>{};
   Map<String, String> _settings = {};
 
@@ -76,6 +79,9 @@ class FirestoreStore implements LedgerStore {
       }
       _docMap.remove(id);
       _assetMap.remove(id);
+      for (final m in _recordMap.values) {
+        m.remove(id);
+      }
     }
     for (final id in _companyMap.keys.where((id) => !_companySubs.containsKey(id))) {
       _companySubs[id] = [
@@ -87,6 +93,11 @@ class FirestoreStore implements LedgerStore {
           _assetMap[id] = {for (final d in s.docs) d.id: Asset.fromMap(d.id, d.data())};
           _emit();
         }, onError: _log),
+        for (final k in recordKinds)
+          _companies.doc(id).collection(k).snapshots().listen((s) {
+            _recordMap[k]![id] = {for (final d in s.docs) d.id: d.data()};
+            _emit();
+          }, onError: _log),
       ];
     }
   }
@@ -106,7 +117,7 @@ class FirestoreStore implements LedgerStore {
       _write(_companies.doc(c.id).set(c.toMap()));
     } else {
       // Üyelik alanları yalnız davetle değişir.
-      _write(_companies.doc(c.id).update({'name': c.name, 'taxId': c.taxId, 'bookType': c.bookType.name, 'hasCar': c.hasCar}));
+      _write(_companies.doc(c.id).update({'name': c.name, 'taxId': c.taxId, 'bookType': c.bookType.name, 'hasCar': c.hasCar, 'address': c.address, 'taxOffice': c.taxOffice}));
     }
     _companyMap[c.id!] = c;
     _syncCompanies();
@@ -150,6 +161,25 @@ class FirestoreStore implements LedgerStore {
   Future<void> deleteAsset(Asset a) async {
     _assetMap[a.companyId]?.remove(a.id);
     _write(_assetsOf(a.companyId).doc(a.id).delete());
+  }
+
+  @override
+  Future<List<(String, Map<String, Object?>)>> records(String kind) async => [
+    for (final m in _recordMap[kind]!.values)
+      for (final e in m.entries) (e.key, e.value),
+  ];
+
+  @override
+  Future<void> saveRecord(String kind, String id, Map<String, Object?> data) async {
+    final cid = data['companyId'] as String;
+    (_recordMap[kind]![cid] ??= {})[id] = data;
+    _write(_companies.doc(cid).collection(kind).doc(id).set(data));
+  }
+
+  @override
+  Future<void> deleteRecord(String kind, String companyId, String id) async {
+    _recordMap[kind]![companyId]?.remove(id);
+    _write(_companies.doc(companyId).collection(kind).doc(id).delete());
   }
 
   @override

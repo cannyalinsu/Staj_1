@@ -78,7 +78,7 @@ service cloud.firestore {
 
       // Demirbaşlar ve satış dışı kayıtlar için genel alt koleksiyonlar.
       match /{sub}/{id} {
-        allow read, write: if signedIn() && sub in ['assets'] && canSee(companyData(cid));
+        allow read, write: if signedIn() && sub in ['assets', 'employees', 'moves'] && canSee(companyData(cid));
       }
     }
   }

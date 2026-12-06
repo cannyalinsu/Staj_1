@@ -8,7 +8,7 @@ class Deadline {
   final String detail;
 }
 
-const _months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const monthNames = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 
 /// Hafta sonuna düşen son gün izleyen pazartesiye kayar (resmî tatiller hesaba katılmaz).
 DateTime workday(DateTime d) => switch (d.weekday) {
@@ -25,7 +25,7 @@ List<Deadline> deadlines(DateTime from, BookType book, {int days = 120}) {
   final end = start.add(Duration(days: days));
   final out = <Deadline>[];
   for (var p = DateTime(from.year, from.month - 2); p.isBefore(end); p = DateTime(p.year, p.month + 1)) {
-    final period = '${_months[p.month - 1]} ${p.year}';
+    final period = '${monthNames[p.month - 1]} ${p.year}';
     final next = DateTime(p.year, p.month + 1);
     out.add(Deadline(workday(DateTime(next.year, next.month, 26)), 'Muhtasar ve prim hizmet', '$period · stopaj ya da personel varsa'));
     out.add(Deadline(workday(DateTime(next.year, next.month, 28)), 'KDV beyannamesi ve ödemesi', period));

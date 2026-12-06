@@ -24,6 +24,7 @@ dependencies:
   firebase_auth: 7.1.0
   cloud_firestore: 7.2.0
   image: ^4.13.1
+  pdf: ^3.13.1
 
 dev_dependencies:
   flutter_test:

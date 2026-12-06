@@ -6,8 +6,9 @@ import '../../../../data/services/scan_service.dart';
 import '../../../../domain/models/document.dart';
 import '../../../core/themes/app_theme.dart';
 import 'doc_screen.dart';
+import 'invoice_screen.dart';
 
-enum _Way { scan, gallery, manual, sale }
+enum _Way { scan, gallery, manual, sale, invoice }
 
 /// Belge ekleme: tara / galeri / elle → okuma sonucu ekranı.
 Future<void> addDocument(BuildContext context, String companyId) async {
@@ -17,6 +18,10 @@ Future<void> addDocument(BuildContext context, String companyId) async {
   final scan = context.read<ScanService>();
   final ownTaxId = context.read<Ledger>().company(companyId).taxId;
   Doc doc;
+  if (way == _Way.invoice) {
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => InvoiceScreen(companyId: companyId)));
+    return;
+  }
   if (way == _Way.manual) {
     doc = Doc(companyId: companyId, createdAt: DateTime.now());
   } else if (way == _Way.sale) {
@@ -123,7 +128,8 @@ class _WaySheet extends StatelessWidget {
           row(_Way.scan, Icons.document_scanner_outlined, 'Kamerayla tara', 'Kenarları bulur, düzeltir; karekodu okur'),
           row(_Way.gallery, Icons.photo_library_outlined, 'Galeriden seç', 'Daha önce çekilmiş fiş ya da fatura'),
           row(_Way.manual, Icons.edit_note_rounded, 'Elle gir', 'Fiş yanında değilse ya da okunmuyorsa'),
-          row(_Way.sale, Icons.north_east_rounded, 'Satış gir', 'Kestiğin fatura ya da günlük Z raporu'),
+          row(_Way.invoice, Icons.receipt_long_outlined, 'Fatura kes', 'e-Arşiv ya da e-Fatura taslağı; PDF ve XML'),
+          row(_Way.sale, Icons.north_east_rounded, 'Satış gir', 'Başka yerde kestiğin fatura ya da günlük Z raporu'),
           const SizedBox(height: 12),
         ],
       ),

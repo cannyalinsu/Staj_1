@@ -6,9 +6,12 @@ import 'tax_rules.dart';
 
 const accountNames = {
   '100': 'Kasa',
+  '101': 'Alınan çekler',
   '102': 'Bankalar',
+  '103': 'Verilen çekler ve ödeme emirleri (-)',
   '108': 'Diğer hazır değerler (kart)',
   '120': 'Alıcılar',
+  '121': 'Alacak senetleri',
   '153': 'Ticari mallar',
   '191': 'İndirilecek KDV',
   '193': 'Peşin ödenen vergiler',
@@ -17,7 +20,10 @@ const accountNames = {
   '300': 'Banka kredileri (kart)',
   '309': 'Diğer mali borçlar (kart)',
   '320': 'Satıcılar',
+  '321': 'Borç senetleri',
+  '335': 'Personele borçlar',
   '360': 'Ödenecek vergi ve fonlar',
+  '361': 'Ödenecek sosyal güvenlik kesintileri',
   '391': 'Hesaplanan KDV',
   '600': 'Yurt içi satışlar',
   '689': 'Diğer olağandışı giderler (KKEG)',

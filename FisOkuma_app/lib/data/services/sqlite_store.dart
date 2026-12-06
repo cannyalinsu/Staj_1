@@ -13,16 +13,19 @@ import 'ledger_store.dart';
 class SqliteStore implements LedgerStore {
   SqliteStore._(this._db);
 
-  static const version = 2;
+  static const version = 3;
   final Database _db;
 
   static Future<SqliteStore> open() async {
+    Future<void> records(Database db) =>
+        db.execute('CREATE TABLE IF NOT EXISTS records(kind TEXT NOT NULL, id TEXT NOT NULL, company_id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(kind, id))');
     Future<void> create(Database db) async {
       await db.execute('CREATE TABLE companies(id TEXT PRIMARY KEY, data TEXT NOT NULL)');
       await db.execute('CREATE TABLE docs(id TEXT PRIMARY KEY, company_id TEXT NOT NULL, data TEXT NOT NULL)');
       await db.execute('CREATE INDEX docs_company ON docs(company_id)');
       await db.execute('CREATE TABLE assets(id TEXT PRIMARY KEY, company_id TEXT NOT NULL, data TEXT NOT NULL)');
       await db.execute('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+      await records(db);
     }
 
     final db = await openDatabase(
@@ -37,6 +40,8 @@ class SqliteStore implements LedgerStore {
           await db.delete('settings');
           await create(db);
         }
+        // 2 → 3: personel ve cari hareketler.
+        if (from == 2) await records(db);
       },
     );
     return SqliteStore._(db);
@@ -80,6 +85,22 @@ class SqliteStore implements LedgerStore {
   Future<void> deleteAsset(Asset a) => _db.delete('assets', where: 'id = ?', whereArgs: [a.id]);
 
   @override
+  Future<List<(String, Map<String, Object?>)>> records(String kind) async => [
+    for (final r in await _db.query('records', where: 'kind = ?', whereArgs: [kind])) (r['id'] as String, _json(r['data'])),
+  ];
+
+  @override
+  Future<void> saveRecord(String kind, String id, Map<String, Object?> data) => _db.insert(
+    'records',
+    {'kind': kind, 'id': id, 'company_id': data['companyId'], 'data': jsonEncode(data)},
+    conflictAlgorithm: ConflictAlgorithm.replace,
+  );
+
+  @override
+  Future<void> deleteRecord(String kind, String companyId, String id) =>
+      _db.delete('records', where: 'kind = ? AND id = ?', whereArgs: [kind, id]);
+
+  @override
   Future<Map<String, String>> settings() async => {
     for (final r in await _db.query('settings')) r['key'] as String: r['value'] as String,
   };
@@ -101,6 +122,7 @@ class SqliteStore implements LedgerStore {
   Future<void> clear() async {
     await _db.delete('docs');
     await _db.delete('assets');
+    await _db.delete('records');
     await _db.delete('companies');
     await _db.delete('settings', where: 'key != ?', whereArgs: ['mode']);
   }

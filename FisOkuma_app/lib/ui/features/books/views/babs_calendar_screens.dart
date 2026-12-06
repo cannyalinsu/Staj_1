@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../data/repositories/ledger.dart';
 import '../../../../domain/calendar.dart';
+import '../../../../domain/models/move.dart';
 import '../../../../domain/money.dart';
 import '../../../../domain/reports.dart';
 import '../../../../domain/tax_rules.dart';
@@ -77,7 +78,14 @@ class CalendarScreen extends StatelessWidget {
     final ledger = context.watch<Ledger>();
     final company = ledger.company(companyId);
     final today = DateTime.now();
-    final list = deadlines(today, company.bookType);
+    final end = today.add(const Duration(days: 120));
+    final list = [
+      ...deadlines(today, company.bookType),
+      // Açık çek ve senet vadeleri.
+      for (final m in ledger.movesOf(companyId))
+        if (m.method.paper && m.status == PaperStatus.open && m.due != null && !m.due!.isAfter(end))
+          Deadline(m.due!, '${m.method.label} ${m.incoming ? 'tahsili' : 'ödemesi'}', '${m.partyName} · ${tl(m.amount)}'),
+    ]..sort((a, b) => a.date.compareTo(b.date));
     final vat = vatMonths(ledger.docsOf(companyId), DateTime(today.year, today.month - 1));
     final lastVat = vat.isEmpty ? null : vat.last;
     return Scaffold(

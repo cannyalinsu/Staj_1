@@ -1,15 +1,21 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mizan/domain/calendar.dart';
+import 'package:mizan/domain/cari.dart';
 import 'package:mizan/domain/checks.dart';
 import 'package:mizan/domain/models/asset.dart';
 import 'package:mizan/domain/models/company.dart';
 import 'package:mizan/domain/models/document.dart';
+import 'package:mizan/domain/models/employee.dart';
+import 'package:mizan/domain/models/move.dart';
 import 'package:mizan/domain/money.dart';
+import 'package:mizan/domain/payroll.dart';
 import 'package:mizan/domain/posting.dart';
 import 'package:mizan/domain/qr_parser.dart';
 import 'package:mizan/domain/receipt_parser.dart';
 import 'package:mizan/domain/reports.dart';
+import 'package:mizan/domain/returns.dart';
 import 'package:mizan/domain/tax_ids.dart';
+import 'package:mizan/domain/ubl.dart';
 
 const company = Company(id: 'c1', name: 'Yılmaz Gıda', taxId: '1234567890', bookType: BookType.balance, hasCar: true);
 
@@ -217,6 +223,100 @@ Z NO: 0123''';
       final list = deadlines(DateTime(2026, 12, 6), BookType.balance, days: 40);
       expect(list.firstWhere((d) => d.title.startsWith('KDV')).date, DateTime(2026, 12, 28));
       expect(list.firstWhere((d) => d.title.startsWith('Muhtasar')).date, DateTime(2026, 12, 28));
+    });
+  });
+
+  group('bordro', () {
+    Employee emp(double gross) => Employee(id: 'e', companyId: 'c1', name: 'Ali Kaya', gross: gross, start: DateTime(2025, 6, 1));
+
+    test('asgari ücretli net 28.075,50 ve vergi yok', () {
+      for (final m in [1, 7, 12]) {
+        final s = payslip(emp(33030), 2026, m)!;
+        expect(s.net, 28075.5);
+        expect(s.incomeTax, 0);
+        expect(s.stamp, 0);
+      }
+    });
+
+    test('50.000 brütte istisna düşülür', () {
+      final s = payslip(emp(50000), 2026, 1)!;
+      expect(s.employeeSgk, 7000);
+      expect(s.incomeTax, closeTo(2163.68, 0.02));
+      expect(s.stamp, closeTo(128.80, 0.01));
+      expect(s.net, closeTo(40207.52, 0.03));
+    });
+
+    test('ay ortası giriş gün orantılı', () {
+      final e = Employee(companyId: 'c1', name: 'Ece', gross: 33030, start: DateTime(2026, 12, 16));
+      expect(payslip(e, 2026, 12)!.days, 16);
+      expect(payslip(e, 2026, 11), isNull);
+    });
+
+    test('bordro kaydı denk', () {
+      final e = payrollEntries(payroll([emp(33030), emp(61234.56)], 2026, 12));
+      final d = e.fold(0.0, (a, x) => a + x.debit);
+      final c = e.fold(0.0, (a, x) => a + x.credit);
+      expect(r2(d), r2(c));
+    });
+  });
+
+  group('cari ve fatura', () {
+    final sale = Doc(
+      id: 's1',
+      companyId: 'c1',
+      direction: Direction.sale,
+      type: DocType.eArchive,
+      status: DocStatus.sent,
+      partyName: 'Ayşe Demir',
+      partyTaxId: '10000000146',
+      partyAddress: 'Moda Cd. 5, Kadıköy/İstanbul',
+      number: 'MZN2026000000001',
+      ettn: 'abc',
+      date: DateTime(2026, 12, 1),
+      items: const [InvoiceItem(name: 'Pasta & börek', qty: 2, price: 500, rate: 10)],
+      lines: linesOf(const [InvoiceItem(name: 'Pasta & börek', qty: 2, price: 500, rate: 10)]),
+      total: 1100,
+      payment: Payment.credit,
+      createdAt: DateTime(2026, 12, 1),
+    );
+    final cheque = Move(
+      id: 'm1',
+      companyId: 'c1',
+      kind: MoveKind.collection,
+      method: MoveMethod.cheque,
+      partyName: 'Ayşe Demir',
+      partyTaxId: '10000000146',
+      date: DateTime(2026, 12, 3),
+      amount: 1000,
+      due: DateTime(2027, 1, 15),
+    );
+
+    test('vadeli satış ve çekle tahsilat bakiyesi', () {
+      final a = cariAccounts([sale], [cheque]);
+      expect(a.single.balance, 100);
+      expect(cariAccounts([sale], [cheque.copyWith(status: PaperStatus.bounced)]).single.balance, 1100);
+    });
+
+    test('tahsil edilen çek iki kayıt', () {
+      final e = moveEntries(cheque.copyWith(status: PaperStatus.settled, settledAt: () => DateTime(2027, 1, 15)));
+      expect(e.length, 2);
+      expect([for (final x in e.last.$2) x.account], ['102', '101']);
+    });
+
+    test('UBL-TR alanları', () {
+      final x = ublInvoice(sale, company);
+      expect(x, contains('<cbc:ProfileID>EARSIVFATURA</cbc:ProfileID>'));
+      expect(x, contains('schemeID="TCKN">10000000146'));
+      expect(x, contains('<cbc:FamilyName>Demir</cbc:FamilyName>'));
+      expect(x, contains('<cbc:CityName>İstanbul</cbc:CityName>'));
+      expect(x, contains('Pasta &amp; börek'));
+      expect(x, contains('<cbc:PayableAmount currencyID="TRY">1100.00</cbc:PayableAmount>'));
+    });
+
+    test('KDV-1 taslağı', () {
+      final r = kdvReturn([sale.copyWith(status: DocStatus.approved)], 2026, 12);
+      expect(r.payable, 100);
+      expect(r.due, DateTime(2026, 12 + 1, 28));
     });
   });
 }

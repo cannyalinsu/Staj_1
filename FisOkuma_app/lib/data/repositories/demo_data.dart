@@ -2,6 +2,8 @@ import '../../domain/ids.dart';
 import '../../domain/models/asset.dart';
 import '../../domain/models/company.dart';
 import '../../domain/models/document.dart';
+import '../../domain/models/employee.dart';
+import '../../domain/models/move.dart';
 import '../../domain/tax_ids.dart';
 import '../services/ledger_store.dart';
 
@@ -12,14 +14,21 @@ String _vkn(String nine) => [for (var i = 0; i < 10; i++) '$nine$i'].firstWhere(
 Future<void> seedDemo(LedgerStore s, DateTime now) async {
   final yilmazId = _vkn('482915736');
   const yilmaz = 'demo-yilmaz', deniz = 'demo-deniz', ece = 'demo-ece';
-  await s.saveCompany(Company(id: yilmaz, name: 'Yılmaz Gıda Ltd.', taxId: yilmazId, hasCar: true));
+  await s.saveCompany(Company(
+    id: yilmaz,
+    name: 'Yılmaz Gıda Ltd.',
+    taxId: yilmazId,
+    hasCar: true,
+    taxOffice: 'Kadıköy',
+    address: 'Bahariye Cd. 41, Kadıköy/İstanbul',
+  ));
   await s.saveCompany(Company(id: deniz, name: 'Deniz Kırtasiye', taxId: _vkn('305118842'), bookType: BookType.business));
   await s.saveCompany(Company(id: ece, name: 'Ece Tasarım', taxId: _vkn('771204593'), bookType: BookType.freelance));
   await s.setSetting('company', yilmaz);
 
   DateTime day(int back) => DateTime(now.year, now.month, now.day - back);
   var n = 0;
-  Future<void> add(
+  Future<Doc> add(
     String company,
     int back,
     String seller,
@@ -37,7 +46,7 @@ Future<void> seedDemo(LedgerStore s, DateTime now) async {
   }) async {
     n++;
     final gross = lines.fold(0.0, (a, l) => a + l.gross);
-    await s.saveDoc(Doc(
+    final doc = Doc(
       id: newId(),
       companyId: company,
       direction: direction,
@@ -58,7 +67,9 @@ Future<void> seedDemo(LedgerStore s, DateTime now) async {
       note: note,
       uncertain: uncertain,
       createdAt: day(back),
-    ));
+    );
+    await s.saveDoc(doc);
+    return doc;
   }
 
   const v20 = VatLine(rate: 20, base: 2000, vat: 400);
@@ -93,7 +104,7 @@ Future<void> seedDemo(LedgerStore s, DateTime now) async {
   // Satışlar ve geçen aydan kayda girmiş belgeler: KDV özeti, mizan ve Ba-Bs dolu görünsün.
   const ok = DocStatus.approved;
   const sale = Direction.sale;
-  await add(yilmaz, 3, 'Lezzet Restoran Ltd.', const [VatLine(rate: 1, base: 18000, vat: 180)],
+  final lezzet = await add(yilmaz, 3, 'Lezzet Restoran Ltd.', const [VatLine(rate: 1, base: 18000, vat: 180)],
       type: DocType.eInvoice, source: DocSource.manual, direction: sale, status: ok, payment: Payment.credit);
   await add(yilmaz, 1, 'Perakende satışlar (Z raporu)', const [
     VatLine(rate: 1, base: 9200, vat: 92),
@@ -116,6 +127,68 @@ Future<void> seedDemo(LedgerStore s, DateTime now) async {
     cost: 85000,
     date: DateTime(now.year - 1, 3, 10),
     life: 10,
+  ));
+  // Personel, cari hareketler ve uygulamada kesilmiş fatura.
+  await s.saveRecord('employees', newId(), Employee(
+    companyId: yilmaz,
+    name: 'Mehmet Arslan',
+    tckn: '10000000146',
+    title: 'Fırın ustası',
+    gross: 48000,
+    start: DateTime(now.year, now.month - 1, 1),
+  ).toMap());
+  await s.saveRecord('employees', newId(), Employee(
+    companyId: yilmaz,
+    name: 'Zeynep Kurt',
+    title: 'Kasiyer',
+    gross: 33030,
+    start: DateTime(now.year, now.month - 1, 16),
+  ).toMap());
+  await s.saveRecord('moves', newId(), Move(
+    companyId: yilmaz,
+    kind: MoveKind.collection,
+    method: MoveMethod.cheque,
+    partyName: lezzet.title,
+    partyTaxId: lezzet.partyTaxId,
+    date: day(1),
+    amount: 10000,
+    due: day(-12),
+    ref: '0048213 · Ziraat',
+  ).toMap());
+  await s.saveRecord('moves', newId(), Move(
+    companyId: yilmaz,
+    kind: MoveKind.collection,
+    method: MoveMethod.bank,
+    partyName: lezzet.title,
+    partyTaxId: lezzet.partyTaxId,
+    date: day(0),
+    amount: 5000,
+    status: PaperStatus.settled,
+  ).toMap());
+  const items = [
+    InvoiceItem(name: 'Tam buğday ekmeği', qty: 120, price: 25, rate: 1),
+    InvoiceItem(name: 'Pasta (kutu)', qty: 6, price: 450, rate: 10),
+  ];
+  final lines = linesOf(items);
+  await s.saveDoc(Doc(
+    id: newId(),
+    companyId: yilmaz,
+    direction: sale,
+    type: DocType.eArchive,
+    status: DocStatus.sent,
+    source: DocSource.manual,
+    partyName: 'Moda Kafe',
+    partyTaxId: _vkn('618204557'),
+    partyTaxOffice: 'Kadıköy',
+    partyAddress: 'Moda Cd. 12, Kadıköy/İstanbul',
+    number: 'MZN${now.year}000000001',
+    ettn: uuid4(),
+    date: day(0),
+    items: items,
+    lines: lines,
+    total: lines.fold<double>(0, (a, l) => a + l.gross),
+    payment: Payment.credit,
+    createdAt: day(0),
   ));
   await add(ece, 2, 'Kaya Hukuk Bürosu', const [VatLine(rate: 20, base: 20000, vat: 4000)],
       type: DocType.freelance, source: DocSource.manual, direction: sale, status: ok, payment: Payment.bank);

@@ -17,6 +17,8 @@ class Company {
     this.hasCar = false,
     this.advisorUid,
     this.memberUids = const [],
+    this.address = '',
+    this.taxOffice = '',
   });
 
   final String? id;
@@ -29,7 +31,11 @@ class Company {
   final String? advisorUid;
   final List<String> memberUids;
 
-  Company copyWith({String? id, String? name, String? taxId, BookType? bookType, bool? hasCar}) => Company(
+  /// Fatura başlığı için.
+  final String address;
+  final String taxOffice;
+
+  Company copyWith({String? id, String? name, String? taxId, BookType? bookType, bool? hasCar, String? address, String? taxOffice}) => Company(
     id: id ?? this.id,
     name: name ?? this.name,
     taxId: taxId ?? this.taxId,
@@ -37,6 +43,8 @@ class Company {
     hasCar: hasCar ?? this.hasCar,
     advisorUid: advisorUid,
     memberUids: memberUids,
+    address: address ?? this.address,
+    taxOffice: taxOffice ?? this.taxOffice,
   );
 
   Map<String, Object?> toMap() => {
@@ -46,6 +54,8 @@ class Company {
     'hasCar': hasCar,
     'advisorUid': advisorUid,
     'memberUids': memberUids,
+    'address': address,
+    'taxOffice': taxOffice,
   };
 
   factory Company.fromMap(String id, Map<String, Object?> m) => Company(
@@ -56,5 +66,7 @@ class Company {
     hasCar: m['hasCar'] == true,
     advisorUid: m['advisorUid'] as String?,
     memberUids: [for (final u in (m['memberUids'] as List? ?? const [])) u as String],
+    address: m['address'] as String? ?? '',
+    taxOffice: m['taxOffice'] as String? ?? '',
   );
 }

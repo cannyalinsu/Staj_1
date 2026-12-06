@@ -1,3 +1,8 @@
+import 'calendar.dart';
+import 'cari.dart';
+import 'models/employee.dart';
+import 'models/move.dart';
+import 'payroll.dart';
 import 'models/asset.dart';
 import 'models/company.dart';
 import 'models/document.dart';
@@ -23,6 +28,8 @@ List<JournalLine> journal({
   required PostingConfig config,
   required DateTime from,
   required DateTime to,
+  List<Employee> employees = const [],
+  List<Move> moves = const [],
 }) {
   bool inside(DateTime t) => !t.isBefore(from) && !t.isAfter(to);
   final out = <JournalLine>[];
@@ -38,6 +45,23 @@ List<JournalLine> journal({
       if (!inside(end)) continue;
       for (final e in depreciationEntries(a, y)) {
         out.add(JournalLine(date: end, entry: e, text: 'Yıl sonu amortisman'));
+      }
+    }
+  }
+  if (employees.isNotEmpty) {
+    for (var t = DateTime(from.year, from.month); !t.isAfter(to); t = DateTime(t.year, t.month + 1)) {
+      final end = DateTime(t.year, t.month + 1, 0);
+      if (!inside(end)) continue;
+      for (final e in payrollEntries(payroll(employees, t.year, t.month))) {
+        out.add(JournalLine(date: end, entry: e, text: '${monthNames[t.month - 1]} bordrosu'));
+      }
+    }
+  }
+  for (final m in moves) {
+    for (final (date, entries) in moveEntries(m)) {
+      if (!inside(date)) continue;
+      for (final e in entries) {
+        out.add(JournalLine(date: date, entry: e, text: '${m.partyName} · ${m.kind.label}'));
       }
     }
   }
