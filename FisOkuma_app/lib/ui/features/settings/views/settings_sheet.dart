@@ -8,6 +8,7 @@ import '../../../core/themes/app_theme.dart';
 import '../../start/views/company_form_screen.dart';
 import '../../start/views/invite_sheets.dart';
 import '../../../../data/services/firestore_store.dart';
+import 'privacy_screen.dart';
 
 Future<void> showSettings(BuildContext context) => showModalBottomSheet<void>(
   context: context,
@@ -117,6 +118,9 @@ class _SettingsSheet extends StatelessWidget {
                   ledger.setRole(advisor ? Role.client : Role.advisor);
                 },
               ),
+            row('Aydınlatma metni', 'Kişisel verilerin nasıl işlendiği', () {
+              Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PrivacyScreen()));
+            }),
             if (ledger.cloud)
               ...[
                 row('Çıkış yap', ledger.email ?? '', () => signOutFlow(context), tone: p.err),

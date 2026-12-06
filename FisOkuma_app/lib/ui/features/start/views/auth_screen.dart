@@ -6,6 +6,7 @@ import '../../../../data/services/auth_service.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/fields.dart';
 import '../../../core/widgets/parts.dart';
+import '../../settings/views/privacy_screen.dart';
 
 /// E-posta ile giriş ya da hesap açma. Başarılıysa bulut kipine geçer.
 class AuthScreen extends StatefulWidget {
@@ -20,6 +21,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _register = false;
+  bool _consent = false;
   bool _busy = false;
   String? _error;
 
@@ -34,6 +36,10 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _submit() async {
     if (_register && _name.text.trim().isEmpty) {
       setState(() => _error = 'Adını yaz.');
+      return;
+    }
+    if (_register && !_consent) {
+      setState(() => _error = 'Aydınlatma metnini oku ve onayla.');
       return;
     }
     setState(() {
@@ -95,6 +101,26 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                   ),
                 ),
+                if (_register)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 20, 0),
+                    child: Row(
+                      children: [
+                        Checkbox(value: _consent, onChanged: (v) => setState(() => _consent = v ?? false)),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setState(() => _consent = !_consent),
+                            child: Text('Aydınlatma metnini okudum.', style: AppText.body.copyWith(color: p.ink2)),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PrivacyScreen())),
+                          style: TextButton.styleFrom(foregroundColor: p.accent, minimumSize: const Size(48, 48)),
+                          child: Text('Metni aç', style: AppText.body.copyWith(fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                    ),
+                  ),
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(28, 12, 28, 0),
@@ -126,7 +152,8 @@ class _AuthScreenState extends State<AuthScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(36, 12, 36, 0),
                   child: Text(
-                    'Veriler Avrupa\'daki sunucuda tutulur. Her firmayı yalnız müşaviri ve firmanın kendi kullanıcıları görür.',
+                    'Belgeler Avrupa\'daki sunucuda tutulur; e-posta adresin giriş için ABD\'de de işlenebilir. '
+                    'Her firmayı yalnız müşaviri ve firmanın kendi kullanıcıları görür.',
                     textAlign: TextAlign.center,
                     style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500),
                   ),
