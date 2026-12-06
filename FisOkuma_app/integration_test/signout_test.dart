@@ -48,7 +48,7 @@ void main() {
 
     // Görsel yolu sunucuya yazılmadı ama bu telefonda ekranda hâlâ var.
     final server = await FirebaseFirestore.instance.doc('companies/$cid/docs/$id').get(const GetOptions(source: Source.server));
-    expect(server.exists, isTrue);
+    expect(server.exists, isTrue, reason: 'belge sunucuya ulaşmalı');
     expect(server.data()!.containsKey('imagePath'), isFalse);
     expect(ledger.doc(id)?.imagePath, isNotNull);
 
@@ -58,7 +58,7 @@ void main() {
     List<String> cache() => [for (final f in db.listSync()) p.basename(f.path)].where((n) => n.startsWith('firestore.')).toList();
     expect(cache(), isNotEmpty, reason: 'giriş varken önbellek olmalı');
 
-    expect(await ledger.signOut(), isTrue);
+    expect(await ledger.signOut(), isTrue, reason: 'bekleyen yazma 8 sn içinde gitmedi (yavaş ağ ya da App Check jetonu)');
     expect(ledger.cloud, isFalse);
     expect(FirebaseAuth.instance.currentUser, isNull);
     expect(shared.existsSync(), isFalse, reason: 'paylaşım dosyası kalmamalı');
