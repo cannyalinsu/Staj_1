@@ -13,7 +13,6 @@ class PayrollRules {
     this.employeeUnemployment = 0.01,
     this.employerSgk = 0.2175,
     this.employerUnemployment = 0.02,
-    this.incentive = 0.05,
     this.stampRate = 0.00759,
   });
 
@@ -31,9 +30,6 @@ class PayrollRules {
   final double employeeUnemployment;
   final double employerSgk;
   final double employerUnemployment;
-
-  /// Teşvikle düşen işveren puanı.
-  final double incentive;
   final double stampRate;
 
   double get ceiling => r2(minGross * ceilingFactor);
@@ -126,7 +122,8 @@ Payslip? payslip(Employee e, int year, int month) {
     s.stamp = stamp > 0 ? stamp : 0;
     s.employerSgk = r2(s.sgkBase * rules.employerSgk);
     s.employerUnemployment = r2(s.sgkBase * rules.employerUnemployment);
-    s.incentive = e.incentive ? r2(s.sgkBase * rules.incentive) : 0;
+    // Teşvik puanı çalışana göre (2026: imalat 5, diğer 2); bkz. Incentive.
+    s.incentive = r2(s.sgkBase * e.incentive.points / 100);
     cum = r2(cum + s.taxBase);
     cumMin = r2(cumMin + minBase);
     s.cumulativeBase = cum;

@@ -1,5 +1,25 @@
 import 'extra.dart';
 
+/// SGK işveren payı teşviki (5510 s. Kanun Hazine desteği). 2026'da imalat (NACE) işyerlerinde 5 puan,
+/// diğerlerinde 2 puan; borcu olan ya da şartı taşımayan işyerinde yok.
+enum Incentive {
+  none('Teşvik yok', 0),
+  standard('2 puan', 2),
+  manufacturing('5 puan (imalat)', 5);
+
+  const Incentive(this.label, this.points);
+  final String label;
+  final int points;
+
+  /// Eski kayıtlar true/false tutuyordu; true eski hesapta 5 puandı.
+  static Incentive fromStored(Object? v) => switch (v) {
+    false => none,
+    true || null => manufacturing,
+    final String name => values.where((i) => i.name == name).firstOrNull ?? none,
+    _ => none,
+  };
+}
+
 /// Personel kartı. Ücret aylık brüt; ay içinde giren/çıkanın günü orantılanır.
 class Employee {
   const Employee({
@@ -11,7 +31,7 @@ class Employee {
     required this.gross,
     required this.start,
     this.end,
-    this.incentive = true,
+    this.incentive = Incentive.standard,
     this.extra = const {},
   });
 
@@ -29,8 +49,8 @@ class Employee {
   final DateTime start;
   final DateTime? end;
 
-  /// 5 puanlık işveren prim indirimi (5510 s. K. 81/ı) uygulanır mı.
-  final bool incentive;
+  /// İşveren prim indirimi (5510 s. K. 81/ı).
+  final Incentive incentive;
 
   /// [year]/[month] içinde çalıştığı gün (SGK ayı 30 gün sayılır).
   int daysIn(int year, int month) {
@@ -66,7 +86,7 @@ class Employee {
     'gross': gross,
     'start': start.millisecondsSinceEpoch,
     'end': end?.millisecondsSinceEpoch,
-    'incentive': incentive,
+    'incentive': incentive.name,
   };
 
   factory Employee.fromMap(String id, Map<String, Object?> m) => Employee(
@@ -79,7 +99,7 @@ class Employee {
     gross: (m['gross'] as num?)?.toDouble() ?? 0,
     start: DateTime.fromMillisecondsSinceEpoch((m['start'] as num).toInt()),
     end: m['end'] == null ? null : DateTime.fromMillisecondsSinceEpoch((m['end'] as num).toInt()),
-    incentive: m['incentive'] != false,
+    incentive: Incentive.fromStored(m['incentive']),
   );
 }
 

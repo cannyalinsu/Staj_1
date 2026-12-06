@@ -517,7 +517,7 @@ class _World {
         gross: pick([33030.0, money(33030, 80000), money(80000, 400000)]),
         start: rnd.nextBool() ? DateTime(2025, 1, 1) : start,
         end: rnd.nextInt(4) == 0 ? start.add(Duration(days: 40 + rnd.nextInt(100))) : null,
-        incentive: rnd.nextBool(),
+        incentive: Incentive.values[rnd.nextInt(Incentive.values.length)],
       ));
     }
   }

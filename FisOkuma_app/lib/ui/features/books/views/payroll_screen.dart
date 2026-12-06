@@ -198,7 +198,7 @@ class _EmployeeSheetState extends State<_EmployeeSheet> {
   late final _gross = TextEditingController(text: _e == null ? '' : tl(_e.gross, symbol: false));
   late DateTime _start = _e?.start ?? DateTime(DateTime.now().year, DateTime.now().month);
   late DateTime? _end = _e?.end;
-  late bool _incentive = _e?.incentive ?? true;
+  late Incentive _incentive = _e?.incentive ?? Incentive.standard;
 
   @override
   void dispose() {
@@ -261,12 +261,16 @@ class _EmployeeSheetState extends State<_EmployeeSheet> {
               },
               child: Text(_end == null ? 'Çıkış tarihi yok (seç)' : 'İşten çıkış ${dotDate(_end!)}'),
             ),
-            Row(
-              children: [
-                Expanded(child: Text('5 puan işveren prim indirimi', style: AppText.row.copyWith(color: p.ink, fontSize: 15))),
-                Switch(value: _incentive, onChanged: (v) => setState(() => _incentive = v)),
-              ],
+            Text('İşveren prim indirimi', style: AppText.row.copyWith(color: p.ink, fontSize: 15)),
+            const SizedBox(height: 6),
+            SegmentedButton<Incentive>(
+              segments: [for (final i in Incentive.values) ButtonSegment(value: i, label: Text(i.label))],
+              selected: {_incentive},
+              showSelectedIcon: false,
+              onSelectionChanged: (v) => setState(() => _incentive = v.first),
             ),
+            Text('2026: imalat işyerlerinde 5 puan, diğerlerinde 2 puan; SGK borcu varsa yok.',
+                style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500)),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: ok
