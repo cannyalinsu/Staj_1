@@ -33,6 +33,7 @@ dev_dependencies:
   xml: ^7.2.0
   integration_test:
     sdk: flutter
+  fake_cloud_firestore: ^4.5.0
 
 flutter:
   uses-material-design: true

@@ -18,8 +18,9 @@ Future<void> main() async {
   await ledger.start();
   final scan = ScanService();
   clearShared();
-  // Kayda bağlanmamış görüntüleri temizle (yalnız yerel kipte: bulutta liste geç gelir).
-  if (!ledger.cloud) scan.sweep({for (final d in ledger.docs) ?d.imagePath});
+  // Kayda bağlanmamış görüntüleri temizle. Bulut kipinde görseller buluta yüklenince telefondan silinir;
+  // kalanlar (eski sürüm kopyaları, yüklenemeyenler) bulut belgesinde yolu tutulmadığından sahipsizdir.
+  scan.sweep({for (final d in ledger.docs) ?d.imagePath});
   runApp(
     MultiProvider(
       providers: [

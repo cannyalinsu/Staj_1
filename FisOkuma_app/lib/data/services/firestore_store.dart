@@ -156,7 +156,11 @@ class FirestoreStore implements LedgerStore {
       final bytes = await compressForCloud(path);
       if (bytes != null) {
         _write(_docsOf(d.companyId).doc(d.id).collection('files').doc('image').set({'data': Blob(bytes), 'at': FieldValue.serverTimestamp()}));
-        doc = d.copyWith(hasImage: true);
+        // Yazma Firestore'un kalıcı kuyruğunda (çevrimdışıyken de); telefondaki kopyaya gerek kalmadı.
+        // Görsel bundan sonra buluttan (ya da Firestore önbelleğinden) gelir.
+        _localPaths.remove(d.id);
+        await File(path).delete();
+        doc = d.copyWith(hasImage: true, imagePath: () => null);
       }
     }
     (_docMap[d.companyId] ??= {})[d.id!] = doc;
