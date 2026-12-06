@@ -22,6 +22,10 @@ void main() {
     final db = FakeFirebaseFirestore();
     final store = FirestoreStore('u1', db: db);
     await store.saveDoc(doc(file.path));
+    // Silme gerçek disk işlemi; tam takım koşarken olay kuyruğunu boşaltmak yetmiyordu (ara sıra düşüyordu).
+    for (var i = 0; i < 100 && file.existsSync(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
     await pumpEventQueue();
 
     final cloud = await db.doc('companies/c1/docs/d1').get();

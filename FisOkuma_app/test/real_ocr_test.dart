@@ -3,6 +3,7 @@
 // Üretilmiş fişlerde çıkmayan hatalar: çizgili sıfırın 8/9 okunması, nokta vuruşlu baskıda virgülün ":" okunması, etiketlerin hiç okunmaması.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mizan/domain/models/document.dart';
+import 'package:mizan/domain/read_result.dart';
 import 'package:mizan/domain/receipt_parser.dart';
 
 const otopark = '''
@@ -164,6 +165,27 @@ void main() {
       expect(parseReceipt('A\nMONTANT DU 45,00\nCARTE 45,00').total, 45.00);
       expect(parseReceipt('A\nMAY 2024 KAMPANYA').date, isNull);
       expect(parseReceipt('A\nNOV1021 7:18PM').date, DateTime(2021, 11, 10));
+    });
+  });
+
+  group('iki okuma karşılaştırması', () {
+    // Emülatörde bulundu: c01 fişinin %100 kaliteli kopyası 10.09.2020'yi 19.09.2020 okudu, alan işaretsizdi.
+    const a = 'NEUHAUSER AUGUSTINER\n19.09.2020 17:01 Bed. 2\nSumme : 23.50 EUR\nBAR GEGEBEN: 23.50 EUR';
+    const b = 'NEUHAUSER AUGUSTINER\n10.09.2020 17:01 Bed. 2\nSumme : 23.50 EUR\nBAR GEGEBEN: 23.50 EUR';
+
+    test('farklı okunan tarih kontrol et olur, değer ilk okumadan kalır', () {
+      final first = parseReceipt(a);
+      expect(first.uncertain, isNot(contains('date')));
+      final r = crossCheck(first, parseReceipt(b));
+      expect(r.uncertain, contains('date'));
+      expect(r.date, DateTime(2020, 9, 19));
+      expect(r.total, 23.5);
+      expect(r.uncertain, isNot(contains('total')));
+    });
+
+    test('iki okuma aynıysa sonuç değişmez', () {
+      final first = parseReceipt(b);
+      expect(identical(crossCheck(first, parseReceipt(b)), first), isTrue);
     });
   });
 }

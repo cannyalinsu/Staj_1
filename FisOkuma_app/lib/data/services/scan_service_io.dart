@@ -1,9 +1,12 @@
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:google_mlkit_barcode_scanning/google_mlkit_barcode_scanning.dart';
 import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:flutter/foundation.dart' show compute;
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -53,7 +56,18 @@ class ScanService {
       if (t.text.trim().isEmpty) {
         return const ReadResult(source: DocSource.manual, uncertain: {'seller', 'taxId', 'date', 'number', 'total', 'lines'});
       }
-      return parseReceipt(rowsOf(t));
+      final first = parseReceipt(rowsOf(t));
+      // İkinci okuma: aynı fişin büyütülmüş kopyası. ML Kit kodlamaya göre rakam değiştirebiliyor; iki okumada
+      // farklı çıkan alan "kontrol et" olur (veri setinde 1,5 kat büyütme gereksiz işaret üretmedi).
+      final alt = await compute(_variant, path);
+      if (alt == null) return first;
+      final f = File(p.join((await getTemporaryDirectory()).path, 'ikinci_okuma.jpg'));
+      try {
+        await f.writeAsBytes(alt);
+        return crossCheck(first, parseReceipt(rowsOf(await text.processImage(InputImage.fromFilePath(f.path)))));
+      } finally {
+        if (await f.exists()) await f.delete();
+      }
     } finally {
       await text.close();
     }
@@ -97,4 +111,12 @@ OcrLine _ocrLine(TextLine l) {
     height = sqrt(hx * hx + hy * hy);
   }
   return OcrLine(l.text, box.center.dx, box.center.dy, height, width: width, angle: angle);
+}
+
+/// İkinci okuma için kopya: 1,5 kat büyütülmüş; çok büyük fotoğrafta bellek için küçültülmüş. Açılamazsa null.
+Uint8List? _variant(String path) {
+  final im = img.decodeImage(File(path).readAsBytesSync());
+  if (im == null) return null;
+  final w = im.width * 1.5 <= 2400 ? (im.width * 1.5).round() : (im.width * 0.75).round();
+  return img.encodeJpg(img.copyResize(im, width: w), quality: 90);
 }

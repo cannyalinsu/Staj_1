@@ -7,7 +7,7 @@ kullanılacak kontrol listesi: [../GUVENLIK_VE_TEST_REHBERI.md](../GUVENLIK_VE_T
 
 | Ne | Komut |
 |---|---|
-| Birim ve widget testleri (165 test, 1 bilerek atlanıyor) | `flutter test` |
+| Birim ve widget testleri (167 test, 1 bilerek atlanıyor) | `flutter test` |
 | Fiş/fatura okuma, cihazda (6 belge × 3) | `python tool/make_fixtures.py <geçici klasör>` (Pillow, qrcode gerekir), sonra `flutter test integration_test/scan_test.dart -d <cihaz>` |
 | Gerçek fiş fotoğrafları, cihazda (Commons, 2 belge × 3) | `python tool/real_fixtures.py`, sonra `flutter test integration_test/real_scan_test.dart -d <cihaz>` |
 | İnternet veri seti, 30 fiş/fatura (Commons + CORD) | `python tool/receipts_dataset.py download`, `embed`, cihaz testi `integration_test/dataset_ocr_test.dart`, `collect`, sonra `flutter test test/dataset_test.dart` (ayrıntı betiğin başında) |
@@ -85,7 +85,7 @@ Bilerek bırakılan riskler:
 - App Check açılamazsa yalnız loga yazılıyor.
 - OCR'da ondalık birleştirme nadiren yanlış birleştirme yapabilir.
 - Kurallar için emülatör test takımı yok; yerine canlı saldırı betiği var.
-- `firestore_store_test.dart` tam takımda nadiren zaman aşımıyla düşüyor; tek başına geçiyor.
+- OCR aynı fişin farklı kodlanmış kopyasında rakam değiştirebiliyor (10.09 → 19.09). Fiş iki kez okunuyor (ikincisi 1,5 kat büyütülmüş kopya), farklı çıkan alan "kontrol et" oluyor; okuma süresi yaklaşık iki katı. Çok büyük fotoğraflarda ikinci kopya küçültülüyor, bu dal veri setinde ölçülmedi.
 
 ## Açık işler (yayından önce)
 

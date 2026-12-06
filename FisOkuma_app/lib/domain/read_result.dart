@@ -54,3 +54,33 @@ class ReadResult {
     createdAt: now ?? DateTime.now(),
   );
 }
+
+/// Aynı belgenin ikinci okumasıyla karşılaştırır: iki okumada farklı çıkan alan "kontrol et" olur.
+/// ML Kit aynı fişin farklı kodlanmış kopyasında rakamı değiştirebiliyor (10.09 → 19.09); tek okumada
+/// iki tarih de geçerli göründüğü için ayrıştırıcı bunu yakalayamaz. Değerler [first]'ten gelir, yalnız işaret eklenir.
+ReadResult crossCheck(ReadResult first, ReadResult second) {
+  final u = {
+    ...first.uncertain,
+    if (first.date != second.date) 'date',
+    if (first.total != second.total) 'total',
+    if (first.partyTaxId != second.partyTaxId) 'taxId',
+    if (first.number != second.number) 'number',
+  };
+  if (u.length == first.uncertain.length) return first;
+  return ReadResult(
+    type: first.type,
+    source: first.source,
+    partyName: first.partyName,
+    partyTaxId: first.partyTaxId,
+    buyerTaxId: first.buyerTaxId,
+    number: first.number,
+    zNo: first.zNo,
+    ettn: first.ettn,
+    date: first.date,
+    lines: first.lines,
+    total: first.total,
+    payment: first.payment,
+    category: first.category,
+    uncertain: u,
+  );
+}
