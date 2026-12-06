@@ -8,9 +8,11 @@ import 'data/services/pdf_service.dart' show clearShared;
 import 'data/services/scan_service.dart';
 import 'data/services/sqlite_store.dart';
 import 'ui/app.dart';
+import 'ui/core/error_handling.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  installErrorHandlers();
   await Firebase.initializeApp();
   final auth = AuthService();
   final ledger = Ledger(await SqliteStore.open(), auth);
