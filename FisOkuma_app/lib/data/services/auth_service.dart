@@ -48,3 +48,15 @@ class AuthService {
     }
   }
 }
+
+/// Firebase'i açar, bulut hizmetini kurar. Açılamazsa (bozuk google-services.json, Play hizmetleri yok vb.)
+/// null döner: uygulama çökmez, yalnız yerel kipte açılır.
+Future<T?> tryCloud<T>(Future<void> Function() init, T Function() create, {void Function(Object, StackTrace)? onError}) async {
+  try {
+    await init();
+    return create();
+  } catch (e, s) {
+    onError?.call(e, s);
+    return null;
+  }
+}

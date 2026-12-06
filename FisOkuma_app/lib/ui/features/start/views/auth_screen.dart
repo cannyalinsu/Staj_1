@@ -40,7 +40,7 @@ class _AuthScreenState extends State<AuthScreen> {
       _busy = true;
       _error = null;
     });
-    final auth = context.read<AuthService>();
+    final auth = context.read<AuthService?>()!;
     final err = _register
         ? await auth.register(_name.text, _email.text, _password.text)
         : await auth.signIn(_email.text, _password.text);
@@ -57,7 +57,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _reset() async {
-    final err = await context.read<AuthService>().resetPassword(_email.text);
+    final err = await context.read<AuthService?>()!.resetPassword(_email.text);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(err ?? 'Şifre yenileme bağlantısı e-postana gönderildi.')),

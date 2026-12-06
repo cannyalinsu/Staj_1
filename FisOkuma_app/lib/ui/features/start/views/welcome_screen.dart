@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../data/repositories/ledger.dart';
+import '../../../../data/services/auth_service.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/parts.dart';
 import '../../settings/views/settings_sheet.dart' show signOutFlow;
@@ -39,11 +40,18 @@ class WelcomeScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             child: Column(
               children: [
-                _RoleRow(
-                  title: 'Hesapla giriş yap',
-                  text: 'Mükellef ve müşavir kendi telefonundan aynı firmayı görür.',
-                  onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AuthScreen())),
-                ),
+                if (context.read<AuthService?>() != null)
+                  _RoleRow(
+                    title: 'Hesapla giriş yap',
+                    text: 'Mükellef ve müşavir kendi telefonundan aynı firmayı görür.',
+                    onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AuthScreen())),
+                  )
+                else
+                  _RoleRow(
+                    title: 'Bulut şu an kullanılamıyor',
+                    text: 'Uygulama yalnız bu telefonda çalışıyor. Uygulamayı güncelleyip yeniden açınca hesapla girebilirsin.',
+                    onTap: null,
+                  ),
                 Divider(height: 1, indent: 16, endIndent: 16, color: p.line),
                 _RoleRow(
                   title: 'Örnek verilerle dene',
@@ -107,7 +115,7 @@ class _RoleRow extends StatelessWidget {
   const _RoleRow({required this.title, required this.text, required this.onTap});
   final String title;
   final String text;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +137,7 @@ class _RoleRow extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: p.badge),
+            if (onTap != null) Icon(Icons.chevron_right_rounded, color: p.badge),
           ],
         ),
       ),

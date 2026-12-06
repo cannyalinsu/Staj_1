@@ -13,8 +13,7 @@ import 'ui/core/error_handling.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   installErrorHandlers();
-  await Firebase.initializeApp();
-  final auth = AuthService();
+  final auth = await tryCloud(Firebase.initializeApp, AuthService.new);
   final ledger = Ledger(await SqliteStore.open(), auth);
   await ledger.start();
   final scan = ScanService();
@@ -26,7 +25,7 @@ Future<void> main() async {
       providers: [
         ChangeNotifierProvider.value(value: ledger),
         Provider.value(value: scan),
-        Provider.value(value: auth),
+        Provider<AuthService?>.value(value: auth),
       ],
       child: const MizanApp(),
     ),
