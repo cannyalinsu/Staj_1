@@ -128,6 +128,8 @@ class Ledger extends ChangeNotifier {
     if (s is! FirestoreStore || auth == null) return 'Hesap yalnız hesapla girildiğinde silinebilir.';
     final owned = [for (final c in _companies) if (c.isResponsible(uid)) c.name];
     if (owned.isNotEmpty) return 'Önce sorumlusu olduğun firmaları sil: ${owned.join(', ')}.';
+    // Silinince kuyrukta bekleyen yazmalar (belgeler, görseller) reddedilir ve önbellekle birlikte kaybolur.
+    if (!await s.flush()) return 'Gönderilmemiş değişiklikler var. İnternete bağlanıp hepsi gönderilince tekrar dene.';
     final wrong = await auth.reauthenticate(password);
     if (wrong != null) return wrong;
     try {
@@ -296,7 +298,8 @@ class Ledger extends ChangeNotifier {
   /// Bu telefondaki veriyi siler; bulut kipindeyse çıkış yapar.
   Future<void> reset() async {
     if (cloud) {
-      await signOut(force: true);
+      // Gönderilmemiş değişiklik varsa çıkış yapılmaz (önbellek silinince kaybolurlar).
+      await signOut();
       return;
     }
     await _local.clear();
