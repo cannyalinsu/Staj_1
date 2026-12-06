@@ -11,6 +11,11 @@ void main() {
     expect(mustUpdate(6, 5), isFalse);
   });
 
+  test('konsolda ondalık sayı olarak girilen sürüm de çalışır (5.0)', () {
+    expect(mustUpdate(4, 5.0), isTrue);
+    expect(mustUpdate(5, 5.0), isFalse);
+  });
+
   test('ayar yoksa ya da bozuksa uygulama kilitlenmez', () {
     expect(mustUpdate(1, null), isFalse);
     expect(mustUpdate(1, '9'), isFalse);
