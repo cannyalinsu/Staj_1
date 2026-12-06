@@ -42,6 +42,11 @@ service cloud.firestore {
         'memberUids', 'usedInvite', 'address', 'taxOffice']);
     }
 
+    // Uygulama ayarı (en düşük sürüm); herkes okur, yalnız konsoldan yazılır.
+    match /config/{doc} {
+      allow get: if true;
+    }
+
     match /users/{uid} {
       allow read, write: if signedIn() && me() == uid;
     }

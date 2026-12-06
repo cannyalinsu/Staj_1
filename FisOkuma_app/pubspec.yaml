@@ -26,6 +26,8 @@ dependencies:
   image: ^4.13.1
   pdf: ^3.13.1
   firebase_app_check: ^0.5.2
+  package_info_plus: ^10.2.2
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

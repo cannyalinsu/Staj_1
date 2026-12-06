@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -7,10 +8,14 @@ import 'features/advisor/views/advisor_home_screen.dart';
 import 'features/client/views/client_home_screen.dart';
 import 'features/start/views/client_setup_screen.dart';
 import 'features/start/views/company_form_screen.dart';
+import 'features/start/views/update_screen.dart';
 import 'features/start/views/welcome_screen.dart';
 
 class MizanApp extends StatelessWidget {
-  const MizanApp({super.key});
+  const MizanApp({super.key, this.update});
+
+  /// true olursa uygulama yerine güncelleme ekranı (bkz. update_check.dart).
+  final ValueListenable<bool>? update;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -21,6 +26,9 @@ class MizanApp extends StatelessWidget {
     supportedLocales: const [Locale('tr')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     home: const _Root(),
+    builder: (context, child) => update == null
+        ? child!
+        : ValueListenableBuilder<bool>(valueListenable: update!, builder: (_, must, _) => must ? const UpdateScreen() : child!),
   );
 }
 
