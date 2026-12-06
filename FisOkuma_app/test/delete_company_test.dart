@@ -65,4 +65,20 @@ void main() {
     expect(await left(s), unorderedEquals(['firma c2', 'belge c2', 'demirbaş c2', 'employees c2', 'moves c2']));
     await s.close();
   });
+
+  test('bulut: sunucu silmeyi reddederse hata verir (çağıran telefondaki dosyaları silmez)', () async {
+    const rules = '''
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{u} { allow read, write: if true; }
+    match /companies/{c} { allow read, update: if true; }
+    match /companies/{c}/{sub}/{id} { allow read, write: if true; }
+  }
+}''';
+    final s = FirestoreStore('u1', db: FakeFirebaseFirestore(securityRules: rules, authObject: Stream.value({'uid': 'u1'})));
+    await fill(s);
+    await pumpEventQueue();
+    await expectLater(s.deleteCompany('c1'), throwsA(anything));
+    await s.close();
+  });
 }

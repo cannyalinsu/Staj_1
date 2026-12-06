@@ -39,7 +39,6 @@ void main() {
     final file = File('${tmp.path}/fis.jpg')..writeAsBytesSync(img.encodeJpg(img.Image(width: 40, height: 60)));
     // Görsel yazmayı reddeden kurallar (ör. App Check ya da onaylı belge).
     const rules = '''
-rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{u} { allow read, write: if true; }

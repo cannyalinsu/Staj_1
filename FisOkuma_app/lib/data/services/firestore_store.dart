@@ -196,23 +196,27 @@ class FirestoreStore implements LedgerStore {
   }
 
   /// Firestore alt koleksiyonları kendiliğinden silmez; hepsi tek tek silinir.
-  /// Sıra önemli: kurallar her silmede firmayı okur, firma en son silinir. Yazmalar kuyruğa sırayla girer,
-  /// çevrimdışıyken de bağlanınca aynı sırayla gider. Liste sunucudan (yoksa önbellekten) alınır.
+  /// Sıra önemli: kurallar her silmede firmayı okur, firma en son silinir. Liste sunucudan alınır
+  /// (çevrimdışıysa hata: eksik silme olmasın). Sunucu bir silmeyi reddederse ya da süre dolarsa hata fırlatır;
+  /// çağıran o zaman telefondaki dosyalara dokunmaz.
   @override
   Future<void> deleteCompany(String id) async {
+    const server = GetOptions(source: Source.server);
     final c = _companies.doc(id);
-    for (final d in (await c.collection('docs').get()).docs) {
-      for (final f in (await d.reference.collection('files').get()).docs) {
-        _write(f.reference.delete());
+    final children = <Future<void>>[];
+    for (final d in (await c.collection('docs').get(server)).docs) {
+      for (final f in (await d.reference.collection('files').get(server)).docs) {
+        children.add(f.reference.delete());
       }
-      _write(d.reference.delete());
+      children.add(d.reference.delete());
     }
     for (final sub in ['assets', ...recordKinds]) {
-      for (final r in (await c.collection(sub).get()).docs) {
-        _write(r.reference.delete());
+      for (final r in (await c.collection(sub).get(server)).docs) {
+        children.add(r.reference.delete());
       }
     }
-    _write(c.delete());
+    final all = [...children, c.delete()];
+    await Future.wait(all).timeout(const Duration(seconds: 30));
     _companyMap.remove(id);
     _syncCompanies();
     _docMap.remove(id);

@@ -204,16 +204,24 @@ class Ledger extends ChangeNotifier {
   /// Bulutta yalnız firmanın sorumlusu silebilir (kurallar da böyle); telefondaki kipte herkes.
   bool canDeleteCompany(Company c) => !cloud || c.isResponsible(uid);
 
-  /// Firmayı ve altındaki her şeyi siler; bu telefondaki görselleri de.
-  Future<void> deleteCompany(String id) async {
+  /// Firmayı ve altındaki her şeyi siler; bu telefondaki görselleri de. Başarılıysa null, değilse
+  /// kullanıcıya gösterilecek metin (bulutta silme tamamlanmadan telefondaki dosyalara dokunulmaz).
+  Future<String?> deleteCompany(String id) async {
     final paths = [for (final d in docsOf(id)) ?d.imagePath];
-    await _store.deleteCompany(id);
+    try {
+      await _store.deleteCompany(id);
+    } catch (e) {
+      debugPrint('firma silme: $e');
+      await load();
+      return 'Firma silinemedi. İnternet bağlantını kontrol edip tekrar dene.';
+    }
     for (final path in paths) {
       final f = File(path);
       if (await f.exists()) await f.delete();
     }
     if (_settings['company'] == id) await _store.setSetting('company', null);
     await load();
+    return null;
   }
 
   Future<String> saveDoc(Doc d) async {

@@ -65,9 +65,14 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
     final c = widget.company!;
     final ledger = context.read<Ledger>();
     final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     final ok = await showDialog<bool>(context: context, builder: (_) => _DeleteDialog(name: c.name));
     if (ok != true) return;
-    await ledger.deleteCompany(c.id!);
+    final err = await ledger.deleteCompany(c.id!);
+    if (err != null) {
+      messenger.showSnackBar(SnackBar(content: Text(err)));
+      return;
+    }
     nav.popUntil((r) => r.isFirst);
   }
 
