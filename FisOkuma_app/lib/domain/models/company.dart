@@ -54,6 +54,11 @@ class Company {
     taxOffice: taxOffice ?? this.taxOffice,
   );
 
+  /// Firmanın sorumlusu: müşaviri ya da müşaviri yoksa tek üyesi. Firmayı yalnız o silebilir;
+  /// hesabını silmeden önce firmayı silmesi (ya da devretmesi) gerekir, yoksa firma sahipsiz kalır.
+  bool isResponsible(String? uid) =>
+      uid != null && (advisorUid == null ? memberUids.length == 1 && memberUids.first == uid : advisorUid == uid);
+
   Map<String, Object?> toMap() => {
     ...extra,
     'name': name,

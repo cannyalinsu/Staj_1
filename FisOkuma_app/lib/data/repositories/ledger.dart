@@ -119,6 +119,31 @@ class Ledger extends ChangeNotifier {
     return true;
   }
 
+  /// Hesabı siler: üye olunan firmalardan çıkar, ayarları ve giriş hesabını siler, telefondaki önbelleği temizler.
+  /// Sorumlusu olunan firma varsa önce onların silinmesi istenir (sahipsiz kalmasınlar).
+  /// Gönderilen belgeler firmanın kaydıdır (VUK saklama yükümlülüğü), firmada kalır.
+  /// Başarılıysa null, değilse kullanıcıya gösterilecek metin.
+  Future<String?> deleteAccount(String password) async {
+    final s = _store, auth = _auth;
+    if (s is! FirestoreStore || auth == null) return 'Hesap yalnız hesapla girildiğinde silinebilir.';
+    final owned = [for (final c in _companies) if (c.isResponsible(uid)) c.name];
+    if (owned.isNotEmpty) return 'Önce sorumlusu olduğun firmaları sil: ${owned.join(', ')}.';
+    final wrong = await auth.reauthenticate(password);
+    if (wrong != null) return wrong;
+    try {
+      await s.leaveAll().timeout(const Duration(seconds: 15));
+    } catch (_) {
+      return 'Buluta ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.';
+    }
+    final err = await auth.deleteUser();
+    if (err != null) return err;
+    await _local.setSetting('mode', null);
+    await _use(_local);
+    await s.wipe();
+    await clearShared();
+    return null;
+  }
+
   Company company(String id) => _companies.firstWhere((c) => c.id == id);
   Doc? doc(String id) => _docs.where((d) => d.id == id).firstOrNull;
 
@@ -174,8 +199,8 @@ class Ledger extends ChangeNotifier {
     return company.id!;
   }
 
-  /// Bulutta yalnız firmanın müşaviri silebilir (kurallar da böyle); telefondaki kipte herkes.
-  bool canDeleteCompany(Company c) => !cloud || (c.advisorUid != null && c.advisorUid == uid);
+  /// Bulutta yalnız firmanın sorumlusu silebilir (kurallar da böyle); telefondaki kipte herkes.
+  bool canDeleteCompany(Company c) => !cloud || c.isResponsible(uid);
 
   /// Firmayı ve altındaki her şeyi siler; bu telefondaki görselleri de.
   Future<void> deleteCompany(String id) async {

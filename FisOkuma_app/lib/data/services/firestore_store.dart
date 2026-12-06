@@ -123,7 +123,13 @@ class FirestoreStore implements LedgerStore {
     }
   }
 
-  void _write(Future<void> f) => f.catchError(_log);
+  void _write(Future<void> f) => f.catchError((Object e) {
+    failedWrites++;
+    _log(e);
+  });
+
+  /// Sunucunun reddettiği yazma sayısı (kurallar ya da bağlantı); teşhis ve testler için.
+  int failedWrites = 0;
 
   @override
   Stream<void> get changes => _changes.stream;
@@ -302,6 +308,15 @@ class FirestoreStore implements LedgerStore {
       return e.code == 'permission-denied' ? 'Bu firmaya katılınamadı (zaten bağlı ya da başka müşaviri var).' : 'Katılınamadı: ${e.code}';
     }
     return null;
+  }
+
+  /// Hesap silinirken: üye olunan firmalardan çıkar, kullanıcı ayarlarını siler.
+  /// Firmaya gönderilen belgeler firmanın kaydıdır, kalır. Sunucuya ulaşılmadan bitmez (çağıran süre koyar).
+  Future<void> leaveAll() async {
+    for (final c in _companyMap.values.where((c) => c.memberUids.contains(uid)).toList()) {
+      await _companies.doc(c.id).update({'memberUids': FieldValue.arrayRemove([uid])});
+    }
+    await _users.doc(uid).delete();
   }
 
   /// Gönderilmemiş yazmalar buluta ulaştı mı (çevrimdışıysa süre dolunca false).

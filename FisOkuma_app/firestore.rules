@@ -14,6 +14,8 @@ service cloud.firestore {
     function isAdvisorOf(c) { return c.get('advisorUid', null) == me(); }
     function isMemberOf(c) { return me() in c.get('memberUids', []); }
     function canSee(c) { return isAdvisorOf(c) || isMemberOf(c); }
+    // Müşaviri olmayan firmanın tek üyesi firmanın sahibidir (silebilir).
+    function soleOwner(c) { return c.get('advisorUid', null) == null && c.get('memberUids', []) == [me()]; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
 
     function invitePath(code) { return /databases/$(db)/documents/invites/$(code); }
@@ -76,13 +78,16 @@ service cloud.firestore {
         || (changed().hasOnly(['memberUids', 'usedInvite'])
             && request.resource.data.memberUids == resource.data.memberUids.concat([me()])
             && validInvite(request.resource.data.usedInvite, cid, 'member'))
+        // Üye firmadan kendisi ayrılır (hesap silme).
+        || (changed().hasOnly(['memberUids']) && isMemberOf(resource.data)
+            && request.resource.data.memberUids == resource.data.memberUids.removeAll([me()]))
         // Müşavir mükellefin kodu ile firmayı üstlenir.
         || (changed().hasOnly(['advisorUid', 'usedInvite'])
             && resource.data.get('advisorUid', null) == null
             && request.resource.data.advisorUid == me()
             && validInvite(request.resource.data.usedInvite, cid, 'advisor')));
 
-      allow delete: if signedIn() && isAdvisorOf(resource.data);
+      allow delete: if signedIn() && (isAdvisorOf(resource.data) || soleOwner(resource.data));
 
       match /docs/{id} {
         // Mükellef yalnız taslak ve gönderilmiş durumunu yazabilir; onay müşavirin işi.
@@ -94,14 +99,14 @@ service cloud.firestore {
           || (isMemberOf(companyData(cid)) && clientStatus()));
         allow update: if signedIn() && ownCompany(cid) && docShape() && (isAdvisorOf(companyData(cid))
           || (isMemberOf(companyData(cid)) && clientEditable() && clientStatus()));
-        allow delete: if signedIn() && (isAdvisorOf(companyData(cid))
+        allow delete: if signedIn() && (isAdvisorOf(companyData(cid)) || soleOwner(companyData(cid))
           || (isMemberOf(companyData(cid)) && resource.data.status in ['draft', 'question', 'rejected']));
 
         // Görüntü: müşavir her zaman; mükellef yalnız belge onaylanmadan (kanıt değiştirilemez).
         match /files/{f} {
           function docPath() { return /databases/$(db)/documents/companies/$(cid)/docs/$(id); }
           allow read: if signedIn() && canSee(companyData(cid));
-          allow write: if signedIn() && (isAdvisorOf(companyData(cid))
+          allow write: if signedIn() && (isAdvisorOf(companyData(cid)) || soleOwner(companyData(cid))
             || (isMemberOf(companyData(cid))
                 && (!exists(docPath()) || get(docPath()).data.status in ['draft', 'sent', 'question', 'rejected'])));
         }

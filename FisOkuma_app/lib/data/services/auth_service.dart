@@ -29,6 +29,16 @@ class AuthService {
 
   Future<void> signOut() => _auth.signOut();
 
+  /// Hesap silmeden önce şifreyi yeniden doğrular (Firebase silme için yakın zamanda giriş ister).
+  Future<String?> reauthenticate(String password) => _run(() async {
+    final u = _auth.currentUser;
+    if (u?.email == null) throw FirebaseAuthException(code: 'user-not-found');
+    await u!.reauthenticateWithCredential(EmailAuthProvider.credential(email: u.email!, password: password));
+  });
+
+  /// Giriş hesabını kalıcı olarak siler.
+  Future<String?> deleteUser() => _run(() async => _auth.currentUser?.delete());
+
   Future<String?> _run(Future<void> Function() f) async {
     try {
       await f();
@@ -40,6 +50,7 @@ class AuthService {
         'email-already-in-use' => 'Bu e-postayla zaten hesap var; giriş yap.',
         'weak-password' => 'Şifre en az 8 karakter olmalı, harf ve rakam içermeli.',
         'network-request-failed' => 'İnternet bağlantısı yok.',
+        'requires-recent-login' => 'Güvenlik için çıkış yapıp yeniden giriş yap, sonra tekrar dene.',
         'too-many-requests' => 'Çok fazla deneme. Biraz sonra tekrar dene.',
         'operation-not-allowed' || 'configuration-not-found' => 'E-posta ile giriş Firebase konsolunda henüz açılmamış.',
         _ when '${e.message}'.contains('CONFIGURATION_NOT_FOUND') => 'E-posta ile giriş Firebase konsolunda henüz açılmamış.',

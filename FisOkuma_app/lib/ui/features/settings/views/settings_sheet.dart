@@ -118,7 +118,10 @@ class _SettingsSheet extends StatelessWidget {
                 },
               ),
             if (ledger.cloud)
-              row('Çıkış yap', ledger.email ?? '', () => signOutFlow(context), tone: p.err)
+              ...[
+                row('Çıkış yap', ledger.email ?? '', () => signOutFlow(context), tone: p.err),
+                row('Hesabı sil', 'Giriş hesabın ve üyeliklerin kalıcı olarak silinir', () => deleteAccountFlow(context), tone: p.err),
+              ]
             else
               row(
                 ledger.isDemo ? 'Örnek veriyi sil' : 'Her şeyi sil',
@@ -173,4 +176,81 @@ Future<void> signOutFlow(BuildContext context) async {
     await ledger.signOut(force: true);
   }
   nav.popUntil((r) => r.isFirst);
+}
+
+/// Hesap silme: ne silinip ne kaldığını anlatır, şifreyle onaylatır.
+Future<void> deleteAccountFlow(BuildContext context) async {
+  final nav = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final done = await showDialog<bool>(context: context, builder: (_) => const _DeleteAccountDialog());
+  if (done != true) return;
+  nav.popUntil((r) => r.isFirst);
+  messenger.showSnackBar(const SnackBar(content: Text('Hesabın silindi.')));
+}
+
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _password = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final err = await context.read<Ledger>().deleteAccount(_password.text);
+    if (!mounted) return;
+    if (err == null) return Navigator.pop(context, true);
+    setState(() {
+      _busy = false;
+      _error = err;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MizanPalette.of(context);
+    return AlertDialog(
+      title: const Text('Hesap silinsin mi?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Giriş hesabın, ayarların ve firmalardaki üyeliğin silinir; geri alınamaz.\n\n'
+            'Firmaya gönderdiğin belgeler firmanın muhasebe kaydıdır ve yasal saklama süresince firmada kalır.',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _password,
+            obscureText: true,
+            enabled: !_busy,
+            decoration: InputDecoration(labelText: 'Şifren', errorText: _error, errorMaxLines: 4),
+            onSubmitted: (_) => _delete(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context, false), child: const Text('Vazgeç')),
+        TextButton(
+          onPressed: _busy ? null : _delete,
+          style: TextButton.styleFrom(foregroundColor: p.err),
+          child: Text(_busy ? 'Siliniyor' : 'Hesabı sil'),
+        ),
+      ],
+    );
+  }
 }
