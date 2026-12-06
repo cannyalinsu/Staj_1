@@ -11,7 +11,6 @@ import 'package:integration_test/integration_test.dart';
 import 'package:mizan/data/repositories/ledger.dart';
 import 'package:mizan/data/services/auth_service.dart';
 import 'package:mizan/data/services/cloud_init.dart';
-import 'package:mizan/data/services/pdf_service.dart';
 import 'package:mizan/data/services/sqlite_store.dart';
 import 'package:mizan/domain/models/company.dart';
 import 'package:mizan/domain/models/document.dart';
@@ -52,8 +51,10 @@ void main() {
     expect(server.data()!.containsKey('imagePath'), isFalse);
     expect(ledger.doc(id)?.imagePath, isNotNull);
 
-    final shared = await shareTarget('deneme.pdf');
-    await shared.writeAsBytes([1, 2, 3]);
+    // Paylaşım klasöründe kalmış bir dosya (share_files_io.dart ile aynı yer).
+    final shared = File(p.join((await getTemporaryDirectory()).path, 'paylasim', 'deneme.pdf'))
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([1, 2, 3]);
     final db = Directory(p.join((await getApplicationSupportDirectory()).parent.path, 'databases'));
     List<String> cache() => [for (final f in db.listSync()) p.basename(f.path)].where((n) => n.startsWith('firestore.')).toList();
     expect(cache(), isNotEmpty, reason: 'giriş varken önbellek olmalı');

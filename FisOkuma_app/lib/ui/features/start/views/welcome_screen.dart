@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -49,7 +50,9 @@ class WelcomeScreen extends StatelessWidget {
                 else
                   _RoleRow(
                     title: 'Bulut şu an kullanılamıyor',
-                    text: 'Uygulama yalnız bu telefonda çalışıyor. Uygulamayı güncelleyip yeniden açınca hesapla girebilirsin.',
+                    text: kIsWeb
+                        ? 'Bu web adresi henüz hesaplara bağlanmadı. Örnek verilerle deneyebilirsin.'
+                        : 'Uygulama yalnız bu telefonda çalışıyor. Uygulamayı güncelleyip yeniden açınca hesapla girebilirsin.',
                     onTap: null,
                   ),
                 Divider(height: 1, indent: 16, endIndent: 16, color: p.line),
@@ -83,6 +86,8 @@ class WelcomeScreen extends StatelessWidget {
   }
 
   Future<void> _demo(BuildContext context) async {
+    // Web paneli müşavir içindir; fiş çekmek telefonda.
+    if (kIsWeb) return context.read<Ledger>().startDemo(Role.advisor);
     final role = await showModalBottomSheet<Role>(
       context: context,
       builder: (c) {
@@ -170,12 +175,14 @@ class RoleScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             child: Column(
               children: [
-                _RoleRow(
-                  title: 'Mükellefim',
-                  text: 'Fiş ve faturalarımı çekip müşavirime gönderirim.',
-                  onTap: () => _pick(context, Role.client),
-                ),
-                Divider(height: 1, indent: 16, endIndent: 16, color: p.line),
+                if (!kIsWeb) ...[
+                  _RoleRow(
+                    title: 'Mükellefim',
+                    text: 'Fiş ve faturalarımı çekip müşavirime gönderirim.',
+                    onTap: () => _pick(context, Role.client),
+                  ),
+                  Divider(height: 1, indent: 16, endIndent: 16, color: p.line),
+                ],
                 _RoleRow(
                   title: 'Mali müşavirim',
                   text: 'Mükelleflerimin belgelerini kontrol edip onaylarım.',
@@ -184,6 +191,15 @@ class RoleScreen extends StatelessWidget {
               ],
             ),
           ),
+          if (kIsWeb)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 12, 28, 0),
+              child: Text(
+                'Web sürümü müşavir masasıdır. Mükellef fişlerini telefon uygulamasından gönderir.',
+                textAlign: TextAlign.center,
+                style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500),
+              ),
+            ),
           if (ledger.cloud)
             Padding(
               padding: const EdgeInsets.only(top: 12),

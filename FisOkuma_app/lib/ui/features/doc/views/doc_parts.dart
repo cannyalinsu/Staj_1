@@ -1,10 +1,10 @@
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../data/repositories/ledger.dart';
+import '../../../../data/services/local_files.dart';
 
 import '../../../../domain/checks.dart';
 import '../../../../domain/models/document.dart';
@@ -72,10 +72,10 @@ class DocThumb extends StatefulWidget {
 
 class _DocThumbState extends State<DocThumb> {
   late final String? _path = widget.doc.imagePath;
-  late final bool _local = _path != null && File(_path).existsSync();
+  late final bool _local = _path != null && fileExists(_path);
   late final Future<Uint8List?> _remote = _local ? Future.value(null) : context.read<Ledger>().image(widget.doc);
 
-  ImageProvider? _provider(Uint8List? bytes) => _local ? FileImage(File(_path!)) : (bytes == null ? null : MemoryImage(bytes));
+  ImageProvider? _provider(Uint8List? bytes) => _local ? fileImage(_path!) : (bytes == null ? null : MemoryImage(bytes));
 
   @override
   Widget build(BuildContext context) {

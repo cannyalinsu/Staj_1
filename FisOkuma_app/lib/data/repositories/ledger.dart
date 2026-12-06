@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +16,7 @@ import '../../domain/reminders.dart' as rem;
 import '../services/auth_service.dart';
 import '../services/firestore_store.dart';
 import '../services/ledger_store.dart';
+import '../services/local_files.dart';
 import '../services/pdf_service.dart' show clearShared;
 import '../services/sqlite_store.dart';
 import 'demo_data.dart';
@@ -236,8 +236,7 @@ class Ledger extends ChangeNotifier {
       return 'Firma silinemedi. İnternet bağlantını kontrol edip tekrar dene.';
     }
     for (final path in paths) {
-      final f = File(path);
-      if (await f.exists()) await f.delete();
+      await deleteFile(path);
     }
     if (_settings['company'] == id) await _store.setSetting('company', null);
     await load();

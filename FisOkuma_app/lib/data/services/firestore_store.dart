@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
@@ -9,6 +8,7 @@ import '../../domain/models/asset.dart';
 import '../../domain/models/company.dart';
 import '../../domain/models/document.dart';
 import 'image_codec.dart';
+import 'local_files.dart';
 import 'ledger_store.dart';
 
 enum InviteRole { member, advisor }
@@ -158,7 +158,7 @@ class FirestoreStore implements LedgerStore {
     var doc = d;
     final path = d.imagePath;
     if (path != null) _localPaths[d.id!] = path;
-    if (!d.hasImage && path != null && File(path).existsSync()) {
+    if (!d.hasImage && path != null && fileExists(path)) {
       final bytes = await compressForCloud(path);
       if (bytes != null) {
         final ref = _docsOf(d.companyId).doc(d.id);
@@ -170,8 +170,7 @@ class FirestoreStore implements LedgerStore {
             if (_localPaths[d.id] == path) _localPaths.remove(d.id);
             final cur = _docMap[d.companyId]?[d.id];
             if (cur?.imagePath == path) _docMap[d.companyId]![d.id!] = cur!.copyWith(imagePath: () => null);
-            final f = File(path);
-            if (await f.exists()) await f.delete();
+            await deleteFile(path);
           },
           onError: (Object e) {
             failedWrites++;

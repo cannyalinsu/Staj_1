@@ -1,18 +1,17 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:share_plus/share_plus.dart';
 
 import '../../domain/models/company.dart';
 import '../../domain/models/document.dart';
 import '../../domain/money.dart';
 import '../../domain/payroll.dart';
 import '../../domain/returns.dart';
+import 'share_files.dart';
+
+export 'share_files.dart';
 
 const _ink = PdfColor.fromInt(0xFF1E2A4A);
 const _muted = PdfColor.fromInt(0xFF6B7280);
@@ -29,34 +28,8 @@ Future<pw.ThemeData> _fonts() async => _theme ??= pw.ThemeData.withFont(
 String _tl(double v) => tl(v, symbol: false);
 String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
-Future<Directory> _shareDir() async => Directory(p.join((await getTemporaryDirectory()).path, 'paylasim'));
-
-/// Paylaşılan mali dosyaları (PDF, XML, CSV) önbellekten siler. Açılışta, çıkışta ve her yeni paylaşımda çağrılır;
-/// paylaşımdan hemen sonra silinmez çünkü alan uygulama dosyayı geç okuyabilir.
-Future<void> clearShared() async {
-  try {
-    final dir = await _shareDir();
-    if (await dir.exists()) await dir.delete(recursive: true);
-    // Eski sürümler doğrudan geçici klasöre yazıyordu.
-    await for (final f in dir.parent.list()) {
-      if (f is File && RegExp(r'\.(pdf|xml|csv)$').hasMatch(f.path)) await f.delete();
-    }
-  } catch (_) {}
-}
-
-/// Paylaşım için yeni dosya yolu; öncekiler silinir.
-Future<File> shareTarget(String name) async {
-  await clearShared();
-  final dir = await (await _shareDir()).create(recursive: true);
-  return File(p.join(dir.path, name.replaceAll(RegExp(r'[^\w.\-çğıöşüÇĞİÖŞÜ]+'), '_')));
-}
-
-/// Dosyayı paylaşım klasörüne yazıp paylaşım penceresini açar.
-Future<void> shareFile(List<int> bytes, String name, String mime, {String? title}) async {
-  final file = await shareTarget(name);
-  await file.writeAsBytes(bytes);
-  await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: mime)], title: title));
-}
+/// Tek dosyayı paylaşır (web'de indirir).
+Future<void> shareFile(List<int> bytes, String name, String mime, {String? title}) => shareFiles([(name, bytes)], mime, title: title);
 
 pw.Widget _row(String a, String b, {bool strong = false}) => pw.Padding(
   padding: const pw.EdgeInsets.symmetric(vertical: 3),

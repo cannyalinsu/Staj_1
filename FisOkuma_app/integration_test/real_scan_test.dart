@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:mizan/data/services/scan_service.dart';
+import 'package:mizan/data/services/scan_service_io.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'real.g.dart';

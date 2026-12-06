@@ -30,8 +30,10 @@ class TopBar extends StatelessWidget {
             children: [
               SizedBox.square(
                 dimension: 48,
-                child: leading ??
-                    (back
+                child:
+                    leading ??
+                    // Geri gidilecek sayfa yoksa (masanın sağ bölmesinde ilk sayfa) ok gösterilmez.
+                    (back && Navigator.canPop(context)
                         ? IconButton(
                             tooltip: 'Geri',
                             onPressed: () => Navigator.maybePop(context),
@@ -40,7 +42,13 @@ class TopBar extends StatelessWidget {
                         : null),
               ),
               Expanded(
-                child: Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.title.copyWith(color: p.ink)),
+                child: Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.title.copyWith(color: p.ink),
+                ),
               ),
               SizedBox.square(dimension: 48, child: trailing),
             ],
@@ -48,7 +56,11 @@ class TopBar extends StatelessWidget {
           if (subtitle != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 2, 24, 0),
-              child: Text(subtitle!, textAlign: TextAlign.center, style: AppText.body.copyWith(color: p.ink2)),
+              child: Text(
+                subtitle!,
+                textAlign: TextAlign.center,
+                style: AppText.body.copyWith(color: p.ink2),
+              ),
             ),
         ],
       ),
@@ -58,7 +70,12 @@ class TopBar extends StatelessWidget {
 
 /// Beyaz, yuvarlak köşeli kart.
 class Panel extends StatelessWidget {
-  const Panel({super.key, required this.child, this.padding = const EdgeInsets.fromLTRB(18, 12, 18, 8), this.margin = const EdgeInsets.symmetric(horizontal: 16)});
+  const Panel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.fromLTRB(18, 12, 18, 8),
+    this.margin = const EdgeInsets.symmetric(horizontal: 16),
+  });
 
   final Widget child;
   final EdgeInsets padding;
@@ -87,7 +104,10 @@ class DividerLabel extends StatelessWidget {
       child: Row(
         children: [
           line,
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(text, style: AppText.label.copyWith(color: p.muted))),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(text, style: AppText.label.copyWith(color: p.muted)),
+          ),
           line,
         ],
       ),
@@ -109,7 +129,9 @@ class SectionLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(28, 18, 18, 8),
       child: Row(
         children: [
-          Expanded(child: Text(text, style: AppText.label.copyWith(color: p.muted, fontSize: 13))),
+          Expanded(
+            child: Text(text, style: AppText.label.copyWith(color: p.muted, fontSize: 13)),
+          ),
           if (action != null)
             TextButton(
               onPressed: onAction,
@@ -195,7 +217,9 @@ class SelectionHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(28, 0, 16, 4),
       child: Row(
         children: [
-          Expanded(child: Text('$count SEÇİLİ', style: AppText.label.copyWith(color: p.muted, fontSize: 13))),
+          Expanded(
+            child: Text('$count SEÇİLİ', style: AppText.label.copyWith(color: p.muted, fontSize: 13)),
+          ),
           TextButton(
             onPressed: onClear,
             style: TextButton.styleFrom(foregroundColor: p.accent),
@@ -220,9 +244,17 @@ class EmptyNote extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(40, 48, 40, 24),
       child: Column(
         children: [
-          Text(title, textAlign: TextAlign.center, style: AppText.title.copyWith(color: p.ink, fontSize: 19)),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: AppText.title.copyWith(color: p.ink, fontSize: 19),
+          ),
           const SizedBox(height: 8),
-          Text(text, textAlign: TextAlign.center, style: AppText.body.copyWith(color: p.ink2)),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: AppText.body.copyWith(color: p.ink2),
+          ),
         ],
       ),
     );

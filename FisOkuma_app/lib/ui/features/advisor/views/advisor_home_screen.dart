@@ -13,8 +13,12 @@ import '../../start/views/invite_sheets.dart';
 import 'queue_screen.dart';
 
 /// Müşavirin ana ekranı: tüm mükelleflerin bekleyen belgeleri.
+/// Geniş ekranda (web masası) sol sütundur: [onOpen] açılan sayfayı sağ bölmeye verir, [selected] vurgulanır.
 class AdvisorHomeScreen extends StatelessWidget {
-  const AdvisorHomeScreen({super.key});
+  const AdvisorHomeScreen({super.key, this.selected, this.onOpen});
+
+  final String? selected;
+  final void Function(Widget page, {String? companyId})? onOpen;
 
   /// Firmanın kuyruğundaki belgelerin en ağır sorun düzeyine göre sayısı.
   static ({int err, int warn, int ok}) _counts(Ledger l, Company c) {
@@ -39,8 +43,14 @@ class AdvisorHomeScreen extends StatelessWidget {
         final p = MizanPalette.of(c);
         Widget row(bool v, String t, String s) => ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 4),
-          title: Text(t, style: AppText.row.copyWith(color: p.ink, fontWeight: FontWeight.w700)),
-          subtitle: Text(s, style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500)),
+          title: Text(
+            t,
+            style: AppText.row.copyWith(color: p.ink, fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(
+            s,
+            style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500),
+          ),
           onTap: () => Navigator.pop(c, v),
         );
         return SafeArea(
@@ -74,7 +84,8 @@ class AdvisorHomeScreen extends StatelessWidget {
     final warn = rows.fold(0, (a, r) => a + r.$2.warn);
     final ok = rows.fold(0, (a, r) => a + r.$2.ok);
     final total = err + warn + ok;
-    void push(Widget w) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => w));
+    void push(Widget w, {String? companyId}) =>
+        onOpen != null ? onOpen!(w, companyId: companyId) : Navigator.push(context, MaterialPageRoute<void>(builder: (_) => w));
 
     return Scaffold(
       body: Column(
@@ -83,7 +94,11 @@ class AdvisorHomeScreen extends StatelessWidget {
             title: 'Mükelleflerim',
             subtitle: monthYear(DateTime.now()),
             back: false,
-            leading: IconButton(tooltip: 'Ayarlar', onPressed: () => showSettings(context), icon: Icon(Icons.tune_rounded, color: p.ink)),
+            leading: IconButton(
+              tooltip: 'Ayarlar',
+              onPressed: () => showSettings(context),
+              icon: Icon(Icons.tune_rounded, color: p.ink),
+            ),
           ),
           Expanded(
             child: ListView(
@@ -107,9 +122,21 @@ class AdvisorHomeScreen extends StatelessWidget {
                               spacing: 3,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                if (err > 0) Expanded(flex: err, child: ColoredBox(color: p.err)),
-                                if (warn > 0) Expanded(flex: warn, child: ColoredBox(color: p.warn)),
-                                if (ok > 0) Expanded(flex: ok, child: ColoredBox(color: p.ok)),
+                                if (err > 0)
+                                  Expanded(
+                                    flex: err,
+                                    child: ColoredBox(color: p.err),
+                                  ),
+                                if (warn > 0)
+                                  Expanded(
+                                    flex: warn,
+                                    child: ColoredBox(color: p.warn),
+                                  ),
+                                if (ok > 0)
+                                  Expanded(
+                                    flex: ok,
+                                    child: ColoredBox(color: p.ok),
+                                  ),
                               ],
                             ),
                           ),
@@ -136,33 +163,44 @@ class AdvisorHomeScreen extends StatelessWidget {
                     child: Column(
                       children: [
                         for (final (c, n) in rows)
-                          InkWell(
+                          Material(
+                            color: c.id == selected ? p.accentSoft : Colors.transparent,
                             borderRadius: BorderRadius.circular(10),
-                            onTap: () => push(QueueScreen(companyId: c.id!)),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-                              child: Row(
-                                children: [
-                                  LetterBadge(upTr(c.name.characters.first)),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.row.copyWith(color: p.ink)),
-                                        Text(
-                                          n.err > 0 ? '${n.err} sorunlu belge' : (n.warn > 0 ? '${n.warn} belgede dikkat' : c.bookType.label),
-                                          style: AppText.reason.copyWith(color: n.err > 0 ? p.err : (n.warn > 0 ? p.warn : p.muted)),
-                                        ),
-                                      ],
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => push(QueueScreen(companyId: c.id!), companyId: c.id),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+                                child: Row(
+                                  children: [
+                                    LetterBadge(upTr(c.name.characters.first)),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            c.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppText.row.copyWith(color: p.ink),
+                                          ),
+                                          Text(
+                                            n.err > 0
+                                                ? '${n.err} sorunlu belge'
+                                                : (n.warn > 0 ? '${n.warn} belgede dikkat' : c.bookType.label),
+                                            style: AppText.reason.copyWith(color: n.err > 0 ? p.err : (n.warn > 0 ? p.warn : p.muted)),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    '${n.err + n.warn + n.ok}',
-                                    style: AppText.amount.copyWith(color: n.err + n.warn + n.ok == 0 ? p.badge : p.ink),
-                                  ),
-                                  Icon(Icons.chevron_right_rounded, color: p.badge),
-                                ],
+                                    Text(
+                                      '${n.err + n.warn + n.ok}',
+                                      style: AppText.amount.copyWith(color: n.err + n.warn + n.ok == 0 ? p.badge : p.ink),
+                                    ),
+                                    Icon(Icons.chevron_right_rounded, color: p.badge),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -172,10 +210,7 @@ class AdvisorHomeScreen extends StatelessWidget {
               ],
             ),
           ),
-          BottomBar(
-            label: 'Mükellef ekle',
-            onPressed: ledger.cloud ? () => _add(context) : () => push(const CompanyFormScreen()),
-          ),
+          BottomBar(label: 'Mükellef ekle', onPressed: ledger.cloud ? () => _add(context) : () => push(const CompanyFormScreen())),
         ],
       ),
     );

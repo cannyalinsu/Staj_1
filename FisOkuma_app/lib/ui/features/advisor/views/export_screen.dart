@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../../../data/repositories/ledger.dart';
-import '../../../../data/services/pdf_service.dart' show shareTarget;
+import '../../../../data/services/share_files.dart';
 import '../../../../domain/export.dart';
 import '../../../../domain/models/document.dart';
 import '../../../../domain/money.dart';
@@ -26,15 +25,12 @@ class ExportScreen extends StatelessWidget {
     final texts = journalFiles(docs, company, ledger.posting, layout);
     final now = DateTime.now();
     final stem = 'yevmiye_${company.name}_${now.year}${now.month.toString().padLeft(2, '0')}';
-    final files = <XFile>[];
-    for (final (i, t) in texts.indexed) {
-      // Program dosya başına sınırlı fiş alır; fazlası _2, _3 diye ayrı dosyaya gider.
-      final file = await shareTarget(texts.length == 1 ? '$stem.csv' : '${stem}_${i + 1}.csv');
-      await file.writeAsBytes(exportBytes(t, cp1254: layout.cp1254));
-      files.add(XFile(file.path, mimeType: 'text/csv'));
-    }
-    final r = await SharePlus.instance.share(ShareParams(files: files, title: 'Yevmiye aktarımı'));
-    if (!context.mounted || r.status == ShareResultStatus.dismissed) return;
+    final bytes = [for (final t in texts) exportBytes(t, cp1254: layout.cp1254)];
+    // Program dosya başına sınırlı fiş alır; fazlası _2, _3 diye ayrı dosyaya gider.
+    final shared = await shareFiles([
+      for (final (i, b) in bytes.indexed) (texts.length == 1 ? '$stem.csv' : '${stem}_${i + 1}.csv', b),
+    ], 'text/csv', title: 'Yevmiye aktarımı');
+    if (!context.mounted || !shared) return;
     final mark = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
