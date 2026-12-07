@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<InviteService>();
         services.AddScoped<Identity.MemberRegistration>();
         services.AddScoped<Identity.RefreshSessions>();
+        services.AddScoped<Identity.AccountDeletion>();
         return services;
     }
 }

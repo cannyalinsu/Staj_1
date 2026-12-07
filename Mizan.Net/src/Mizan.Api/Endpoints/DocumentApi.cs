@@ -30,7 +30,7 @@ public static class DocumentApi
             ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
         {
             var id = await docs.CreateAsync(user.UserId(), companyId, request.Source, request.Document.ToData(), request.Submit, http.RequestAborted,
-                request.Id).ConfigureAwait(false);
+                request.RequestId).ConfigureAwait(false);
             return TypedResults.Created($"/api/belgeler/{id}", new CreatedResponse(id));
         });
 

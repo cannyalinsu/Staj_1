@@ -43,8 +43,11 @@ public sealed record DocumentFields(
         [.. (Items ?? []).Select(i => new InvoiceItem(i.Name, i.Qty, i.Unit ?? "", i.Price, i.Rate))], PartyAddress, PartyTaxOffice);
 }
 
-/// <param name="Id">İstemcinin ürettiği kimlik (isteğe bağlı): yanıt kaybolup yeniden gönderilirse belge çoğalmaz.</param>
-public sealed record CreateDocumentRequest(DocumentFields Document, DocSource Source, bool Submit, Guid? Id = null);
+/// <param name="RequestId">İstemcinin ürettiği istek kimliği (isteğe bağlı): yanıt kaybolup aynı istek yeniden
+/// gönderilirse belge çoğalmaz, aynı belgenin kimliği döner.</param>
+public sealed record CreateDocumentRequest(DocumentFields Document, DocSource Source, bool Submit, Guid? RequestId = null);
+
+public sealed record DeleteAccountRequest(string Password);
 
 public sealed record UpdateDocumentRequest(DocumentFields Document, uint Version);
 

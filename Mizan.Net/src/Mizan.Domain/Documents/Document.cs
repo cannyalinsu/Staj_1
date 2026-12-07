@@ -100,6 +100,12 @@ public sealed class Document
     public Guid CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>
+    /// Ekleyen istemcinin verdiği istek kimliği: yanıt kaybolup aynı istek yeniden gelirse belge çoğalmaz.
+    /// Yalnız aynı kullanıcının belgeleri arasında aranır (başkasının belgesinin varlığı yoklanamaz).
+    /// </summary>
+    public Guid? ClientRequestId { get; private set; }
+
     /// <summary>Son kararı veren müşavir (onay/soru/ret) ve zamanı.</summary>
     public Guid? ReviewedBy { get; private set; }
     public DateTimeOffset? ReviewedAt { get; private set; }
@@ -113,12 +119,12 @@ public sealed class Document
 
     public string Title => !string.IsNullOrWhiteSpace(PartyName) ? PartyName : IsSale ? "Satış" : TypeTitle(Type);
 
-    /// <param name="id">İstemcinin verdiği kimlik (mobil tekrar denemede aynı belge iki kez eklenmesin); yoksa yenisi.</param>
-    public static Document Create(Guid companyId, Guid createdBy, DocSource source, DocumentData data, DateTimeOffset now, Guid? id = null)
+    /// <param name="requestId">İstemcinin istek kimliği (bkz. <see cref="ClientRequestId"/>).</param>
+    public static Document Create(Guid companyId, Guid createdBy, DocSource source, DocumentData data, DateTimeOffset now, Guid? requestId = null)
     {
         if (!Enum.IsDefined(source)) throw new DomainException("Bilinmeyen kaynak.");
-        if (id == Guid.Empty) throw new DomainException("Belge kimliği boş olamaz.");
-        var doc = new Document(id ?? Guid.CreateVersion7(now), companyId, createdBy, source, now);
+        if (requestId == Guid.Empty) throw new DomainException("İstek kimliği boş olamaz.");
+        var doc = new Document(Guid.CreateVersion7(now), companyId, createdBy, source, now) { ClientRequestId = requestId };
         doc.Apply(data);
         return doc;
     }
@@ -204,7 +210,9 @@ public sealed class Document
         {
             if (item.Rate is < 0 or > 100) throw new DomainException("KDV oranı 0 ile 100 arasında olmalı.");
             if (item.Qty <= 0 || item.Price < 0) throw new DomainException("Miktar sıfırdan büyük, fiyat eksi olmayan bir sayı olmalı.");
-            if (item.Qty * item.Price > MaxAmount) throw new DomainException("Tutar çok büyük.");
+            // Önce tek tek: çarpım decimal sınırını aşmasın (OverflowException → 500 olurdu).
+            if (item.Qty > MaxAmount || item.Price > MaxAmount || item.Qty * item.Price > MaxAmount)
+                throw new DomainException("Tutar çok büyük.");
         }
         // Metinler önce denetlenir: hata olursa belge yarı değişmiş kalmasın.
         List<InvoiceItem> cleanItems = [.. items.Select(i => i with

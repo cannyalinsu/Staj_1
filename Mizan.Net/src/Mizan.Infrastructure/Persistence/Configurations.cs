@@ -100,6 +100,7 @@ internal sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
         b.ComplexCollection(d => d.Lines, l => l.ToJson());
         b.PrimitiveCollection(d => d.Uncertain).HasField("_uncertain");
         b.ComplexCollection(d => d.Items, i => i.ToJson());
+        b.HasIndex(d => new { d.CreatedBy, d.ClientRequestId }).IsUnique().HasFilter("\"ClientRequestId\" IS NOT NULL");
         b.Property(d => d.PartyAddress).HasMaxLength(Document.AddressMax);
         b.Property(d => d.PartyTaxOffice).HasMaxLength(Document.TaxOfficeMax);
 

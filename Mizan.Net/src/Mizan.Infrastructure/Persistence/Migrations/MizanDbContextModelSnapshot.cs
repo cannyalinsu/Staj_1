@@ -17,7 +17,7 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207103502_FaturaKalemleri";
+    public override string LastMigrationId => "20261207105819_IstekKimligiVeYenilemePayi";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -206,6 +206,9 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
 
+                b.Property<Guid?>("ClientRequestId")
+                    .HasColumnType("uuid");
+
                 b.Property<Guid>("CompanyId")
                     .HasColumnType("uuid");
 
@@ -337,6 +340,10 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("CompanyId", "Status");
 
+                b.HasIndex("CreatedBy", "ClientRequestId")
+                    .IsUnique()
+                    .HasFilter("\"ClientRequestId\" IS NOT NULL");
+
                 b.ToTable("Documents");
             });
 
@@ -445,6 +452,9 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<DateTimeOffset?>("RevokedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("RotatedAt")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid>("UserId")

@@ -85,6 +85,18 @@ public static class AccountApi
             return await IssueAsync(signIn, user, session, 0).ConfigureAwait(false);
         }).RequireRateLimiting(RateLimitPolicy);
 
+        // Hesap silme: şifre yeniden sorulur; giriş gibi IP başına sınırlı.
+        account.MapPost("/sil", async Task<Results<NoContent, ProblemHttpResult>> (DeleteAccountRequest request, HttpContext http,
+            SignInManager<AppUser> signIn, AccountDeletion deletion) =>
+        {
+            if (await signIn.ValidateSecurityStampAsync(http.User).ConfigureAwait(false) is not { } user)
+                return TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized);
+            var error = await deletion.DeleteAsync(user.Id, request.Password, http.RequestAborted).ConfigureAwait(false);
+            return error is null
+                ? TypedResults.NoContent()
+                : TypedResults.Problem(error, statusCode: StatusCodes.Status400BadRequest, title: "Hesap silinemedi");
+        }).RequireAuthorization().RequireRateLimiting(RateLimitPolicy);
+
         account.MapPost("/cikis", async (HttpContext http, UserManager<AppUser> users, RefreshSessions sessions) =>
         {
             if (await users.GetUserAsync(http.User).ConfigureAwait(false) is { } user)

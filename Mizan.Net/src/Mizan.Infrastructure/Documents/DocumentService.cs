@@ -187,21 +187,22 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
     /// doğrudan müşavir kuyruğuna girer.
     /// </summary>
     /// <exception cref="CompanyNotFoundException">Firma görülemiyor.</exception>
-    /// <param name="id">İstemcinin verdiği kimlik. Aynı kullanıcı aynı firmaya aynı kimlikle yeniden gönderirse
-    /// (yanıt yolda kaybolmuş tekrar denemesi) belge ikinci kez eklenmez, var olanın kimliği döner.</param>
+    /// <param name="requestId">İstemcinin istek kimliği. Aynı kullanıcı aynı isteği yeniden gönderirse (yanıt yolda
+    /// kaybolmuş tekrar denemesi) belge ikinci kez eklenmez, var olanın kimliği döner. Yalnız kullanıcının kendi
+    /// belgelerinde aranır.</param>
     public async Task<Guid> CreateAsync(Guid userId, Guid companyId, DocSource source, DocumentData data, bool submit, CancellationToken ct,
-        Guid? id = null)
+        Guid? requestId = null)
     {
         await EnsureVisibleAsync(userId, companyId, ct).ConfigureAwait(false);
-        if (id is { } given && await db.Documents.AsNoTracking().Where(d => d.Id == given)
-                .Select(d => new { d.CompanyId, d.CreatedBy }).SingleOrDefaultAsync(ct).ConfigureAwait(false) is { } existing)
+        if (requestId is { } given && await db.Documents.AsNoTracking().Where(d => d.CreatedBy == userId && d.ClientRequestId == given)
+                .Select(d => new { d.Id, d.CompanyId }).SingleOrDefaultAsync(ct).ConfigureAwait(false) is { } existing)
         {
-            return existing.CompanyId == companyId && existing.CreatedBy == userId
-                ? given
-                : throw new DomainException("Bu kimlikle başka bir belge var.");
+            return existing.CompanyId == companyId
+                ? existing.Id
+                : throw new DomainException("Bu istek başka bir firma için kullanıldı.");
         }
 
-        var doc = Document.Create(companyId, userId, source, data, clock.GetUtcNow(), id);
+        var doc = Document.Create(companyId, userId, source, data, clock.GetUtcNow(), requestId);
         if (submit) doc.Submit();
         db.Documents.Add(doc);
         await SaveAsync(ct).ConfigureAwait(false);
@@ -289,8 +290,8 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
         }
         catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
         {
-            // Aynı istemci kimliğiyle eşzamanlı iki ekleme: ikincisi tekrar denerse var olanı bulur.
-            throw new DomainException("Bu kimlikle başka bir belge var.");
+            // Aynı istek kimliğiyle eşzamanlı iki ekleme: ikincisi tekrar denerse var olanı bulur.
+            throw new DomainException("Bu belge zaten gönderiliyor; birazdan listeyi yenileyin.");
         }
     }
 

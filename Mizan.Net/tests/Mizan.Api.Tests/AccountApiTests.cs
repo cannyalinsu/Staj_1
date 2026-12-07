@@ -82,8 +82,10 @@ public class AccountApiTests(ApiFixture api)
         var stolen = await LoginAsync(api.Client(), email);
         var other = await LoginAsync(api.Client(), email);              // başka cihaz, ayrı oturum
         var thief = await PostAsync<AccessTokenResponse>(api.Client(), "/api/hesap/yenile", new RefreshRequest(stolen.RefreshToken));
+        thief = await PostAsync<AccessTokenResponse>(api.Client(), "/api/hesap/yenile", new RefreshRequest(thief.RefreshToken));
 
-        // Asıl sahip eski jetonu kullanınca tekrar fark edilir: oturum kapanır, hırsızın yeni jetonu da yenilenemez.
+        // Asıl sahip iki dönüş eski jetonu kullanınca (kayıp yanıt payının dışında) tekrar fark edilir:
+        // oturum kapanır, hırsızın yeni jetonu da yenilenemez.
         Assert.Equal(HttpStatusCode.Unauthorized,
             await SendAsync(api.Client(), HttpMethod.Post, "/api/hesap/yenile", new RefreshRequest(stolen.RefreshToken)));
         Assert.Equal(HttpStatusCode.Unauthorized,
@@ -218,5 +220,53 @@ public class AccountApiTests(ApiFixture api)
             codes.Add(await SendAsync(client, HttpMethod.Post, "/api/hesap/giris", new LoginRequest(NewEmail(), "yanlis-sifre-123")));
 
         Assert.Equal([HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests], codes);
+    }
+
+    [Fact]
+    public async Task YenilemeYanitiKaybolursaEskiJetonBirKezDahaGecer()
+    {
+        var (email, _) = await api.NewOfficeAsync();
+        var first = await LoginAsync(api.Client(), email);
+        await PostAsync<AccessTokenResponse>(api.Client(), "/api/hesap/yenile", new RefreshRequest(first.RefreshToken));   // yanıt "kayboldu"
+
+        var retry = await PostAsync<AccessTokenResponse>(api.Client(), "/api/hesap/yenile", new RefreshRequest(first.RefreshToken));
+        using var client = api.Authed(retry.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, await SendAsync(client, HttpMethod.Get, "/api/ben"));
+    }
+
+    [Fact]
+    public async Task MukellefHesabiniSilerBelgesiFirmadaKalir()
+    {
+        var (email, companyId) = await api.NewOfficeAsync();
+        using var owner = await api.LoginClientAsync(email);
+        var (member, memberEmail) = await api.NewMemberAsync(owner, companyId);
+        using (member)
+        {
+            var doc = await PostAsync<CreatedResponse>(member, $"/api/firmalar/{companyId}/belgeler", new CreateDocumentRequest(
+                new DocumentFields(Mizan.Domain.Documents.Direction.Purchase, Mizan.Domain.Documents.DocType.Receipt, "Lokanta", null, null, null, null, null,
+                    null, null, 100m, Mizan.Domain.Documents.Payment.Cash, Mizan.Domain.Documents.Category.Food, null),
+                Mizan.Domain.Documents.DocSource.Manual, Submit: true));
+
+            Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(member, HttpMethod.Post, "/api/hesap/sil", new DeleteAccountRequest("yanlis-sifre-123")));
+            Assert.Equal(HttpStatusCode.NoContent, await SendAsync(member, HttpMethod.Post, "/api/hesap/sil", new DeleteAccountRequest(Password)));
+
+            Assert.Equal(HttpStatusCode.Unauthorized, await SendAsync(member, HttpMethod.Get, "/api/ben"));
+            using var login = await api.Client().PostAsJsonAsync("/api/hesap/giris", new LoginRequest(memberEmail, Password), Json, Ct);
+            Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, await SendAsync(owner, HttpMethod.Get, $"/api/belgeler/{doc.Id}"));   // VUK: belge firmada
+        }
+    }
+
+    [Fact]
+    public async Task BuronunTekSahibiHesabiniSilemez()
+    {
+        var (email, _) = await api.NewOfficeAsync();
+        using var owner = await api.LoginClientAsync(email);
+
+        using var r = await owner.PostAsJsonAsync("/api/hesap/sil", new DeleteAccountRequest(Password), Json, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Contains("devret", await r.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, await SendAsync(owner, HttpMethod.Get, "/api/ben"));
     }
 }

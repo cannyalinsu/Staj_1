@@ -288,17 +288,19 @@ public class DocumentServiceTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task AyniIstemciKimligiyleTekrarGonderimCogaltmaz()
+    public async Task AyniIstekKimligiyleTekrarGonderimCogaltmaz()
     {
         var w = await SeedAsync();
-        var id = Guid.NewGuid();
-        Assert.Equal(id, await Service().CreateAsync(w.Client, w.Company, DocSource.Ocr, Data(), submit: true, Ct, id));
-        Assert.Equal(id, await Service().CreateAsync(w.Client, w.Company, DocSource.Ocr, Data(), submit: true, Ct, id));
+        var request = Guid.NewGuid();
+        var id = await Service().CreateAsync(w.Client, w.Company, DocSource.Ocr, Data(), submit: true, Ct, request);
+        Assert.Equal(id, await Service().CreateAsync(w.Client, w.Company, DocSource.Ocr, Data(), submit: true, Ct, request));
         Assert.Single(await Service().ListAsync(w.Client, w.Company, null, 10, Ct));
 
-        // Başka kullanıcı ya da başka firma aynı kimliği kullanamaz (var olan belge sızmaz, ezilmez).
-        await Assert.ThrowsAsync<DomainException>(() => Service().CreateAsync(w.Owner, w.Company, DocSource.Ocr, Data(), true, Ct, id));
-        await Assert.ThrowsAsync<DomainException>(() => Service().CreateAsync(w.Owner, w.OtherCompany, DocSource.Ocr, Data(), true, Ct, id));
+        // İstek kimliği kullanıcıya özel: başkasının aynı değeri yeni belge açar (var olan belge ne sızar ne ezilir).
+        var other = await Service().CreateAsync(w.Owner, w.Company, DocSource.Ocr, Data(), true, Ct, request);
+        Assert.NotEqual(id, other);
+        // Aynı kullanıcı aynı isteği başka firmaya gönderemez.
+        await Assert.ThrowsAsync<DomainException>(() => Service().CreateAsync(w.Owner, w.OtherCompany, DocSource.Ocr, Data(), true, Ct, request));
     }
 
     [Fact]

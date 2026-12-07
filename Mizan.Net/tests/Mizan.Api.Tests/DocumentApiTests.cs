@@ -66,14 +66,15 @@ public class DocumentApiTests(ApiFixture api)
         using (owner)
         using (member)
         {
-            var id = Guid.NewGuid();
+            var requestId = Guid.NewGuid();
             var fields = Fields() with
             {
                 Direction = Direction.Sale, Type = DocType.EArchive,
                 Items = [new InvoiceItemDto("Danışmanlık", 2m, null, 500m, 20)], PartyAddress = "Moda Cad. 1", PartyTaxOffice = "Kadıköy",
             };
-            var request = new CreateDocumentRequest(fields, DocSource.Manual, Submit: false, Id: id);
-            Assert.Equal(id, (await PostAsync<CreatedResponse>(member, $"/api/firmalar/{companyId}/belgeler", request)).Id);
+            var request = new CreateDocumentRequest(fields, DocSource.Manual, Submit: false, RequestId: requestId);
+            var id = (await PostAsync<CreatedResponse>(member, $"/api/firmalar/{companyId}/belgeler", request)).Id;
+            Assert.NotEqual(requestId, id);   // kimliği sunucu verir
             Assert.Equal(id, (await PostAsync<CreatedResponse>(member, $"/api/firmalar/{companyId}/belgeler", request)).Id);   // tekrar deneme
 
             var doc = Assert.Single(await GetAsync<List<DocumentDto>>(member, $"/api/firmalar/{companyId}/belgeler"));

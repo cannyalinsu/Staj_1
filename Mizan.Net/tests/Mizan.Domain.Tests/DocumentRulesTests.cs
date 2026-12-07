@@ -333,10 +333,19 @@ public class DocumentRulesTests
     }
 
     [Fact]
-    public void IstemciKimligiKullanilirBosKimlikReddedilir()
+    public void IstekKimligiSaklanirBelgeKimliginiSunucuVerir()
     {
-        var id = Guid.NewGuid();
-        Assert.Equal(id, Document.Create(Guid.Empty, User, DocSource.Ocr, Data(), Now, id).Id);
+        var request = Guid.NewGuid();
+        var doc = Document.Create(Guid.Empty, User, DocSource.Ocr, Data(), Now, request);
+        Assert.Equal(request, doc.ClientRequestId);
+        Assert.NotEqual(request, doc.Id);
         Assert.Throws<DomainException>(() => Document.Create(Guid.Empty, User, DocSource.Ocr, Data(), Now, Guid.Empty));
+    }
+
+    [Fact]
+    public void DevKalemTutariTasmadanReddedilir()
+    {
+        var huge = 1_000_000_000_000_000m;
+        Assert.Throws<DomainException>(() => Doc(Data() with { Items = [new InvoiceItem("A", huge, "Adet", huge, 20)] }));
     }
 }
