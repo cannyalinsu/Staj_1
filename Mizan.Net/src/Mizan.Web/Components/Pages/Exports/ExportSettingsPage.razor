@@ -1,0 +1,172 @@
+@page "/aktarim-ayarlari"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(UploadLimits.RateLimitPolicy)]
+@inherits AppPage
+@inject ExportService Exports
+@inject NavigationManager Nav
+@using Mizan.Domain.Documents
+@using Mizan.Domain.Exports
+@using Mizan.Infrastructure.Exports
+@using Mizan.Web.Exports
+
+@* Büronun aktarım dosyası biçimleri. Yalnız büro sahibi değiştirir; çalışanlar büronun ayarıyla indirir. *@
+<PageTitle>Dosya biçimleri — Mizan</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Aktarım dosya biçimleri</h1>
+        <p class="muted">@(office is null ? "Büronuzun ayarı" : office.OfficeName) · muhasebe programınızın içe aktarma şablonuna göre ayarlayın.</p>
+    </div>
+</div>
+
+@if (!ready)
+{
+}
+else if (office is null)
+{
+    <div class="notice">Dosya biçimlerini yalnız büro sahibi değiştirebilir. İndirdiğiniz dosyalar büronuzun ayarıyla hazırlanır.</div>
+}
+else
+{
+    @if (Kaydedildi == 1 && errors.Count == 0)
+    {
+        <div class="notice" role="status">Ayar kaydedildi.</div>
+    }
+    @if (errors.Count > 0)
+    {
+        <div class="alert" role="alert"><ul>@foreach (var e in errors) { <li>@e</li> }</ul></div>
+    }
+
+    <form method="post" @formname="ayar" @onsubmit="SaveAsync" class="form-card export-settings">
+        <AntiforgeryToken />
+        <input type="hidden" name="Input.OfficeId" value="@Input!.OfficeId" />
+
+        <h2>Tahmini yevmiye</h2>
+        <ColumnTable Prefix="Input.Journal" Rows="Input.Journal" Labels="JournalLabels" />
+        <div class="form-grid">
+            <div class="field">
+                <label for="sep">Ayraç (metin dosyası)</label>
+                <select id="sep" name="Input.Separator">
+                    @foreach (var s in ExportSettingsForm.Separators)
+                    {
+                        <option value="@s.Value" selected="@(s.Value == Input.Separator)">@s.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="dsep">Tarih ayracı</label>
+                <DateSeparator Id="dsep" Name="Input.DateSeparator" Value="@Input.DateSeparator" />
+            </div>
+            <div class="field">
+                <label for="group">Fişe bölme</label>
+                <select id="group" name="Input.Group">
+                    <option value="@FisGroup.Document" selected="@(Input.Group == FisGroup.Document)">Her belge ayrı fiş</option>
+                    <option value="@FisGroup.Day" selected="@(Input.Group == FisGroup.Day)">Her gün tek fiş</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="maxfis">Dosya başına en çok fiş</label>
+                <input id="maxfis" type="number" min="0" max="@JournalLayout.MaxFisLimit" name="Input.MaxFis" value="@Input.MaxFis" />
+                <small class="hint">0: sınırsız. Aşılınca dosyalar zip olarak iner.</small>
+            </div>
+        </div>
+        <div class="check-list">
+            <label class="choice"><input type="checkbox" name="Input.Header" value="true" checked="@Input.Header" /> İlk satır başlık</label>
+            <label class="choice"><input type="checkbox" name="Input.DecimalComma" value="true" checked="@Input.DecimalComma" /> Ondalık virgül (1234,50)</label>
+            <label class="choice"><input type="checkbox" name="Input.ZeroBlank" value="true" checked="@Input.ZeroBlank" /> Sıfır tutar boş hücre</label>
+            <label class="choice"><input type="checkbox" name="Input.Cp1254" value="true" checked="@Input.Cp1254" /> Metin dosyası Windows-1254 (Türkçe) kodlamalı</label>
+        </div>
+        <fieldset>
+            <legend>Belge türü kodları</legend>
+            <div class="form-grid">
+                @for (var i = 0; i < Input.DocTypeCodes.Count; i++)
+                {
+                    var c = Input.DocTypeCodes[i];
+                    <div class="field">
+                        <label for="code@i">@c.Type.Label()</label>
+                        <input type="hidden" name="Input.DocTypeCodes[@i].Type" value="@c.Type" />
+                        <input id="code@i" name="Input.DocTypeCodes[@i].Code" value="@c.Code" maxlength="@JournalLayout.CodeMax" />
+                    </div>
+                }
+            </div>
+        </fieldset>
+        <div class="field">
+            <label for="map">Hesap kodu eşlemesi</label>
+            <textarea id="map" name="Input.AccountMap" rows="5" maxlength="@ExportSettingsForm.AccountMapTextMax" placeholder="191 = 191.08&#10;320 = 320.01.001">@Input.AccountMap</textarea>
+            <small class="hint">Her satıra bir eşleme: ana hesap = programınızdaki ayrıntı hesap.</small>
+        </div>
+
+        <h2>Fatura listesi</h2>
+        <ColumnTable Prefix="Input.Invoices" Rows="Input.Invoices" Labels="InvoiceLabels" />
+        <ListOptions Prefix="Input.Invoices" DecimalComma="Input.InvoicesDecimalComma" DateSeparatorValue="@Input.InvoicesDateSeparator" />
+
+        <h2>İndirilecek KDV listesi</h2>
+        <p class="hint">Başlıkları ve sırayı GİB'in güncel örnek Excel listesiyle karşılaştırın. Son üç tutar sütununun adı GİB'in 02.07.2024 duyurusundan.</p>
+        <ColumnTable Prefix="Input.VatList" Rows="Input.VatList" Labels="VatLabels" />
+        <ListOptions Prefix="Input.VatList" DecimalComma="Input.VatListDecimalComma" DateSeparatorValue="@Input.VatListDateSeparator" />
+
+        <div class="form-actions">
+            <button type="submit" name="Input.Action" value="sifirla" class="btn-secondary">Varsayılana dön</button>
+            <button type="submit" name="Input.Action" value="kaydet" class="btn-primary btn-inline">Kaydet</button>
+        </div>
+    </form>
+}
+
+@code {
+    private bool ready;
+    private OfficeExports? office;
+    private readonly List<string> errors = [];
+
+    [SupplyParameterFromQuery] private int? Kaydedildi { get; set; }
+    [SupplyParameterFromForm(FormName = "ayar")] private ExportSettingsForm? Input { get; set; }
+
+    private static readonly Func<string, string> JournalLabels = f => Enum.TryParse<JournalField>(f, out var x) ? JournalLabel(x) : f;
+    private static readonly Func<string, string> InvoiceLabels = f => Enum.TryParse<InvoiceField>(f, out var x) ? ListExports.DefaultHeader(x) : f;
+    private static readonly Func<string, string> VatLabels = f => Enum.TryParse<VatListField>(f, out var x) ? ListExports.DefaultHeader(x) : f;
+
+    protected override async Task OnInitializedAsync()
+    {
+        office = await Exports.SettingsAsync(await UserIdAsync(), Aborted);
+        if (office is not null) Input ??= ExportSettingsForm.From(office.OfficeId, office.Settings);
+        ready = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (office is null || Input is null) return;
+        if (Input.OfficeId != office.OfficeId)
+        {
+            errors.Add("Sayfayı yenileyip tekrar deneyin.");
+            return;
+        }
+        var settings = Input.Action == "sifirla" ? ExportSettings.Default : Input.ToSettings(errors);
+        if (settings is null) return;
+        try
+        {
+            await Exports.SaveSettingsAsync(await UserIdAsync(), office.OfficeId, settings, Aborted);
+        }
+        catch (DomainException ex)
+        {
+            errors.Add(ex.Message);
+            return;
+        }
+        Nav.NavigateTo("/aktarim-ayarlari?kaydedildi=1");
+    }
+
+    /// <summary>Alanın ne olduğu (başlık değiştirilse de).</summary>
+    private static string JournalLabel(JournalField f) => f switch
+    {
+        JournalField.FisNo => "Fiş numarası",
+        JournalField.FisDate => "Fiş tarihi",
+        JournalField.Account => "Hesap kodu",
+        JournalField.AccountName => "Hesap adı",
+        JournalField.DocNo => "Belge numarası",
+        JournalField.DocDate => "Belge tarihi",
+        JournalField.Note => "Açıklama",
+        JournalField.Debit => "Borç",
+        JournalField.Credit => "Alacak",
+        JournalField.Quantity => "Miktar (boş)",
+        JournalField.DocType => "Belge türü kodu",
+        _ => "Karşı taraf VKN/TCKN",
+    };
+}

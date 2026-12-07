@@ -1,0 +1,138 @@
+@page "/firmalar/{Id:guid}/aktarim"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits AppPage
+@inject ExportService Exports
+@inject NavigationManager Nav
+@inject TimeProvider Clock
+@using Mizan.Infrastructure.Exports
+@using Mizan.Web.Exports
+
+@* Muhasebe programına aktarım: ay seçilir, dosyalar indirilir, programa alındıktan sonra belgeler "aktarıldı" yapılır. *@
+@if (summary is not null)
+{
+    <PageTitle>Aktarım — @summary.CompanyName — Mizan</PageTitle>
+
+    <nav class="crumbs"><a href="/firmalar">Firmalar</a> / <a href="/firmalar/@Id">@summary.CompanyName</a> / Aktarım</nav>
+    <div class="page-head">
+        <div>
+            <h1>Muhasebe programına aktarım</h1>
+            <p class="muted">@summary.CompanyName · @MonthName(summary.Month)</p>
+        </div>
+        <div class="actions">
+            <a class="btn-secondary" href="/aktarim-ayarlari">Dosya biçimleri</a>
+        </div>
+    </div>
+
+    @if (Isaretlendi is { } marked)
+    {
+        <div class="notice" role="status">@(marked == 0 ? "İşaretlenecek onaylı belge yoktu." : $"{marked} belge aktarıldı olarak işaretlendi.")</div>
+    }
+    @if (error is not null)
+    {
+        <div class="alert" role="alert">@error</div>
+    }
+
+    <form method="get" class="toolbar export-period">
+        <label for="ay">Dönem</label>
+        <input id="ay" type="month" name="ay" value="@ExportEndpoints.Month(summary.Month)" required />
+        <label class="choice"><input type="checkbox" name="dahil" value="1" checked="@includeExported" /> Daha önce aktarılanları da al</label>
+        <button type="submit" class="btn-secondary">Göster</button>
+    </form>
+
+    <section class="tiles export-tiles">
+        <div class="tile"><span class="tile-value">@summary.Approved</span><span class="tile-label">Onaylı, aktarılmadı</span></div>
+        <div class="tile"><span class="tile-value">@summary.Exported</span><span class="tile-label">Aktarıldı</span></div>
+        <div class="tile"><span class="tile-value">@summary.Waiting</span><span class="tile-label">Onay bekliyor (girmez)</span></div>
+    </section>
+
+    @if (summary.Waiting > 0)
+    {
+        <div class="notice">Bu dönemde @summary.Waiting belge henüz onaylanmadı; onaylanmayan belge dosyalara girmez. <a href="/firmalar/@Id/kuyruk">Onay kuyruğu</a></div>
+    }
+    @if (summary.NoLines > 0)
+    {
+        <div class="notice">KDV ayrımı olmayan @summary.NoLines belge yevmiyeye ve KDV listesine girmez; fatura listesinde tek satır olur.</div>
+    }
+
+    <div class="export-grid">
+        <section class="card">
+            <h2>Tahmini yevmiye</h2>
+            <p class="muted">Her belgenin önerilen kaydı fişlere bölünür (fiş aktarımı). Sütunlar yaygın bir programın veri aktarımı
+                ekranından tahmin edildi; programınızın şablonuna göre <a href="/aktarim-ayarlari">dosya biçimlerinden</a> değiştirin.</p>
+            <Downloads Company="Id" Kind="ExportKind.Journal" Month="summary.Month" IncludeExported="includeExported" />
+        </section>
+        <section class="card">
+            <h2>Fatura listesi</h2>
+            <p class="muted">Belge başına her KDV oranı bir satır: tarih, numara, karşı taraf, matrah, KDV. Muhasebe programının
+                fatura aktarımı için; sütunlar ayarlanabilir.</p>
+            <Downloads Company="Id" Kind="ExportKind.Invoices" Month="summary.Month" IncludeExported="includeExported" />
+        </section>
+        <section class="card">
+            <h2>İndirilecek KDV listesi</h2>
+            <p class="muted">KDV-1 beyannamesi eki: dönemin kayıtlı alışlarından KDV'si indirilenler (@summary.Purchases alış belgesi).
+                Daha önce aktarılanlar da girer.</p>
+            <p class="issue lv-warn">Tevkifatlı faturalarda "Tevkifata Tabi Olmayan…" ve "2 Nolu Beyannamede Ödenen…" sütunlarını elle doldurun.
+                Sütun başlıklarını ve sırasını GİB'in güncel örnek Excel listesiyle karşılaştırın.</p>
+            <Downloads Company="Id" Kind="ExportKind.VatList" Month="summary.Month" IncludeExported="true" />
+        </section>
+    </div>
+
+    <section class="card danger-zone">
+        <h2>Aktarıldı olarak işaretle</h2>
+        <p class="muted">Dosyaları programınıza aldıktan sonra işaretleyin: bu dönemin onaylı belgeleri "Aktarıldı" olur ve bir sonraki
+            yevmiye ile fatura listesine yeniden girmez. Bu sayfa açıldıktan sonra onaylanan belgeler işaretlenmez.</p>
+        <form method="post" @formname="isaretle" @onsubmit="MarkAsync">
+            <AntiforgeryToken />
+            <input type="hidden" name="MarkMonth" value="@ExportEndpoints.Month(summary.Month)" />
+            <input type="hidden" name="Through" value="@seenAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)" />
+            <button type="submit" class="btn-primary btn-inline" disabled="@(summary.Approved == 0)">@summary.Approved belgeyi aktarıldı yap</button>
+        </form>
+    </section>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+
+    private ExportSummary? summary;
+    private bool includeExported;
+    private DateTimeOffset seenAt;
+    private string? error;
+
+    [Parameter] public Guid Id { get; set; }
+    [SupplyParameterFromQuery] private string? Ay { get; set; }
+    [SupplyParameterFromQuery] private int? Dahil { get; set; }
+    [SupplyParameterFromQuery] private int? Isaretlendi { get; set; }
+
+    [SupplyParameterFromForm(FormName = "isaretle")] private string? MarkMonth { get; set; }
+    [SupplyParameterFromForm(FormName = "isaretle")] private string? Through { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        seenAt = Clock.GetUtcNow();
+        includeExported = Dahil == 1;
+        // Varsayılan geçen ay: KDV beyannamesi bir önceki ayın.
+        var month = ExportEndpoints.ParseMonth(MarkMonth ?? Ay) ?? Exports.ThisMonth.AddMonths(-1);
+        summary = await Exports.SummaryAsync(await UserIdAsync(), Id, month, Aborted);
+        if (summary is null) Nav.NotFound();
+    }
+
+    private async Task MarkAsync()
+    {
+        if (summary is null) return;
+        if (!DateTimeOffset.TryParseExact(Through, "O", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var through) || through > seenAt)
+        {
+            error = "Sayfayı yenileyip tekrar deneyin.";
+            return;
+        }
+        var count = await Exports.MarkExportedAsync(await UserIdAsync(), Id, summary.Month, through, Aborted);
+        if (count is null)
+        {
+            Nav.NotFound();
+            return;
+        }
+        Nav.NavigateTo($"/firmalar/{Id}/aktarim?ay={ExportEndpoints.Month(summary.Month)}&isaretlendi={count}");
+    }
+
+    private static string MonthName(DateOnly month) => month.ToString("MMMM yyyy", Tr);
+}

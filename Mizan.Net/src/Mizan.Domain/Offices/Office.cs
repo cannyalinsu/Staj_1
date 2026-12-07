@@ -38,6 +38,22 @@ public sealed class Office
 
     public void Rename(string name) => Name = Text.Required(name, NameMax, "Büro adı");
 
+    /// <summary>Muhasebe programına aktarım biçimleri (JSON, <see cref="Exports.ExportSettings"/>); null: varsayılan.</summary>
+    public string? ExportSettings { get; private set; }
+
+    public Exports.ExportSettings ExportLayouts => Mizan.Domain.Exports.ExportSettings.Decode(ExportSettings);
+
+    /// <summary>Ayar kanonik JSON olarak saklanır (tanınmayan değer saklanmaz); varsayılanla aynıysa null.</summary>
+    public void SetExports(Exports.ExportSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        // Sınır, kanonik hâle getirmeden önce: büyük ayar sessizce varsayılana dönüp eski ayarı silmesin.
+        var raw = settings.Encode();
+        if (raw.Length > Mizan.Domain.Exports.ExportSettings.JsonMax) throw new DomainException("Aktarım ayarı çok büyük; başlıkları ya da hesap eşlemesini kısaltın.");
+        var json = Mizan.Domain.Exports.ExportSettings.Decode(raw).Encode();
+        ExportSettings = json == Mizan.Domain.Exports.ExportSettings.Default.Encode() ? null : json;
+    }
+
     public OfficeRole? RoleOf(Guid userId) => _members.FirstOrDefault(m => m.UserId == userId)?.Role;
 
     public void AddStaff(Guid userId)

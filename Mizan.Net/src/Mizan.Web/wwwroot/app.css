@@ -222,3 +222,18 @@ fieldset.conf-unsure { border-color: #f5b546; }
 fieldset.conf-missing { border-color: #f04438; }
 .legend-marks { display: flex; flex-wrap: wrap; gap: .3rem .75rem; align-items: center; font-size: .9rem; }
 .legend-marks .mark { margin-left: 0; }
+
+/* --- Aktarım --- */
+.export-period { align-items: center; gap: .75rem; flex-wrap: wrap; }
+.export-period input[type=month] { font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 8px; }
+.export-tiles { margin-bottom: 1rem; }
+.export-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.export-grid .card { display: flex; flex-direction: column; }
+.export-grid .issue { display: block; margin-bottom: .75rem; }
+.download-row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: auto; }
+.export-settings h2 { margin-top: 1.75rem; }
+.export-settings h2:first-of-type { margin-top: 0; }
+.column-table { margin-bottom: 1rem; }
+.column-table input:not([type=checkbox]) { font: inherit; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 6px; width: 100%; }
+.column-table input.order { width: 4.5rem; }
+.check-list { display: grid; gap: .35rem; margin-bottom: 1rem; }

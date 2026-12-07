@@ -21,6 +21,10 @@
             {
                 <a class="btn-primary btn-inline" href="/firmalar/@company.Id/kuyruk">Onay kuyruğu</a>
             }
+            @if (company.CanEdit)
+            {
+                <a class="btn-secondary" href="/firmalar/@company.Id/aktarim">Aktarım</a>
+            }
             <a class="btn-secondary" href="/firmalar/@company.Id/kayitlar">Demirbaş, personel, cari</a>
             @if (company.CanEdit)
             {

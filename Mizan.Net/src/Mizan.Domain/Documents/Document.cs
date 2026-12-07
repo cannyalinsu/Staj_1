@@ -187,6 +187,13 @@ public sealed class Document
         Status = DocStatus.Sent;
     }
 
+    /// <summary>Onaylı belge muhasebe programına aktarıldı (aktarım dosyası indirildikten sonra müşavir işaretler).</summary>
+    public void MarkExported()
+    {
+        if (Status != DocStatus.Approved) throw new DomainException("Yalnız onaylı belge aktarıldı olarak işaretlenir.");
+        Status = DocStatus.Exported;
+    }
+
     public void Approve(Guid advisorId, DateTimeOffset now)
     {
         if (Status is not (DocStatus.Sent or DocStatus.Question))

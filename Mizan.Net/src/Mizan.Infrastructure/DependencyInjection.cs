@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<CompanyService>();
         services.AddScoped<DocumentService>();
+        services.AddScoped<Exports.ExportService>();
         services.TryAddSingleton<IDocumentImages, DiskDocumentImages>();
         services.TryAddSingleton<ITextRecognizer, RapidTextRecognizer>();
         services.TryAddSingleton<IDocumentReader, DocumentReader>();

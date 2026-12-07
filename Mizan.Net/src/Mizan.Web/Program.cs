@@ -1,4 +1,5 @@
 using Mizan.Web.Documents;
+using Mizan.Web.Exports;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -70,6 +71,12 @@ builder.Services.AddRateLimiter(options =>
                 http.User.Identity?.IsAuthenticated == true ? "u:" + http.User.UserId() : "ip:" + http.Connection.RemoteIpAddress,
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = uploadsPerMinute, Window = TimeSpan.FromMinutes(1) })
             : RateLimitPartition.GetNoLimiter("sayfa"));
+    // Aktarım dosyası üretmek veritabanı ve bellek ister: kullanıcı başına dakikada sınırlı.
+    var exportsPerMinute = builder.Configuration.GetValue("Aktarim:DakikadaIndirme", 20);
+    options.AddPolicy(Mizan.Web.Exports.ExportEndpoints.RateLimitPolicy, http =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            "u:" + http.User.UserId(),
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = exportsPerMinute, Window = TimeSpan.FromMinutes(1) }));
 });
 
 builder.Services.AddAntiforgery(options => options.Cookie.SecurePolicy = CookieSecurePolicy.Always);
@@ -98,6 +105,7 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 app.MapAccountEndpoints();
 app.MapDocumentImages();
+app.MapExports();
 if (app.Environment.IsDevelopment()) app.MapDemoDocuments();
 
 await app.RunAsync().ConfigureAwait(false);

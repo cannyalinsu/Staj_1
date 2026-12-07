@@ -1,0 +1,19 @@
+@* Liste biçimi seçenekleri: ondalık virgül ve tarih ayracı. Ad, formdaki özellik adına göre kurulur. *@
+<div class="form-grid">
+    <div class="field">
+        <label for="@($"{Id}-dsep")">Tarih ayracı</label>
+        <DateSeparator Id="@($"{Id}-dsep")" Name="@($"{Prefix}DateSeparator")" Value="@DateSeparatorValue" />
+    </div>
+    <div class="field">
+        <span class="field-label">Tutar</span>
+        <label class="choice"><input type="checkbox" name="@($"{Prefix}DecimalComma")" value="true" checked="@DecimalComma" /> Ondalık virgül (1234,50)</label>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Prefix { get; set; } = "";
+    [Parameter] public bool DecimalComma { get; set; }
+    [Parameter] public string? DateSeparatorValue { get; set; }
+
+    private string Id => Prefix.Replace(".", "-", StringComparison.Ordinal);
+}

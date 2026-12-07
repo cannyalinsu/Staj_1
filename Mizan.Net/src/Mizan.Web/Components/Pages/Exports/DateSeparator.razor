@@ -1,0 +1,15 @@
+@* Tarih ayracı seçimi: 09.05.2026, 09/05/2026 ya da 09-05-2026. *@
+<select id="@Id" name="@Name">
+    @foreach (var (value, text) in Options)
+    {
+        <option value="@value" selected="@(value == Value)">@text</option>
+    }
+</select>
+
+@code {
+    private static readonly (string, string)[] Options = [(".", "Nokta (09.05.2026)"), ("/", "Eğik çizgi (09/05/2026)"), ("-", "Tire (09-05-2026)")];
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public string? Value { get; set; }
+}

@@ -21,6 +21,8 @@ internal sealed class OfficeConfiguration : IEntityTypeConfiguration<Office>
     public void Configure(EntityTypeBuilder<Office> b)
     {
         b.Property(o => o.Name).HasMaxLength(Office.NameMax);
+        b.Property(o => o.ExportSettings).HasMaxLength(Domain.Exports.ExportSettings.JsonMax);
+        b.Ignore(o => o.ExportLayouts);
         b.OwnsMany(o => o.Members, m =>
         {
             m.ToTable("OfficeMembers");

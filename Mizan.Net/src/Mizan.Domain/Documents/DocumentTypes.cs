@@ -93,6 +93,34 @@ public static class DocumentTypeRules
     /// <summary>Binek araçla ilgili gider (%70 kuralı adayı).</summary>
     public static bool IsCarExpense(this Category category) => category is Category.Fuel or Category.Transport;
 
+    /// <summary>Belge türünün adı (Flutter DocType.label).</summary>
+    public static string Label(this DocType type) => type switch
+    {
+        DocType.Receipt => "Yazar kasa fişi",
+        DocType.EInvoice => "e-Fatura",
+        DocType.EArchive => "e-Arşiv fatura",
+        DocType.Invoice => "Fatura",
+        DocType.Freelance => "Serbest meslek makbuzu",
+        _ => "Diğer belge",
+    };
+
+    /// <summary>Gider türünün adı (Flutter Category.label).</summary>
+    public static string Label(this Category category) => category switch
+    {
+        Category.Fuel => "Akaryakıt",
+        Category.Transport => "Ulaşım, otopark",
+        Category.Food => "Yemek",
+        Category.Market => "Market, mutfak",
+        Category.Office => "Kırtasiye, ofis",
+        Category.Utility => "Elektrik, su, iletişim",
+        Category.Rent => "Kira",
+        Category.Cargo => "Kargo",
+        Category.Service => "Hizmet alımı",
+        Category.Goods => "Ticari mal",
+        Category.Fixture => "Demirbaş",
+        _ => "Diğer",
+    };
+
     public static string Label(this DocSource source) => source switch
     {
         DocSource.Qr => "Karekoddan okundu",

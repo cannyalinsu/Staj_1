@@ -25,15 +25,8 @@ public static class Labels
         _ => role.ToString(),
     };
 
-    public static string Of(DocType type) => type switch
-    {
-        DocType.Receipt => "Yazar kasa fişi",
-        DocType.EInvoice => "e-Fatura",
-        DocType.EArchive => "e-Arşiv fatura",
-        DocType.Invoice => "Fatura",
-        DocType.Freelance => "Serbest meslek makbuzu",
-        _ => "Diğer belge",
-    };
+
+    public static string Of(DocType type) => type.Label();
 
     /// <summary>Listelerdeki harf rozeti (Flutter sürümüyle aynı).</summary>
     public static string Badge(DocType type) => type switch
@@ -66,21 +59,8 @@ public static class Labels
         _ => "Vadeli",
     };
 
-    public static string Of(Category category) => category switch
-    {
-        Category.Fuel => "Akaryakıt",
-        Category.Transport => "Ulaşım, otopark",
-        Category.Food => "Yemek",
-        Category.Market => "Market, mutfak",
-        Category.Office => "Kırtasiye, ofis",
-        Category.Utility => "Elektrik, su, iletişim",
-        Category.Rent => "Kira",
-        Category.Cargo => "Kargo",
-        Category.Service => "Hizmet alımı",
-        Category.Goods => "Ticari mal",
-        Category.Fixture => "Demirbaş",
-        _ => "Diğer",
-    };
+
+    public static string Of(Category category) => category.Label();
 
     public static string Css(Level level) => level switch
     {

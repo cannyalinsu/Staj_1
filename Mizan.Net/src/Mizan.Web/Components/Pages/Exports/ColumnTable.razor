@@ -1,0 +1,27 @@
+@using Mizan.Web.Exports
+@* Aktarım sütunları: dahil mi, sırası, başlığı. Alanın adı gizli alanda gider. *@
+<table class="grid compact column-table">
+    <thead><tr><th>Dahil</th><th>Alan</th><th>Sıra</th><th>Sütun başlığı</th></tr></thead>
+    <tbody>
+        @for (var i = 0; i < Rows.Count; i++)
+        {
+            var r = Rows[i];
+            var label = Labels(r.Field);
+            <tr>
+                <td>
+                    <input type="hidden" name="@($"{Prefix}[{i}].Field")" value="@r.Field" />
+                    <input type="checkbox" name="@($"{Prefix}[{i}].Include")" value="true" checked="@r.Include" aria-label="@($"{label} dahil")" />
+                </td>
+                <td>@label</td>
+                <td><input class="order" type="number" min="1" max="99" name="@($"{Prefix}[{i}].Order")" value="@r.Order" aria-label="@($"{label} sırası")" /></td>
+                <td><input name="@($"{Prefix}[{i}].Header")" value="@r.Header" maxlength="100" aria-label="@($"{label} başlığı")" /></td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    [Parameter, EditorRequired] public string Prefix { get; set; } = "";
+    [Parameter, EditorRequired] public List<ExportSettingsForm.ColumnInput> Rows { get; set; } = [];
+    [Parameter, EditorRequired] public Func<string, string> Labels { get; set; } = f => f;
+}
