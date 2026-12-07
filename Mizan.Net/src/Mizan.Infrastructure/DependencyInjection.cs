@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.TryAddSingleton<ITextRecognizer, RapidTextRecognizer>();
         services.TryAddSingleton<IDocumentReader, DocumentReader>();
         services.AddScoped<InviteService>();
+        services.AddScoped<Offices.OfficeService>();
         services.AddScoped<Records.RecordService>();
         services.AddScoped<Identity.MemberRegistration>();
         services.AddScoped<Identity.RefreshSessions>();

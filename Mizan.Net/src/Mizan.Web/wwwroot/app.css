@@ -237,3 +237,4 @@ fieldset.conf-missing { border-color: #f04438; }
 .column-table input:not([type=checkbox]) { font: inherit; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 6px; width: 100%; }
 .column-table input.order { width: 4.5rem; }
 .check-list { display: grid; gap: .35rem; margin-bottom: 1rem; }
+.card.narrow { max-width: 32rem; }

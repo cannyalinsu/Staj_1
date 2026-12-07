@@ -3,6 +3,7 @@
 @inherits AppPage
 @inject CompanyService Companies
 @inject InviteService Invites
+@inject Mizan.Infrastructure.Offices.OfficeService Offices
 @inject NavigationManager Nav
 @inject IWebHostEnvironment Env
 
@@ -53,7 +54,7 @@
             <h2>Mükellef daveti</h2>
             @if (invite is not null)
             {
-                <p>Mükellef mobil uygulamada kayıt olurken bu kodu girer:</p>
+                <p>Mükellef mobil uygulamada ya da web'de <strong>Davetle kayıt</strong> sayfasında (hesabı varsa girişten sonra <strong>Davet kodu gir</strong> sayfasında) bu kodu girer:</p>
                 <p class="invite-code num" data-test="davet-kodu">@invite.Code</p>
                 <p class="muted">Tek kullanımlık, @invite.ExpiresAt.ToOffset(TurkeyOffset).ToString("d MMMM yyyy HH:mm", Tr) tarihine kadar geçerli.
                     Kod yalnız şimdi gösterilir; kaybolursa yenisini oluşturun.</p>
@@ -67,6 +68,43 @@
                 <AntiforgeryToken />
                 <button type="submit" class="btn-secondary">@(invite is null ? "Davet kodu oluştur" : "Yeni kod oluştur")</button>
             </form>
+        </section>
+    }
+
+    @if (staff is not null)
+    {
+        <section class="card">
+            <h2>Çalışan ataması</h2>
+            @if (assignMessage is not null) { <div class="notice" role="status">@assignMessage</div> }
+            @if (assignError is not null) { <div class="alert" role="alert">@assignError</div> }
+            @if (staff.Count == 0)
+            {
+                <p class="muted">Büroda çalışan yok. <a href="/buro">Büro</a> sayfasından çalışan davet edin.</p>
+            }
+            else
+            {
+                <p class="muted">Atanan çalışan bu firmayı görür, belgelerini onaylar ve aktarım alır.</p>
+                <form method="post" @formname="atama" @onsubmit="AssignAsync">
+                    <AntiforgeryToken />
+                    <table class="grid">
+                        <thead><tr><th>Çalışan</th><th>E-posta</th><th>Durum</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var s in staff)
+                            {
+                                <tr>
+                                    <td>@s.DisplayName</td>
+                                    <td>@s.Email</td>
+                                    <td>@(s.Assigned ? "Atandı" : "Atanmadı")</td>
+                                    <td class="right">
+                                        <button type="submit" name="Assign" value="@($"{s.UserId}:{(s.Assigned ? 0 : 1)}")"
+                                                class="@(s.Assigned ? "btn-link" : "btn-secondary")">@(s.Assigned ? "Atamayı kaldır" : "Ata")</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </form>
+            }
         </section>
     }
 
@@ -86,13 +124,47 @@
     private CompanyDetail? company;
     private CreatedInvite? invite;
     private string? inviteError;
+    private IReadOnlyList<Mizan.Infrastructure.Offices.CompanyStaff>? staff;
+    private string? assignMessage;
+    private string? assignError;
+
+    [SupplyParameterFromForm(FormName = "atama")] private string? Assign { get; set; }
 
     [Parameter] public Guid Id { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
-        company = await Companies.GetAsync(await UserIdAsync(), Id, Aborted);
+        var userId = await UserIdAsync();
+        company = await Companies.GetAsync(userId, Id, Aborted);
         if (company is null) Nav.NotFound();
+        else if (company.Role == CompanyRole.OfficeOwner) staff = await Offices.CompanyStaffAsync(userId, Id, Aborted);
+    }
+
+    private async Task AssignAsync()
+    {
+        var parts = (Assign ?? "").Split(':');
+        if (parts.Length != 2 || !Guid.TryParse(parts[0], out var staffId) || parts[1] is not ("0" or "1"))
+        {
+            assignError = "Çalışan seçilmedi.";
+            return;
+        }
+        var assigned = parts[1] == "1";
+        try
+        {
+            await Offices.SetAssignmentAsync(await UserIdAsync(), Id, staffId, assigned, Aborted);
+        }
+        catch (CompanyNotFoundException)
+        {
+            Nav.NotFound();
+            return;
+        }
+        catch (Mizan.Domain.DomainException ex)
+        {
+            assignError = ex.Message;
+            return;
+        }
+        staff = await Offices.CompanyStaffAsync(await UserIdAsync(), Id, Aborted);
+        assignMessage = assigned ? "Firma çalışana atandı." : "Atama kaldırıldı.";
     }
 
     private async Task CreateInviteAsync()

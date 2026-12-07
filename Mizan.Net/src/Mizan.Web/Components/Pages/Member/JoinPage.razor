@@ -1,0 +1,74 @@
+@page "/katil"
+@attribute [Authorize]
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(AccountPaths.FormRateLimit)]
+@inherits AppPage
+@using System.ComponentModel.DataAnnotations
+@using Mizan.Domain.Companies
+@using Mizan.Web.Account
+@inject InviteService Invites
+
+<PageTitle>Davet kodu — Mizan</PageTitle>
+
+<h1>Davet kodu gir</h1>
+<p class="muted">Müşavirinizin verdiği mükellef kodu sizi firmaya, büronun verdiği çalışan kodu sizi büroya katar.</p>
+
+@if (joined is not null)
+{
+    <div class="notice" role="status" data-test="katildi">
+        @if (joined.Kind == InviteKind.Company)
+        {
+            <p><strong>@joined.Name</strong> firmasına katıldınız. Belgelerinizi artık bu firmaya gönderebilirsiniz.</p>
+        }
+        else
+        {
+            <p><strong>@joined.Name</strong> bürosuna çalışan olarak katıldınız. Büro sahibi size firma atadığında firmalar listenizde görünür.</p>
+        }
+        <p><a href="/" data-enhance-nav="false">Masaya dön</a></p>
+    </div>
+}
+else
+{
+    @if (error is not null) { <div class="alert" role="alert">@error</div> }
+
+    <section class="card narrow">
+        <EditForm Model="Input" FormName="katil" OnValidSubmit="JoinAsync" method="post" Enhance="false">
+            <DataAnnotationsValidator />
+            <div class="field">
+                <label for="code">Davet kodu</label>
+                <InputText id="code" @bind-Value="Input.Code" autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus />
+                <small class="hint">10 harf/rakam; boşluk ve tire önemsizdir. Kod tek kullanımlık, 7 gün geçerli.</small>
+                <ValidationMessage For="() => Input.Code" />
+            </div>
+            <button type="submit" class="btn-primary btn-inline">Katıl</button>
+        </EditForm>
+    </section>
+}
+
+@code {
+    private JoinedInvite? joined;
+    private string? error;
+
+    [SupplyParameterFromForm]
+    private JoinInput Input { get; set; } = default!;
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task JoinAsync()
+    {
+        try
+        {
+            joined = await Invites.JoinAnyAsync(await UserIdAsync(), Input.Code, Aborted);
+        }
+        catch (Mizan.Domain.DomainException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private sealed class JoinInput
+    {
+        [Required(ErrorMessage = "Davet kodu gerekli.")]
+        [MaxLength(40, ErrorMessage = CompanyInvite.InvalidMessage)]
+        public string Code { get; set; } = "";
+    }
+}

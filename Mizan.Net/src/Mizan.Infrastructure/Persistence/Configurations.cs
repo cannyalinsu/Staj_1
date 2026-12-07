@@ -144,6 +144,20 @@ internal sealed class CompanyInviteConfiguration : IEntityTypeConfiguration<Comp
     }
 }
 
+internal sealed class StaffInviteConfiguration : IEntityTypeConfiguration<StaffInvite>
+{
+    public void Configure(EntityTypeBuilder<StaffInvite> b)
+    {
+        b.Property(i => i.CodeHash).HasMaxLength(64);
+        b.HasIndex(i => i.CodeHash).IsUnique();
+        b.HasIndex(i => new { i.OfficeId, i.ExpiresAt });
+        b.HasOne<Office>().WithMany().HasForeignKey(i => i.OfficeId).OnDelete(DeleteBehavior.Cascade);
+
+        // Aynı kodu aynı anda iki kişi kullanırsa ikincisi reddedilir.
+        b.Property<uint>(CompanyConfiguration.CompanyVersion).IsRowVersion();
+    }
+}
+
 internal sealed class RefreshSessionConfiguration : IEntityTypeConfiguration<Identity.RefreshSession>
 {
     public void Configure(EntityTypeBuilder<Identity.RefreshSession> b)

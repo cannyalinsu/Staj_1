@@ -18,6 +18,7 @@ public sealed class MizanDbContext(DbContextOptions<MizanDbContext> options)
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<CompanyInvite> CompanyInvites => Set<CompanyInvite>();
+    public DbSet<StaffInvite> StaffInvites => Set<StaffInvite>();
     public DbSet<RefreshSession> RefreshSessions => Set<RefreshSession>();
     public DbSet<Mizan.Domain.Records.CompanyRecord> CompanyRecords => Set<Mizan.Domain.Records.CompanyRecord>();
 

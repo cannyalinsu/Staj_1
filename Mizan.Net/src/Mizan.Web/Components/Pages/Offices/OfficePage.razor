@@ -1,0 +1,142 @@
+@page "/buro"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits AppPage
+@using Mizan.Infrastructure.Offices
+@inject OfficeService Offices
+@inject InviteService Invites
+@inject NavigationManager Nav
+
+<PageTitle>Büro — Mizan</PageTitle>
+
+<h1>Büro</h1>
+
+@if (teams.Count == 0)
+{
+    <div class="empty">
+        <p>Büro ekibini büro sahibi yönetir.</p>
+        <p>Size atanan firmalar <a href="/firmalar">Firmalar</a> sayfasında.</p>
+    </div>
+}
+else
+{
+    <p class="muted">Çalışan büroya davet koduyla katılır; firmaları görmesi için firma sayfasından tek tek atarsınız.</p>
+    @if (message is not null) { <div class="notice" role="status">@message</div> }
+    @if (error is not null) { <div class="alert" role="alert">@error</div> }
+
+    @* Satırdaki düğmeler bu formlara form="" özniteliğiyle bağlanır: aynı adlı form sayfada bir kez olmalı. *@
+    <form id="buro-cikar" method="post" @formname="cikar" @onsubmit="RemoveAsync"><AntiforgeryToken /></form>
+    <form id="buro-davet" method="post" @formname="calisan-davet" @onsubmit="InviteAsync"><AntiforgeryToken /></form>
+
+    @foreach (var team in teams)
+    {
+        <section class="card">
+            <h2>@team.Name</h2>
+
+            @if (team.Staff.Count == 0)
+            {
+                <p class="muted">Henüz çalışan yok.</p>
+            }
+            else
+            {
+                <table class="grid">
+                    <thead><tr><th>Çalışan</th><th>E-posta</th><th class="right">Atanan firma</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var s in team.Staff)
+                        {
+                            <tr>
+                                <td>@s.DisplayName</td>
+                                <td>@s.Email</td>
+                                <td class="num right">@s.Companies</td>
+                                <td class="right">
+                                    <button type="submit" form="buro-cikar" name="Remove" value="@($"{team.Id}:{s.UserId}")" class="btn-link">Bürodan çıkar</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            <h3 class="section-title">Çalışan daveti</h3>
+            @if (invite is not null && inviteOffice == team.Id)
+            {
+                <p>Çalışan web'de <strong>Davetle kayıt</strong> sayfasında (hesabı varsa girişten sonra <strong>Davet kodu gir</strong> sayfasında) bu kodu girer:</p>
+                <p class="invite-code num" data-test="calisan-kodu">@invite.Code</p>
+                <p class="muted">Tek kullanımlık, @invite.ExpiresAt.ToOffset(TurkeyOffset).ToString("d MMMM yyyy HH:mm", Tr) tarihine kadar geçerli.
+                    Kod yalnız şimdi gösterilir; kaybolursa yenisini oluşturun.</p>
+            }
+            else
+            {
+                <p class="muted">Kod 7 gün geçerli ve tek kullanımlıktır. Kullanılmamış kod: <span class="num">@team.ActiveInvites</span>.</p>
+            }
+            <button type="submit" form="buro-davet" name="InviteOffice" value="@team.Id" class="btn-secondary">Çalışan davet kodu oluştur</button>
+        </section>
+    }
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    private static readonly TimeSpan TurkeyOffset = TimeSpan.FromHours(3);
+
+    private IReadOnlyList<OfficeTeam> teams = [];
+    private CreatedInvite? invite;
+    private Guid inviteOffice;
+    private string? message;
+    private string? error;
+
+    [SupplyParameterFromForm(FormName = "cikar")] private string? Remove { get; set; }
+    [SupplyParameterFromForm(FormName = "calisan-davet")] private Guid? InviteOffice { get; set; }
+
+    [SupplyParameterFromQuery(Name = "cikarildi")] private string? Removed { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Removed is not null) message = "Çalışan bürodan çıkarıldı; firma atamaları da kaldırıldı.";
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => teams = await Offices.TeamsAsync(await UserIdAsync(), Aborted);
+
+    private async Task RemoveAsync()
+    {
+        var parts = (Remove ?? "").Split(':');
+        if (parts.Length != 2 || !Guid.TryParse(parts[0], out var officeId) || !Guid.TryParse(parts[1], out var staffId))
+        {
+            error = "Çıkarılacak çalışan seçilmedi.";
+            return;
+        }
+        try
+        {
+            await Offices.RemoveStaffAsync(await UserIdAsync(), officeId, staffId, Aborted);
+        }
+        catch (OfficeNotFoundException)
+        {
+            Nav.NotFound();
+            return;
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+            return;
+        }
+        Nav.NavigateTo("/buro?cikarildi=1");
+    }
+
+    private async Task InviteAsync()
+    {
+        if (InviteOffice is not { } officeId) return;
+        try
+        {
+            invite = await Invites.CreateStaffAsync(await UserIdAsync(), officeId, Aborted);
+            inviteOffice = officeId;
+            await LoadAsync();
+        }
+        catch (OfficeNotFoundException)
+        {
+            Nav.NotFound();
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

@@ -7,14 +7,15 @@ using Mizan.Infrastructure.Persistence;
 namespace Mizan.Infrastructure.Identity;
 
 /// <summary>
-/// Mükellef kaydı (mobil): davet kodu olmadan hesap açılmaz. Hesap ve firmaya katılma tek işlemde;
-/// kod arada kullanılırsa hesap da açılmamış olur.
+/// Davetle kayıt: davet kodu olmadan hesap açılmaz. Hesap ve katılma tek işlemde; kod arada kullanılırsa hesap da
+/// açılmamış olur. Mobil yalnız mükellef davetini kabul eder; web çalışan davetini de (<paramref name="staffToo"/>).
 /// </summary>
 public sealed class MemberRegistration(UserManager<AppUser> users, MizanDbContext db, InviteService invites)
 {
-    public async Task<IdentityResult> RegisterAsync(string displayName, string email, string password, string inviteCode, CancellationToken ct)
+    public async Task<IdentityResult> RegisterAsync(string displayName, string email, string password, string inviteCode,
+        CancellationToken ct, bool staffToo = false)
     {
-        if (!await invites.IsUsableAsync(inviteCode, ct).ConfigureAwait(false)) return Invalid();
+        if (!await invites.IsUsableAsync(inviteCode, ct, staffToo).ConfigureAwait(false)) return Invalid();
 
         var user = new AppUser { UserName = email.Trim(), Email = email.Trim(), DisplayName = Text(displayName) };
         await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
@@ -22,7 +23,8 @@ public sealed class MemberRegistration(UserManager<AppUser> users, MizanDbContex
         if (!created.Succeeded) return created;
         try
         {
-            await invites.JoinAsync(user.Id, inviteCode, ct).ConfigureAwait(false);
+            if (staffToo) await invites.JoinAnyAsync(user.Id, inviteCode, ct).ConfigureAwait(false);
+            else await invites.JoinAsync(user.Id, inviteCode, ct).ConfigureAwait(false);
         }
         catch (DomainException)
         {

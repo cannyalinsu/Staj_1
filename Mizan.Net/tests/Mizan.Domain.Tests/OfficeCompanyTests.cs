@@ -92,4 +92,35 @@ public class OfficeCompanyTests
 
         Assert.Throws<DomainException>(() => company.AssignStaff(theirs, theirStaff));
     }
+
+    [Fact]
+    public void CalisanDavetiKisiyiCalisanYaparKodBiter()
+    {
+        var office = Office.Create("Büro", Guid.NewGuid(), Now);
+        var invite = StaffInvite.Create(office.Id, Guid.NewGuid(), "ozet", Now);
+        var staff = Guid.NewGuid();
+
+        invite.Use(office, staff, Now.AddDays(6));
+
+        Assert.Equal(OfficeRole.Staff, office.RoleOf(staff));
+        Assert.Equal(staff, invite.UsedBy);
+        Assert.False(invite.IsUsable(Now.AddDays(6)));
+        var again = Assert.Throws<DomainException>(() => invite.Use(office, Guid.NewGuid(), Now.AddDays(6)));
+        Assert.Equal(CompanyInvite.InvalidMessage, again.Message);
+    }
+
+    [Fact]
+    public void CalisanDavetiSuresiDoluncaYaDaBaskaBurodaGecersiz()
+    {
+        var office = Office.Create("Büro", Guid.NewGuid(), Now);
+        var other = Office.Create("Başka", Guid.NewGuid(), Now);
+        var invite = StaffInvite.Create(office.Id, Guid.NewGuid(), "ozet", Now);
+        var person = Guid.NewGuid();
+
+        Assert.Throws<DomainException>(() => invite.Use(office, person, Now + CompanyInvite.Lifetime));
+        Assert.Throws<DomainException>(() => invite.Use(other, person, Now));
+        Assert.Null(office.RoleOf(person));
+        Assert.Null(other.RoleOf(person));
+        Assert.Null(invite.UsedBy);
+    }
 }
