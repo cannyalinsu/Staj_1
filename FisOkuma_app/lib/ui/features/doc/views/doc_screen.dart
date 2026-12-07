@@ -141,7 +141,9 @@ class _DocScreenState extends State<DocScreen> {
                   title: d.type.label,
                   subtitle: _vm.isNew
                       ? '${d.source.label}. Sarı alanları belgeyle karşılaştır.'
-                      : '${d.source.label} · ${d.status.label}',
+                      : context.read<Ledger>().queued(d.id!)
+                          ? '${d.source.label} · Sırada: bağlantı gelince gönderilir'
+                          : '${d.source.label} · ${d.status.label}',
                   trailing: _vm.isNew || !edit || advisor
                       ? null
                       : IconButton(tooltip: 'Sil', onPressed: _delete, icon: Icon(Icons.delete_outline_rounded, color: p.ink)),

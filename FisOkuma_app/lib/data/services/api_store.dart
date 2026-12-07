@@ -17,6 +17,10 @@ import 'sqlite_store.dart';
 /// Fiş görüntüsü küçültülüp EXIF'i atılarak sunucuya yüklenir; telefondaki kopya yalnız sunucu kabul edince
 /// silinir. Yükleme olmazsa (çevrimdışı, sürüm çakışması) kopya kalır, sonraki eşitlemede yeniden denenir.
 ///
+/// Çevrimdışı: yeni belge sıraya girer (telefonda, istek kimliğiyle) ve bağlantı gelince gönderilir; istek
+/// kimliği sayesinde yanıt kaybolsa da sunucuda çoğalmaz. Son firma ve belge listesi telefonda saklanır,
+/// uygulama ağsız açılsa da görünür. Var olan belgenin düzeltilmesi ve durum değişikliği bağlantı ister.
+///
 /// Belgenin durum değişikliği (gönder, onayla, soru, ret) sunucudaki ayrı uca gider; sunucu durum geçişini
 /// ve yetkiyi denetler. Her belgenin sürümü tutulur: başka cihazdaki değişikliğin üstüne yazılmaz.
 class ApiStore implements LedgerStore {
@@ -43,6 +47,16 @@ class ApiStore implements LedgerStore {
   /// Ayarlar yerel kiple karışmasın diye önekli saklanır; çıkışta silinir.
   static const _prefix = 'api.';
 
+  /// Sıradaki (sunucuya gitmemiş) yeni belgeler: istek kimliği → gövde.
+  static const _queued = '${_prefix}sira.';
+
+  /// Son sunucu yanıtları (ağsız açılış için).
+  static const _cacheMe = '${_prefix}onbellek.ben';
+  static const _cacheDocs = '${_prefix}onbellek.belgeler';
+
+  /// Sıradaki belgenin sürümü yerine geçer.
+  static const _pending = -1;
+
   /// İlk eşitleme bitince tamamlanır (başarısız olsa da).
   Future<void> get firstSync => _first;
 
@@ -52,38 +66,178 @@ class ApiStore implements LedgerStore {
   @override
   Stream<void> get changes => _changes.stream;
 
-  /// Firmaları ve belgeleri sunucudan yeniden okur.
-  Future<void> sync() async {
+  /// Sunucuya henüz gitmemiş belge sayısı.
+  int get queuedCount => _docs.values.where((e) => e.$2 == _pending).length;
+
+  /// Belge sırada mı (bağlantı gelince gönderilecek).
+  bool isQueued(String id) => _docs[id]?.$2 == _pending;
+
+  Future<void>? _running;
+  bool _closed = false;
+
+  /// Gönderilen sıradaki belgenin istek kimliği → sunucu kimliği (açık ekran eski kimlikle kaydederse).
+  final Map<String, String> _sentAs = {};
+
+  /// Önce sıradaki belgeleri gönderir, sonra firmaları ve belgeleri sunucudan yeniden okur. Aynı anda tek
+  /// eşitleme çalışır; ikinci çağrı süreni bekler.
+  Future<void> sync() => _running ??= _sync().whenComplete(() => _running = null);
+
+  /// Süren eşitleme bitene kadar bekler (sıradaki belgeye dokunmadan önce: gönderimle yarışmasın).
+  Future<void> _idle() async {
+    for (var running = _running; running != null; running = _running) {
+      await running;
+    }
+  }
+
+  Future<void> _sync() async {
+    if (_closed) return;
+    if (_companies.isEmpty) _show(await _local.settings(), cached: true); // ağsız açılış: son bilinen hâl
     try {
+      final note = await _flush();
       final me = await _api.call('GET', 'api/ben') as Map<String, dynamic>;
-      final companies = (me['companies'] as List).cast<Map<String, dynamic>>();
-      final docs = <String, (Doc, int)>{};
-      final local = await _local.settings();
-      for (final c in companies) {
-        final rows = await _api.call('GET', 'api/firmalar/${c['id']}/belgeler?adet=500') as List;
-        for (final r in rows.cast<Map<String, dynamic>>()) {
-          final d = _withImage(docFromJson(r), local);
-          docs[d.id!] = (d, (r['version'] as num).toInt());
-        }
+      final rows = <Map<String, dynamic>>[];
+      for (final c in (me['companies'] as List).cast<Map<String, dynamic>>()) {
+        rows.addAll((await _api.call('GET', 'api/firmalar/${c['id']}/belgeler?adet=500') as List).cast<Map<String, dynamic>>());
       }
-      _companies = [for (final c in companies) companyFromJson(c, uid)];
-      _roles
-        ..clear()
-        ..addAll({for (final c in companies) c['id'] as String: c['role'] as String});
-      _docs
-        ..clear()
-        ..addAll(docs);
-      lastError = null;
-      for (final e in local.entries.where((e) => e.key.startsWith('${_prefix}img.')).toList()) {
-        await _pushImage(e.key.substring('${_prefix}img.'.length));
+      if (_closed) return; // arada çıkış yapıldı: silinen önbellek geri yazılmasın
+      // Önbellek sahibiyle saklanır: aynı telefonda giren başka kullanıcı görmez.
+      await _local.setSetting(_cacheMe, jsonEncode({'owner': uid, 'me': me}));
+      await _local.setSetting(_cacheDocs, jsonEncode({'owner': uid, 'rows': rows}));
+      final local = await _local.settings();
+      _show(local, cached: true);
+      lastError = note;
+      for (final key in local.keys.where((k) => k.startsWith('${_prefix}img.')).toList()) {
+        await _pushImage(key.substring('${_prefix}img.'.length));
       }
     } on ApiException catch (e) {
       // Oturum düştüyse ApiClient.onSessionLost uygulamayı yerel kipe döndürür.
       lastError = e.message;
+      if (!_closed) _show(await _local.settings(), cached: false);
     } finally {
       ready = true;
       _emit();
     }
+  }
+
+  /// Önbellekteki kayıt bu kullanıcınınsa içeriği.
+  Object? _cached(Map<String, String> local, String key, String field) => switch (local[key]) {
+    final String raw => switch (jsonDecode(raw)) {
+      {'owner': final String owner} && final Map<String, dynamic> m when owner == uid => m[field],
+      _ => null,
+    },
+    null => null,
+  };
+
+  /// Bellekteki listeyi kurar: [cached] ise sunucunun son yanıtından, değilse eldekinden; sıradakiler eklenir.
+  void _show(Map<String, String> local, {required bool cached}) {
+    if (cached) {
+      if (_cached(local, _cacheMe, 'me') case final Map<String, dynamic> me) {
+        final companies = (me['companies'] as List).cast<Map<String, dynamic>>();
+        _companies = [for (final c in companies) companyFromJson(c, uid)];
+        _roles
+          ..clear()
+          ..addAll({for (final c in companies) c['id'] as String: c['role'] as String});
+      }
+      _docs.clear();
+      if (_cached(local, _cacheDocs, 'rows') case final List rows) {
+        for (final r in rows.cast<Map<String, dynamic>>()) {
+          final d = _withImage(docFromJson(r), local);
+          _docs[d.id!] = (d, (r['version'] as num).toInt());
+        }
+      }
+    }
+    _docs.removeWhere((_, e) => e.$2 == _pending);
+    for (final e in local.entries.where((e) => e.key.startsWith(_queued))) {
+      final d = _withImage(_queuedDoc(e.key.substring(_queued.length), jsonDecode(e.value) as Map<String, dynamic>), local);
+      _docs[d.id!] = (d, _pending);
+    }
+  }
+
+  /// Sıradaki belgeleri gönderir. Ağ yoksa ya da oturum düştüyse durur (hata yukarı gider). Sunucu reddederse
+  /// belge sırada kalır (kullanıcı düzeltir ya da siler); firma artık görülemiyorsa (404) sıradan ve telefondan
+  /// silinir, kullanıcıya söylenir. Kullanıcıya gösterilecek metni döndürür.
+  Future<String?> _flush() async {
+    String? note;
+    final queued = await _local.settings();
+    for (final key in queued.keys.where((k) => k.startsWith(_queued)).toList()) {
+      final requestId = key.substring(_queued.length);
+      final q = jsonDecode(queued[key]!) as Map<String, dynamic>;
+      final String id;
+      try {
+        final created = await _api.call('POST', 'api/firmalar/${q['companyId']}/belgeler', body: {
+          'requestId': requestId,
+          'document': q['document'],
+          'source': q['source'],
+          'submit': q['status'] == DocStatus.sent.name,
+        }) as Map<String, dynamic>;
+        id = created['id'] as String;
+        _sentAs[requestId] = id;
+        await _settle(id, requestId, q);
+      } on ApiException catch (x) {
+        if (x.status == null || x.status == 401) rethrow;
+        if (x.status == 404) {
+          note = 'Erişimin kaldırılan bir firmaya eklenen belge gönderilemedi; telefondan silindi.';
+          final image = (await _local.settings())['${_prefix}img.$requestId'];
+          await _setImage(requestId, null);
+          if (image != null) await deleteFile(image);
+          await _local.setSetting(key, null);
+        } else {
+          note = 'Sıradaki belge gönderilemedi: ${x.message}';
+        }
+        continue;
+      }
+      // Görüntü yolu sunucu kimliğine taşınır, sonra sıradan çıkar (arada kapanırsa yeniden gönderim çoğalmaz).
+      if ((await _local.settings())['${_prefix}img.$requestId'] case final String path) {
+        await _setImage(id, path);
+        await _setImage(requestId, null);
+      }
+      await _local.setSetting(key, null);
+    }
+    return note;
+  }
+
+  /// Aynı istek kimliğiyle önceden oluşmuş belge (yanıtı kaybolan istek) sıradaki son hâle getirilir:
+  /// taslaksa düzeltme yazılır, sıradaki "gönderildi" ise gönderilir. Gönderilmiş belgeye dokunulmaz.
+  Future<void> _settle(String id, String requestId, Map<String, dynamic> q) async {
+    final r = await _api.call('GET', 'api/belgeler/$id') as Map<String, dynamic>;
+    final server = docFromJson(r);
+    if (server.status != DocStatus.draft) return;
+    var version = (r['version'] as num).toInt();
+    final want = _queuedDoc(id, q);
+    if (jsonEncode(fieldsJson(server)) != jsonEncode(fieldsJson(want))) {
+      version = await _version('PUT', 'api/belgeler/$id', {'document': fieldsJson(want), 'version': version});
+    }
+    if (want.status == DocStatus.sent) await _version('POST', 'api/belgeler/$id/gonder', {'version': version});
+  }
+
+  Doc _queuedDoc(String requestId, Map<String, dynamic> q) => docFromJson({
+    ...(q['document'] as Map<String, dynamic>),
+    'id': requestId,
+    'companyId': q['companyId'],
+    'status': q['status'],
+    'source': q['source'],
+    'createdAt': q['createdAt'],
+  });
+
+  /// Yeni belgeyi (ya da sıradakinin düzeltilmiş hâlini) sıraya koyar.
+  Future<void> _enqueue(String requestId, Doc d) async {
+    await _local.setSetting('$_queued$requestId', jsonEncode({
+      'companyId': d.companyId,
+      'document': fieldsJson(d),
+      'source': d.source.name,
+      'status': d.status.name,
+      'createdAt': d.createdAt.toUtc().toIso8601String(),
+    }));
+    await _setImage(requestId, d.imagePath);
+    _docs[requestId] = (_withImage(_queuedDoc(requestId, jsonDecode((await _local.settings())['$_queued$requestId']!) as Map<String, dynamic>),
+        await _local.settings()), _pending);
+    _emit();
+  }
+
+  /// Çıkıştan önce: sıradakileri göndermeyi dener; sırada belge kaldıysa false.
+  Future<bool> flush() async {
+    await sync();
+    return queuedCount == 0;
   }
 
   void _emit() {
@@ -105,20 +259,32 @@ class ApiStore implements LedgerStore {
 
   @override
   Future<String> saveDoc(Doc d) async {
-    var id = d.id!;
+    await _idle();
+    var id = _sentAs[d.id] ?? d.id!;
     final known = _docs[id];
-    if (known == null) {
+    if (known == null || known.$2 == _pending) {
       if (d.status != DocStatus.draft && d.status != DocStatus.sent) {
         throw const ApiException('Yeni belge yalnız taslak ya da gönderilmiş olabilir.');
       }
+      if (known != null) {
+        await _enqueue(id, d); // sıradaki belge düzeltildi: sıradaki gövde güncellenir
+        return id;
+      }
       // Telefonun verdiği kimlik istek kimliği olur (yanıt kaybolursa aynı istek çoğalmaz); belge kimliğini sunucu verir.
-      final created = await _api.call('POST', 'api/firmalar/${d.companyId}/belgeler', body: {
-        'requestId': id,
-        'document': fieldsJson(d),
-        'source': d.source.name,
-        'submit': d.status == DocStatus.sent,
-      }) as Map<String, dynamic>;
-      id = created['id'] as String;
+      try {
+        final created = await _api.call('POST', 'api/firmalar/${d.companyId}/belgeler', body: {
+          'requestId': id,
+          'document': fieldsJson(d),
+          'source': d.source.name,
+          'submit': d.status == DocStatus.sent,
+        }) as Map<String, dynamic>;
+        id = created['id'] as String;
+      } on ApiException catch (e) {
+        if (e.status != null) rethrow; // sunucu reddetti: kullanıcı düzeltsin
+        await _enqueue(id, d); // ağ yok ya da yanıt gelmedi: sırada bekler
+        lastError = 'Bağlantı yok. Belge sırada, bağlantı gelince gönderilir.';
+        return id;
+      }
     } else {
       final (prev, version0) = known;
       var version = version0;
@@ -159,11 +325,17 @@ class ApiStore implements LedgerStore {
 
   @override
   Future<void> deleteDoc(Doc d) async {
-    final known = _docs[d.id];
-    if (known != null) await _api.call('DELETE', 'api/belgeler/${d.id}?surum=${known.$2}');
-    _docs.remove(d.id);
-    final pending = (await _local.settings())['${_prefix}img.${d.id}'];
-    await _setImage(d.id!, null);
+    await _idle(); // sıradaki belge gönderilirken silinirse sunucudaki hâli silinir
+    final id = _sentAs[d.id] ?? d.id!;
+    final known = _docs[id];
+    if (known?.$2 == _pending) {
+      await _local.setSetting('$_queued$id', null);
+    } else if (known != null) {
+      await _api.call('DELETE', 'api/belgeler/$id?surum=${known.$2}');
+    }
+    _docs.remove(id);
+    final pending = (await _local.settings())['${_prefix}img.$id'];
+    await _setImage(id, null);
     if (pending != null) await deleteFile(pending);
   }
 
@@ -191,7 +363,7 @@ class ApiStore implements LedgerStore {
     final key = '${_prefix}img.$id';
     final path = (await _local.settings())[key];
     final known = _docs[id];
-    if (path == null || known == null || known.$1.status.booked) return;
+    if (path == null || known == null || known.$2 == _pending || known.$1.status.booked) return;
     if (!fileExists(path)) return _local.setSetting(key, null);
     final jpeg = await compressForCloud(path);
     if (jpeg == null) return; // okunamayan dosya: kullanıcının kopyası silinmez
@@ -239,6 +411,9 @@ class ApiStore implements LedgerStore {
   /// Çıkışta: bu hesabın telefonda kalan her şeyini siler (ayarlar, fiş görüntüleri, sunucu firmalarına girilmiş
   /// personel/demirbaş/cari). Aynı telefonda giren başka kullanıcı görmez; yerel kipin verisine dokunmaz.
   Future<void> wipe() async {
+    _closed = true;
+    _timer.cancel();
+    await _idle(); // süren eşitleme silinenleri geri yazmasın
     final settings = await _local.settings();
     for (final e in settings.entries.where((e) => e.key.startsWith(_prefix)).toList()) {
       if (e.key.startsWith('${_prefix}img.')) await deleteFile(e.value);
@@ -254,6 +429,7 @@ class ApiStore implements LedgerStore {
 
   @override
   Future<void> close() async {
+    _closed = true;
     _timer.cancel();
     await _changes.close();
   }

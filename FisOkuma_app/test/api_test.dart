@@ -131,6 +131,124 @@ void main() {
     });
   });
 
+  group('çevrimdışı', () {
+    test('ağsız eklenen belge sırada bekler, bağlantı gelince bir kez gönderilir, görüntüsü de gider', () async {
+      final ledger = await signedIn();
+      final photo = jpegFile();
+      server.offline = true;
+
+      final id = await ledger.saveDoc(receipt(status: DocStatus.draft).copyWith(imagePath: () => photo.path));
+      expect((ledger.doc(id)!.status, ledger.queued(id)), (DocStatus.draft, true));
+      expect(server.docs, isEmpty);
+      // Sıradaki belge düzeltilir ve gönderilir (yine ağsız).
+      await ledger.saveDoc(ledger.doc(id)!.copyWith(total: () => 1500, lines: [VatLine.fromGross(10, 1500)]));
+      await ledger.setStatus([id], DocStatus.sent);
+      expect((ledger.doc(id)!.total, ledger.doc(id)!.status), (1500.0, DocStatus.sent));
+
+      server.offline = false;
+      await _store(ledger).sync();
+      await ledger.load();
+
+      expect(server.docs, hasLength(1));
+      final sent = server.docs.values.single;
+      expect((sent['total'], sent['status'], sent['hasImage']), (1500.0, 'sent', true));
+      expect(server.requests.where((r) => r.startsWith('POST api/firmalar')), hasLength(1));
+      expect((ledger.doc(id), ledger.queued(sent['id'] as String), photo.existsSync()), (null, false, false));
+      expect(ledger.doc(sent['id'] as String)!.status, DocStatus.sent);
+    });
+
+    test('uygulama ağsız açılınca son firma ve belge listesi ile sıradakiler görünür', () async {
+      final ledger = await signedIn();
+      final sentId = await ledger.saveDoc(receipt());
+      await _store(ledger).sync();
+      server.offline = true;
+      final queuedId = await ledger.saveDoc(receipt(status: DocStatus.draft, total: 300));
+
+      final reopened = ApiStore(api, local, 'u1', poll: const Duration(hours: 1));
+      addTearDown(reopened.close);
+      await reopened.firstSync;
+      expect((await reopened.companies()).single.id, companyId);
+      expect({for (final d in await reopened.docs()) d.id}, {sentId, queuedId});
+      expect(reopened.isQueued(queuedId), isTrue);
+      expect(reopened.lastError, isNotNull);
+    });
+
+    test('sıradaki belge silinirse hiç gönderilmez; çıkışta sırada belge varsa önce sorulur', () async {
+      final ledger = await signedIn();
+      server.offline = true;
+      final dropped = await ledger.saveDoc(receipt(status: DocStatus.draft));
+      await ledger.deleteDoc(dropped);
+      await ledger.saveDoc(receipt(status: DocStatus.draft, total: 50));
+
+      expect(await ledger.signOut(), isFalse); // sırada belge var, ağ yok
+      server.offline = false;
+      expect(await ledger.signOut(), isTrue); // önce gönderilir, sonra çıkılır
+      expect(server.docs.values.map((d) => d['total']), [50.0]);
+    });
+
+    test('erişimi kalkan firmanın sıradaki belgesi silinir ve söylenir, diğerleri gider', () async {
+      final ledger = await signedIn();
+      final other = server.addCompany('Eski Firma');
+      server.members[other]!.add('u1');
+      await _store(ledger).sync();
+      server.offline = true;
+      final rejected = await ledger.saveDoc(receipt(status: DocStatus.draft).copyWith(companyId: other));
+      final ok = await ledger.saveDoc(receipt(status: DocStatus.draft, total: 70));
+      server.members[other]!.remove('u1'); // müşavir firmadan çıkardı
+      server.offline = false;
+
+      await _store(ledger).sync();
+      expect(server.docs.values.map((d) => d['total']), [70.0]);
+      expect((_store(ledger).isQueued(rejected), _store(ledger).isQueued(ok)), (false, false));
+      expect(_store(ledger).lastError, contains('telefondan silindi'));
+      expect((await local.settings()).keys.where((k) => k.startsWith('api.sira.')), isEmpty);
+      await _store(ledger).sync();
+      expect(_store(ledger).lastError, isNull);
+    });
+
+    test('yanıtı kaybolan ekleme: sıradaki düzeltme ve gönderme yine uygulanır, belge çoğalmaz', () async {
+      final ledger = await signedIn();
+      server.loseNextCreateResponse = true;
+      final id = await ledger.saveDoc(receipt(status: DocStatus.draft));
+      expect((server.docs.length, ledger.queued(id)), (1, true)); // sunucuda taslak oluştu, telefon bilmiyor
+      server.offline = true;
+      await ledger.saveDoc(ledger.doc(id)!.copyWith(total: () => 900, lines: [VatLine.fromGross(10, 900)]));
+      await ledger.setStatus([id], DocStatus.sent);
+      server.offline = false;
+
+      await _store(ledger).sync();
+      final d = server.docs.values.single;
+      expect((d['total'], d['status']), (900.0, 'sent'));
+    });
+
+    test('aynı anda iki eşitleme sıradaki belgeyi bir kez gönderir; gönderilirken silinen belge sunucudan da silinir', () async {
+      final ledger = await signedIn();
+      server.offline = true;
+      final id = await ledger.saveDoc(receipt(status: DocStatus.draft));
+      server.offline = false;
+
+      final a = _store(ledger).sync(), b = _store(ledger).sync();
+      final deleting = ledger.deleteDoc(id); // eski (istek) kimliğiyle, gönderim sürerken
+      await Future.wait([a, b, deleting]);
+
+      expect(server.requests.where((r) => r.startsWith('POST api/firmalar')), hasLength(1));
+      expect(server.docs, isEmpty);
+    });
+
+    test('önbellek başka kullanıcınınsa ağsız açılışta gösterilmez', () async {
+      final ledger = await signedIn();
+      await ledger.saveDoc(receipt());
+      await _store(ledger).sync();
+      server.offline = true;
+
+      final other = ApiStore(api, local, 'u2', poll: const Duration(hours: 1));
+      addTearDown(other.close);
+      await other.firstSync;
+      expect(await other.companies(), isEmpty);
+      expect(await other.docs(), isEmpty);
+    });
+  });
+
   group('şifre yenileme', () {
     test('e-postadaki kodla yeni şifre; eski oturumlar düşer', () async {
       await api.login('mehmet@ornek.com', 'uzun-bir-sifre');

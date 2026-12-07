@@ -63,6 +63,9 @@ class Ledger extends ChangeNotifier {
   /// Mizan sunucusuna bağlı (Firestore değil).
   bool get api => _store is ApiStore;
 
+  /// Belge sunucuya gitmeyi bekliyor (çevrimdışı eklendi).
+  bool queued(String id) => switch (_store) { final ApiStore s => s.isQueued(id), _ => false };
+
   @visibleForTesting
   LedgerStore get storeForTest => _store;
   String? get uid => _auth?.user?.uid;
@@ -133,6 +136,7 @@ class Ledger extends ChangeNotifier {
   Future<bool> signOut({bool force = false}) async {
     final s = _store;
     if (!force && s is FirestoreStore && !await s.flush()) return false;
+    if (!force && s is ApiStore && !await s.flush()) return false;
     await _local.setSetting('mode', null);
     await _use(_local);
     // Sunucu kipinde bu telefondaki kişisel veri ağ isteğinden önce silinir (uygulama arada kapanırsa kalmasın).

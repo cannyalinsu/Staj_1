@@ -26,6 +26,9 @@ class FakeMizanApi {
   /// Sunucuya ulaşılamıyor gibi davran.
   bool offline = false;
 
+  /// Bir sonraki belge ekleme sunucuya ulaşır ama yanıtı kaybolur (zaman aşımı gibi).
+  bool loseNextCreateResponse = false;
+
   /// Görüntü yüklemesini sunucu hatasıyla reddet.
   bool failImages = false;
 
@@ -147,6 +150,10 @@ class FakeMizanApi {
           'createdAt': '2026-12-07T09:00:00+00:00',
           'version': ++_version,
         });
+        if (loseNextCreateResponse) {
+          loseNextCreateResponse = false;
+          throw http.ClientException('yanıt kayboldu');
+        }
         return _json(201, {'id': id});
     }
 
