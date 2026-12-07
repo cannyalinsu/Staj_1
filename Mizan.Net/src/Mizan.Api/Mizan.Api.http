@@ -1,0 +1,4 @@
+@Mizan.Api_HostAddress = http://localhost:5180
+
+GET {{Mizan.Api_HostAddress}}/health
+Accept: application/json
