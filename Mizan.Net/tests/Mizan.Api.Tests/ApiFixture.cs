@@ -131,6 +131,14 @@ public sealed class ApiFixture : IAsyncLifetime
         return (await r.Content.ReadFromJsonAsync<T>(Json, Ct))!;
     }
 
+    public static async Task<T> SendJsonAsync<T>(HttpClient client, HttpMethod method, string url, object body)
+    {
+        using var request = new HttpRequestMessage(method, new Uri(url, UriKind.Relative)) { Content = JsonContent.Create(body, body.GetType(), options: Json) };
+        using var r = await client.SendAsync(request, Ct);
+        Assert.True(r.IsSuccessStatusCode, $"{url}: {(int)r.StatusCode} {await r.Content.ReadAsStringAsync(Ct)}");
+        return (await r.Content.ReadFromJsonAsync<T>(Json, Ct))!;
+    }
+
     public static async Task<HttpStatusCode> SendAsync(HttpClient client, HttpMethod method, string url, object? body = null)
     {
         using var request = new HttpRequestMessage(method, new Uri(url, UriKind.Relative));

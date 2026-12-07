@@ -295,4 +295,48 @@ public class DocumentRulesTests
         Assert.Throws<DomainException>(() => Document.Create(Guid.Empty, User, (DocSource)3, Data(), Now));
         Assert.Throws<DomainException>(() => Doc().Update(Data() with { Type = (DocType)7 }));
     }
+
+    [Fact]
+    public void FaturaKalemleriDenetlenirBirimVarsayilanAdet()
+    {
+        var doc = Doc(Data() with
+        {
+            Items = [new InvoiceItem("  Danışmanlık  ", 2m, "", 1500m, 20)],
+            PartyAddress = " Moda Cad. 1 ",
+            PartyTaxOffice = "Kadıköy",
+        });
+        Assert.Equal(new InvoiceItem("Danışmanlık", 2m, "Adet", 1500m, 20), Assert.Single(doc.Items));
+        Assert.Equal(("Moda Cad. 1", "Kadıköy"), (doc.PartyAddress, doc.PartyTaxOffice));
+
+        Assert.Throws<DomainException>(() => Doc(Data() with { Items = [new InvoiceItem("A", 0m, "Adet", 1m, 20)] }));
+        Assert.Throws<DomainException>(() => Doc(Data() with { Items = [new InvoiceItem("A", 1m, "Adet", -1m, 20)] }));
+        Assert.Throws<DomainException>(() => Doc(Data() with { Items = [new InvoiceItem("A", 1m, "Adet", 1m, 101)] }));
+        Assert.Throws<DomainException>(() => Doc(Data() with { Items = [new InvoiceItem(" ", 1m, "Adet", 1m, 20)] }));
+        Assert.Throws<DomainException>(() => Doc(Data() with { Items = [.. Enumerable.Repeat(new InvoiceItem("A", 1m, "Adet", 1m, 20), 101)] }));
+    }
+
+    [Fact]
+    public void HataliDuzeltmeBelgeyiYariDegistirmez()
+    {
+        var doc = Doc();
+        Assert.Throws<DomainException>(() => doc.Update(Data() with { PartyName = "Yeni ad", Items = [new InvoiceItem("", 1m, "Adet", 1m, 20)] }));
+        Assert.NotEqual("Yeni ad", doc.PartyName);
+    }
+
+    [Fact]
+    public void YalnizTaslakSilinir()
+    {
+        var doc = Doc();
+        doc.EnsureDeletable();
+        doc.Submit();
+        Assert.Throws<DomainException>(doc.EnsureDeletable);
+    }
+
+    [Fact]
+    public void IstemciKimligiKullanilirBosKimlikReddedilir()
+    {
+        var id = Guid.NewGuid();
+        Assert.Equal(id, Document.Create(Guid.Empty, User, DocSource.Ocr, Data(), Now, id).Id);
+        Assert.Throws<DomainException>(() => Document.Create(Guid.Empty, User, DocSource.Ocr, Data(), Now, Guid.Empty));
+    }
 }

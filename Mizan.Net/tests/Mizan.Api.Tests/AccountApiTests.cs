@@ -27,6 +27,7 @@ public class AccountApiTests(ApiFixture api)
         Assert.Equal("Ayşe Yılmaz", me.DisplayName);
         var company = Assert.Single(me.Companies);
         Assert.Equal((companyId, CompanyRole.OfficeOwner), (company.Id, company.Role));
+        Assert.Equal((false, "", "", "Yılmaz Müşavirlik"), (company.HasCar, company.Address, company.TaxOffice, company.OfficeName));
 
         // Enum'lar Flutter'daki adlarla metin olarak gider.
         var raw = await client.GetStringAsync(new Uri("/api/ben", UriKind.Relative), Ct);

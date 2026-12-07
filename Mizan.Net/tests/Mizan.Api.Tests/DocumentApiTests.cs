@@ -36,26 +36,73 @@ public class DocumentApiTests(ApiFixture api)
             var inbox = await GetAsync<JsonElement>(owner, $"/api/firmalar/{companyId}/kuyruk");
             var row = Assert.Single(inbox.GetProperty("waiting").EnumerateArray());
             Assert.Equal(created.Id, row.GetProperty("id").GetGuid());
-            Assert.Equal(HttpStatusCode.NoContent, await SendAsync(owner, HttpMethod.Post, $"/api/belgeler/{created.Id}/soru",
+            Assert.Equal(HttpStatusCode.OK, await SendAsync(owner, HttpMethod.Post, $"/api/belgeler/{created.Id}/soru",
                 new NoteRequest("Tutar 1.250 olmalı", row.GetProperty("version").GetUInt32())));
 
             // Mükellef soruyu görür, düzeltir, yeniden gönderir.
             var asked = Assert.Single(await GetAsync<List<DocumentDto>>(member, $"/api/firmalar/{companyId}/belgeler?durum=question"));
             Assert.Equal("Tutar 1.250 olmalı", asked.Note);
-            Assert.Equal(HttpStatusCode.NoContent, await SendAsync(member, HttpMethod.Put, $"/api/belgeler/{created.Id}",
+            Assert.Equal(HttpStatusCode.OK, await SendAsync(member, HttpMethod.Put, $"/api/belgeler/{created.Id}",
                 new UpdateDocumentRequest(Fields(1250m), asked.Version)));
             var fixedDoc = await GetAsync<DocumentDto>(member, $"/api/belgeler/{created.Id}");
-            Assert.Equal(HttpStatusCode.NoContent, await SendAsync(member, HttpMethod.Post, $"/api/belgeler/{created.Id}/gonder",
+            Assert.Equal(HttpStatusCode.OK, await SendAsync(member, HttpMethod.Post, $"/api/belgeler/{created.Id}/gonder",
                 new VersionRequest(fixedDoc.Version)));
 
             // Müşavir onaylar; mükellef sonucu görür.
             var sent = await GetAsync<DocumentDto>(owner, $"/api/belgeler/{created.Id}");
             Assert.Equal(DocStatus.Sent, sent.Status);
             Assert.NotEmpty(sent.Entries!);
-            Assert.Equal(HttpStatusCode.NoContent, await SendAsync(owner, HttpMethod.Post, $"/api/belgeler/{created.Id}/onay",
+            Assert.Equal(HttpStatusCode.OK, await SendAsync(owner, HttpMethod.Post, $"/api/belgeler/{created.Id}/onay",
                 new VersionRequest(sent.Version)));
             var done = await GetAsync<DocumentDto>(member, $"/api/belgeler/{created.Id}");
             Assert.Equal((DocStatus.Approved, 1250m), (done.Status, done.Total));
+        }
+    }
+
+    [Fact]
+    public async Task FaturaKalemleriGidipGelirTaslakSilinir()
+    {
+        var (owner, member, companyId) = await SeedAsync();
+        using (owner)
+        using (member)
+        {
+            var id = Guid.NewGuid();
+            var fields = Fields() with
+            {
+                Direction = Direction.Sale, Type = DocType.EArchive,
+                Items = [new InvoiceItemDto("Danışmanlık", 2m, null, 500m, 20)], PartyAddress = "Moda Cad. 1", PartyTaxOffice = "Kadıköy",
+            };
+            var request = new CreateDocumentRequest(fields, DocSource.Manual, Submit: false, Id: id);
+            Assert.Equal(id, (await PostAsync<CreatedResponse>(member, $"/api/firmalar/{companyId}/belgeler", request)).Id);
+            Assert.Equal(id, (await PostAsync<CreatedResponse>(member, $"/api/firmalar/{companyId}/belgeler", request)).Id);   // tekrar deneme
+
+            var doc = Assert.Single(await GetAsync<List<DocumentDto>>(member, $"/api/firmalar/{companyId}/belgeler"));
+            Assert.Equal(new InvoiceItemDto("Danışmanlık", 2m, "Adet", 500m, 20), Assert.Single(doc.Items));
+            Assert.Equal(("Moda Cad. 1", "Kadıköy"), (doc.PartyAddress, doc.PartyTaxOffice));
+
+            var updated = await SendJsonAsync<VersionResponse>(member, HttpMethod.Put, $"/api/belgeler/{id}", new UpdateDocumentRequest(fields with { PartyTaxOffice = "Üsküdar" }, doc.Version));
+            Assert.NotEqual(doc.Version, updated.Version);
+            Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(member, HttpMethod.Delete, $"/api/belgeler/{id}?surum={doc.Version}"));
+            Assert.Equal(HttpStatusCode.NoContent, await SendAsync(member, HttpMethod.Delete, $"/api/belgeler/{id}?surum={updated.Version}"));
+            Assert.Empty(await GetAsync<List<DocumentDto>>(member, $"/api/firmalar/{companyId}/belgeler"));
+        }
+    }
+
+    [Fact]
+    public async Task GonderilmisBelgeSilinemezBaskasininkiBulunamaz()
+    {
+        var (owner, member, companyId) = await SeedAsync();
+        var (_, otherMember, _) = await SeedAsync();
+        using (owner)
+        using (member)
+        using (otherMember)
+        {
+            var doc = await PostAsync<CreatedResponse>(member, $"/api/firmalar/{companyId}/belgeler", new CreateDocumentRequest(Fields(), DocSource.Qr, true));
+            var v = (await GetAsync<DocumentDto>(member, $"/api/belgeler/{doc.Id}")).Version;
+
+            Assert.Equal(HttpStatusCode.NotFound, await SendAsync(otherMember, HttpMethod.Delete, $"/api/belgeler/{doc.Id}?surum={v}"));
+            Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(member, HttpMethod.Delete, $"/api/belgeler/{doc.Id}?surum={v}"));
+            Assert.Equal(DocStatus.Sent, (await GetAsync<DocumentDto>(owner, $"/api/belgeler/{doc.Id}")).Status);
         }
     }
 

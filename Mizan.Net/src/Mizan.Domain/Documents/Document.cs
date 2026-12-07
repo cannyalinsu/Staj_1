@@ -15,7 +15,13 @@ public sealed record DocumentData(
     decimal? Total,
     Payment Payment,
     Category Category,
-    IReadOnlyCollection<string>? Uncertain = null);
+    IReadOnlyCollection<string>? Uncertain = null,
+    IReadOnlyList<InvoiceItem>? Items = null,
+    string? PartyAddress = null,
+    string? PartyTaxOffice = null);
+
+/// <summary>Uygulamada kesilen satış faturasının kalemi (okunan belgelerde yok).</summary>
+public sealed record InvoiceItem(string Name, decimal Qty, string Unit, decimal Price, int Rate);
 
 /// <summary>
 /// Fiş ya da fatura (alış ya da satış). Okunan değerler olduğu gibi saklanır (eksik/hatalı olabilir);
@@ -28,6 +34,11 @@ public sealed class Document
     public const int EttnMax = 36;
     public const int NoteMax = 1000;
     public const int MaxLines = 10;
+    public const int MaxItems = 100;
+    public const int ItemNameMax = 200;
+    public const int UnitMax = 20;
+    public const int AddressMax = 300;
+    public const int TaxOfficeMax = 100;
 
     /// <summary>numeric(18,2) sığar; gerçek bir fişte görülmeyecek kadar büyük tutarı reddeder.</summary>
     public const decimal MaxAmount = 999_999_999_999.99m;
@@ -38,6 +49,7 @@ public sealed class Document
 
     private List<VatLine> _lines = [];
     private List<string> _uncertain = [];
+    private List<InvoiceItem> _items = [];
 
     private Document(Guid id, Guid companyId, Guid createdBy, DocSource source, DateTimeOffset createdAt)
     {
@@ -80,6 +92,11 @@ public sealed class Document
     /// <summary>Okumada emin olunmayan alanlar: seller, taxId, date, number, total, lines.</summary>
     public IReadOnlyList<string> Uncertain => _uncertain;
 
+    /// <summary>Uygulamada kesilen faturanın kalemleri ve alıcı adresi (okunan belgelerde boş).</summary>
+    public IList<InvoiceItem> Items => _items.AsReadOnly();
+    public string? PartyAddress { get; private set; }
+    public string? PartyTaxOffice { get; private set; }
+
     public Guid CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -96,10 +113,12 @@ public sealed class Document
 
     public string Title => !string.IsNullOrWhiteSpace(PartyName) ? PartyName : IsSale ? "Satış" : TypeTitle(Type);
 
-    public static Document Create(Guid companyId, Guid createdBy, DocSource source, DocumentData data, DateTimeOffset now)
+    /// <param name="id">İstemcinin verdiği kimlik (mobil tekrar denemede aynı belge iki kez eklenmesin); yoksa yenisi.</param>
+    public static Document Create(Guid companyId, Guid createdBy, DocSource source, DocumentData data, DateTimeOffset now, Guid? id = null)
     {
         if (!Enum.IsDefined(source)) throw new DomainException("Bilinmeyen kaynak.");
-        var doc = new Document(Guid.CreateVersion7(now), companyId, createdBy, source, now);
+        if (id == Guid.Empty) throw new DomainException("Belge kimliği boş olamaz.");
+        var doc = new Document(id ?? Guid.CreateVersion7(now), companyId, createdBy, source, now);
         doc.Apply(data);
         return doc;
     }
@@ -114,6 +133,12 @@ public sealed class Document
         if (Status == DocStatus.Sent)
             throw new DomainException("Müşavire gönderilmiş belge değiştirilemez; soru ya da ret gelirse düzeltilir.");
         Apply(data);
+    }
+
+    /// <summary>Yalnız taslak silinir: müşavire gitmiş belge firmanın kaydıdır (VUK saklama yükümlülüğü).</summary>
+    public void EnsureDeletable()
+    {
+        if (Status != DocStatus.Draft) throw new DomainException("Yalnız taslak silinebilir; gönderilmiş belge firmanın kaydıdır.");
     }
 
     /// <summary>Mükellef müşavire gönderir; soruya yanıt ya da düzeltilmiş ret de yeniden gönderilir.</summary>
@@ -173,6 +198,22 @@ public sealed class Document
         if (data.Total < 0) throw new DomainException("Toplam eksi olamaz.");
         if (data.Total > MaxAmount) throw new DomainException("Tutar çok büyük.");
         if (data.Uncertain?.Any(k => !UncertainKeys.Contains(k)) == true) throw new DomainException("Bilinmeyen alan adı.");
+        var items = data.Items ?? [];
+        if (items.Count > MaxItems) throw new DomainException($"En çok {MaxItems} fatura kalemi olabilir.");
+        foreach (var item in items)
+        {
+            if (item.Rate is < 0 or > 100) throw new DomainException("KDV oranı 0 ile 100 arasında olmalı.");
+            if (item.Qty <= 0 || item.Price < 0) throw new DomainException("Miktar sıfırdan büyük, fiyat eksi olmayan bir sayı olmalı.");
+            if (item.Qty * item.Price > MaxAmount) throw new DomainException("Tutar çok büyük.");
+        }
+        // Metinler önce denetlenir: hata olursa belge yarı değişmiş kalmasın.
+        List<InvoiceItem> cleanItems = [.. items.Select(i => i with
+        {
+            Name = Text.Required(i.Name, ItemNameMax, "Kalem adı"),
+            Unit = Text.Optional(i.Unit, UnitMax, "Birim") is { Length: > 0 } unit ? unit : "Adet",
+        })];
+        var address = Optional(data.PartyAddress, AddressMax, "Adres");
+        var taxOffice = Optional(data.PartyTaxOffice, TaxOfficeMax, "Vergi dairesi");
 
         Direction = data.Direction;
         Type = data.Type;
@@ -188,6 +229,9 @@ public sealed class Document
         Payment = data.Payment;
         Category = data.Category;
         _uncertain = [.. (data.Uncertain ?? []).Distinct(StringComparer.Ordinal)];
+        _items = cleanItems;
+        PartyAddress = address;
+        PartyTaxOffice = taxOffice;
     }
 
     private static string? Optional(string? value, int max, string what)

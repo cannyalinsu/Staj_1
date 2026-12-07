@@ -29,8 +29,8 @@ public static class DocumentApi
         api.MapPost("/firmalar/{companyId:guid}/belgeler", async (Guid companyId, CreateDocumentRequest request,
             ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
         {
-            var id = await docs.CreateAsync(user.UserId(), companyId, request.Source, request.Document.ToData(), request.Submit, http.RequestAborted)
-                .ConfigureAwait(false);
+            var id = await docs.CreateAsync(user.UserId(), companyId, request.Source, request.Document.ToData(), request.Submit, http.RequestAborted,
+                request.Id).ConfigureAwait(false);
             return TypedResults.Created($"/api/belgeler/{id}", new CreatedResponse(id));
         });
 
@@ -41,13 +41,19 @@ public static class DocumentApi
 
         api.MapPut("/belgeler/{id:guid}", async (Guid id, UpdateDocumentRequest request, ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
         {
-            await docs.UpdateAsync(user.UserId(), id, request.Document.ToData(), request.Version, http.RequestAborted).ConfigureAwait(false);
-            return TypedResults.NoContent();
+            var version = await docs.UpdateAsync(user.UserId(), id, request.Document.ToData(), request.Version, http.RequestAborted).ConfigureAwait(false);
+            return TypedResults.Ok(new VersionResponse(version));
         });
 
         api.MapPost("/belgeler/{id:guid}/gonder", async (Guid id, VersionRequest request, ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
         {
-            await docs.SubmitAsync(user.UserId(), id, request.Version, http.RequestAborted).ConfigureAwait(false);
+            var version = await docs.SubmitAsync(user.UserId(), id, request.Version, http.RequestAborted).ConfigureAwait(false);
+            return TypedResults.Ok(new VersionResponse(version));
+        });
+
+        api.MapDelete("/belgeler/{id:guid}", async (Guid id, uint surum, ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
+        {
+            await docs.DeleteAsync(user.UserId(), id, surum, http.RequestAborted).ConfigureAwait(false);
             return TypedResults.NoContent();
         });
 
@@ -65,20 +71,20 @@ public static class DocumentApi
 
         api.MapPost("/belgeler/{id:guid}/onay", async (Guid id, VersionRequest request, ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
         {
-            await docs.ApproveOneAsync(user.UserId(), id, request.Version, http.RequestAborted).ConfigureAwait(false);
-            return TypedResults.NoContent();
+            var version = await docs.ApproveOneAsync(user.UserId(), id, request.Version, http.RequestAborted).ConfigureAwait(false);
+            return TypedResults.Ok(new VersionResponse(version));
         });
 
         api.MapPost("/belgeler/{id:guid}/soru", async (Guid id, NoteRequest request, ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
         {
-            await docs.AskAsync(user.UserId(), id, request.Note, request.Version, http.RequestAborted).ConfigureAwait(false);
-            return TypedResults.NoContent();
+            var version = await docs.AskAsync(user.UserId(), id, request.Note, request.Version, http.RequestAborted).ConfigureAwait(false);
+            return TypedResults.Ok(new VersionResponse(version));
         });
 
         api.MapPost("/belgeler/{id:guid}/ret", async (Guid id, NoteRequest request, ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
         {
-            await docs.RejectAsync(user.UserId(), id, request.Note, request.Version, http.RequestAborted).ConfigureAwait(false);
-            return TypedResults.NoContent();
+            var version = await docs.RejectAsync(user.UserId(), id, request.Note, request.Version, http.RequestAborted).ConfigureAwait(false);
+            return TypedResults.Ok(new VersionResponse(version));
         });
 
         return api;

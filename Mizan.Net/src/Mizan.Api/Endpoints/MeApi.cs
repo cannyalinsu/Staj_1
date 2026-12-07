@@ -15,7 +15,7 @@ public static class MeApi
             if (user is null) return Results.Unauthorized();
             var rows = await companies.ListAsync(user.Id, null, http.RequestAborted).ConfigureAwait(false);
             return Results.Ok(new MeResponse(user.Id, user.DisplayName, user.Email ?? "",
-                [.. rows.Select(r => new CompanyDto(r.Id, r.Name, r.TaxId, r.BookType, r.Role))]));
+                [.. rows.Select(r => new CompanyDto(r.Id, r.Name, r.TaxId, r.BookType, r.Role, r.HasCar, r.Address, r.TaxOffice, r.OfficeName))]));
         });
 
         api.MapPost("/davetler/katil", async (JoinRequest request, ClaimsPrincipal principal, InviteService invites, HttpContext http) =>

@@ -161,24 +161,25 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
 
     /// <summary>Okunanı düzeltir (taslak, soru ya da ret durumunda; kuralı belge koyar).</summary>
     /// <exception cref="DocumentNotFoundException">Belge yok ya da görülemiyor.</exception>
-    public Task UpdateAsync(Guid userId, Guid documentId, DocumentData data, uint version, CancellationToken ct) =>
+    /// <returns>Yeni sürüm (sonraki değişiklikte verilir).</returns>
+    public Task<uint> UpdateAsync(Guid userId, Guid documentId, DocumentData data, uint version, CancellationToken ct) =>
         ChangeAsync(userId, documentId, version, advisorOnly: false, (d, _) => d.Update(data), ct);
 
     /// <summary>Müşavire gönderir (taslak, ya da soru/ret sonrası düzeltilmiş belge).</summary>
     /// <exception cref="DocumentNotFoundException">Belge yok ya da görülemiyor.</exception>
-    public Task SubmitAsync(Guid userId, Guid documentId, uint version, CancellationToken ct) =>
+    public Task<uint> SubmitAsync(Guid userId, Guid documentId, uint version, CancellationToken ct) =>
         ChangeAsync(userId, documentId, version, advisorOnly: false, (d, _) => d.Submit(), ct);
 
     /// <exception cref="DocumentNotFoundException">Belge yok, görülemiyor ya da kullanıcı müşavir değil.</exception>
-    public Task AskAsync(Guid userId, Guid documentId, string note, uint version, CancellationToken ct) =>
+    public Task<uint> AskAsync(Guid userId, Guid documentId, string note, uint version, CancellationToken ct) =>
         DecideAsync(userId, documentId, version, (d, now) => d.Ask(userId, note, now), ct);
 
     /// <exception cref="DocumentNotFoundException">Belge yok, görülemiyor ya da kullanıcı müşavir değil.</exception>
-    public Task RejectAsync(Guid userId, Guid documentId, string note, uint version, CancellationToken ct) =>
+    public Task<uint> RejectAsync(Guid userId, Guid documentId, string note, uint version, CancellationToken ct) =>
         DecideAsync(userId, documentId, version, (d, now) => d.Reject(userId, note, now), ct);
 
     /// <exception cref="DocumentNotFoundException">Belge yok, görülemiyor ya da kullanıcı müşavir değil.</exception>
-    public Task ApproveOneAsync(Guid userId, Guid documentId, uint version, CancellationToken ct) =>
+    public Task<uint> ApproveOneAsync(Guid userId, Guid documentId, uint version, CancellationToken ct) =>
         DecideAsync(userId, documentId, version, (d, now) => d.Approve(userId, now), ct);
 
     /// <summary>
@@ -186,22 +187,52 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
     /// doğrudan müşavir kuyruğuna girer.
     /// </summary>
     /// <exception cref="CompanyNotFoundException">Firma görülemiyor.</exception>
-    public async Task<Guid> CreateAsync(Guid userId, Guid companyId, DocSource source, DocumentData data, bool submit, CancellationToken ct)
+    /// <param name="id">İstemcinin verdiği kimlik. Aynı kullanıcı aynı firmaya aynı kimlikle yeniden gönderirse
+    /// (yanıt yolda kaybolmuş tekrar denemesi) belge ikinci kez eklenmez, var olanın kimliği döner.</param>
+    public async Task<Guid> CreateAsync(Guid userId, Guid companyId, DocSource source, DocumentData data, bool submit, CancellationToken ct,
+        Guid? id = null)
     {
         await EnsureVisibleAsync(userId, companyId, ct).ConfigureAwait(false);
+        if (id is { } given && await db.Documents.AsNoTracking().Where(d => d.Id == given)
+                .Select(d => new { d.CompanyId, d.CreatedBy }).SingleOrDefaultAsync(ct).ConfigureAwait(false) is { } existing)
+        {
+            return existing.CompanyId == companyId && existing.CreatedBy == userId
+                ? given
+                : throw new DomainException("Bu kimlikle başka bir belge var.");
+        }
 
-        var doc = Document.Create(companyId, userId, source, data, clock.GetUtcNow());
+        var doc = Document.Create(companyId, userId, source, data, clock.GetUtcNow(), id);
         if (submit) doc.Submit();
         db.Documents.Add(doc);
         await SaveAsync(ct).ConfigureAwait(false);
         return doc.Id;
     }
 
-    private Task DecideAsync(Guid userId, Guid documentId, uint version, Action<Document, DateTimeOffset> decide, CancellationToken ct) =>
+    private Task<uint> DecideAsync(Guid userId, Guid documentId, uint version, Action<Document, DateTimeOffset> decide, CancellationToken ct) =>
         ChangeAsync(userId, documentId, version, advisorOnly: true, decide, ct);
 
-    private async Task ChangeAsync(Guid userId, Guid documentId, uint version, bool advisorOnly,
+    /// <summary>Taslağı siler (firmayı gören herkes; gönderilmiş belge silinmez).</summary>
+    /// <exception cref="DocumentNotFoundException">Belge yok ya da görülemiyor.</exception>
+    public async Task DeleteAsync(Guid userId, Guid documentId, uint version, CancellationToken ct)
+    {
+        var doc = await TrackedAsync(userId, documentId, version, advisorOnly: false, ct).ConfigureAwait(false);
+        doc.EnsureDeletable();
+        db.Documents.Remove(doc);
+        await SaveAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task<uint> ChangeAsync(Guid userId, Guid documentId, uint version, bool advisorOnly,
         Action<Document, DateTimeOffset> change, CancellationToken ct)
+    {
+        var doc = await TrackedAsync(userId, documentId, version, advisorOnly, ct).ConfigureAwait(false);
+        change(doc, clock.GetUtcNow());
+        await SaveAsync(ct).ConfigureAwait(false);
+        // Npgsql kaydettikten sonra yeni xmin'i geri okur.
+        return db.Entry(doc).Property<uint>(CompanyConfiguration.CompanyVersion).CurrentValue;
+    }
+
+    /// <summary>Belgeyi yetki ve sürüm denetimiyle yükler.</summary>
+    private async Task<Document> TrackedAsync(Guid userId, Guid documentId, uint version, bool advisorOnly, CancellationToken ct)
     {
         var doc = await db.Documents.SingleOrDefaultAsync(d => d.Id == documentId, ct).ConfigureAwait(false)
             ?? throw new DocumentNotFoundException();
@@ -215,8 +246,7 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
         var stored = db.Entry(doc).Property<uint>(CompanyConfiguration.CompanyVersion);
         if (stored.CurrentValue != version) throw Changed();
         stored.OriginalValue = version;
-        change(doc, clock.GetUtcNow());
-        await SaveAsync(ct).ConfigureAwait(false);
+        return doc;
     }
 
     private async Task EnsureVisibleAsync(Guid userId, Guid companyId, CancellationToken ct)
@@ -256,6 +286,11 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
         catch (DbUpdateConcurrencyException)
         {
             throw Changed();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+        {
+            // Aynı istemci kimliğiyle eşzamanlı iki ekleme: ikincisi tekrar denerse var olanı bulur.
+            throw new DomainException("Bu kimlikle başka bir belge var.");
         }
     }
 

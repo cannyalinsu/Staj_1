@@ -17,7 +17,7 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207102609_YenilemeOturumlari";
+    public override string LastMigrationId => "20261207103502_FaturaKalemleri";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -235,6 +235,10 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(50)
                     .HasColumnType("character varying(50)");
 
+                b.Property<string>("PartyAddress")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
                 b.Property<string>("PartyName")
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)");
@@ -242,6 +246,10 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("PartyTaxId")
                     .HasMaxLength(11)
                     .HasColumnType("character varying(11)");
+
+                b.Property<string>("PartyTaxOffice")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
                 b.Property<string>("Payment")
                     .IsRequired()
@@ -286,6 +294,27 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("ZNo")
                     .HasMaxLength(50)
                     .HasColumnType("character varying(50)");
+
+                b.ComplexCollection(typeof(List<Dictionary<string, object>>), "Items", "Mizan.Domain.Documents.Document.Items#InvoiceItem", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<string>("Name")
+                            .IsRequired();
+
+                        b1.Property<decimal>("Price");
+
+                        b1.Property<decimal>("Qty");
+
+                        b1.Property<int>("Rate");
+
+                        b1.Property<string>("Unit")
+                            .IsRequired();
+
+                        b1
+                            .ToJson("Items")
+                            .HasColumnType("jsonb");
+                    });
 
                 b.ComplexCollection(typeof(List<Dictionary<string, object>>), "Lines", "Mizan.Domain.Documents.Document.Lines#VatLine", b1 =>
                     {

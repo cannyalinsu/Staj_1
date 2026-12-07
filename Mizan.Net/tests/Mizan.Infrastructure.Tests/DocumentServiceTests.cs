@@ -286,4 +286,49 @@ public class DocumentServiceTests(PostgresFixture postgres)
         await Assert.ThrowsAsync<CompanyNotFoundException>(() =>
             Service().CreateAsync(w.Client, w.OtherCompany, DocSource.Manual, Data(), submit: true, Ct));
     }
+
+    [Fact]
+    public async Task AyniIstemciKimligiyleTekrarGonderimCogaltmaz()
+    {
+        var w = await SeedAsync();
+        var id = Guid.NewGuid();
+        Assert.Equal(id, await Service().CreateAsync(w.Client, w.Company, DocSource.Ocr, Data(), submit: true, Ct, id));
+        Assert.Equal(id, await Service().CreateAsync(w.Client, w.Company, DocSource.Ocr, Data(), submit: true, Ct, id));
+        Assert.Single(await Service().ListAsync(w.Client, w.Company, null, 10, Ct));
+
+        // Başka kullanıcı ya da başka firma aynı kimliği kullanamaz (var olan belge sızmaz, ezilmez).
+        await Assert.ThrowsAsync<DomainException>(() => Service().CreateAsync(w.Owner, w.Company, DocSource.Ocr, Data(), true, Ct, id));
+        await Assert.ThrowsAsync<DomainException>(() => Service().CreateAsync(w.Owner, w.OtherCompany, DocSource.Ocr, Data(), true, Ct, id));
+    }
+
+    [Fact]
+    public async Task DegisiklikYeniSurumuDondurur()
+    {
+        var w = await SeedAsync();
+        var id = await Service().CreateAsync(w.Client, w.Company, DocSource.Ocr, Data(), submit: false, Ct);
+        var v1 = (await Service().GetAsync(w.Owner, id, Ct))!.Version;
+
+        var v2 = await Service().UpdateAsync(w.Client, id, Data(1300m), v1, Ct);
+        var v3 = await Service().SubmitAsync(w.Client, id, v2, Ct);
+        var v4 = await Service().AskAsync(w.Staff, id, "Fiş okunmuyor", v3, Ct);
+
+        Assert.Equal(v4, (await Service().GetAsync(w.Owner, id, Ct))!.Version);
+        Assert.Equal(4, new[] { v1, v2, v3, v4 }.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task TaslakSilinirGonderilmisSilinmez()
+    {
+        var w = await SeedAsync();
+        var draft = await Service().CreateAsync(w.Client, w.Company, DocSource.Manual, Data(), submit: false, Ct);
+        var sent = await Service().CreateAsync(w.Client, w.Company, DocSource.Manual, Data(), submit: true, Ct);
+        var rows = (await Service().ListAsync(w.Client, w.Company, null, 10, Ct)).ToDictionary(r => r.Document.Id, r => r.Version);
+
+        await Assert.ThrowsAsync<DocumentNotFoundException>(() => Service().DeleteAsync(w.Stranger, draft, rows[draft], Ct));
+        await Assert.ThrowsAsync<DomainException>(() => Service().DeleteAsync(w.Client, draft, rows[draft] + 1, Ct));
+        await Assert.ThrowsAsync<DomainException>(() => Service().DeleteAsync(w.Client, sent, rows[sent], Ct));
+        await Service().DeleteAsync(w.Client, draft, rows[draft], Ct);
+
+        Assert.Equal(sent, Assert.Single(await Service().ListAsync(w.Client, w.Company, null, 10, Ct)).Document.Id);
+    }
 }

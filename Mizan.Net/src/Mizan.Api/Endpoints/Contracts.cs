@@ -19,23 +19,32 @@ public sealed record JoinResponse(Guid CompanyId);
 
 public sealed record InviteResponse(string Code, DateTimeOffset ExpiresAt);
 
-public sealed record CompanyDto(Guid Id, string Name, string TaxId, BookType BookType, CompanyRole Role);
+public sealed record CompanyDto(Guid Id, string Name, string TaxId, BookType BookType, CompanyRole Role,
+    bool HasCar, string Address, string TaxOffice, string? OfficeName);
 
 public sealed record MeResponse(Guid Id, string DisplayName, string Email, IReadOnlyList<CompanyDto> Companies);
 
 public sealed record VatLineDto(int Rate, decimal Base, decimal Vat);
 
+public sealed record InvoiceItemDto(string Name, decimal Qty, string? Unit, decimal Price, int Rate);
+
+/// <summary>Değişiklikten sonraki sürüm: istemci bir sonraki değişiklikte bunu gönderir.</summary>
+public sealed record VersionResponse(uint Version);
+
 /// <summary>Belgenin düzenlenebilir alanları.</summary>
 public sealed record DocumentFields(
     Direction Direction, DocType Type, string? PartyName, string? PartyTaxId, string? BuyerTaxId,
     string? Number, string? ZNo, string? Ettn, DateOnly? Date, IReadOnlyList<VatLineDto>? Lines,
-    decimal? Total, Payment Payment, Category Category, IReadOnlyList<string>? Uncertain)
+    decimal? Total, Payment Payment, Category Category, IReadOnlyList<string>? Uncertain,
+    IReadOnlyList<InvoiceItemDto>? Items = null, string? PartyAddress = null, string? PartyTaxOffice = null)
 {
     public DocumentData ToData() => new(Direction, Type, PartyName, PartyTaxId, BuyerTaxId, Number, ZNo, Ettn, Date,
-        [.. (Lines ?? []).Select(l => new VatLine(l.Rate, l.Base, l.Vat))], Total, Payment, Category, Uncertain);
+        [.. (Lines ?? []).Select(l => new VatLine(l.Rate, l.Base, l.Vat))], Total, Payment, Category, Uncertain,
+        [.. (Items ?? []).Select(i => new InvoiceItem(i.Name, i.Qty, i.Unit ?? "", i.Price, i.Rate))], PartyAddress, PartyTaxOffice);
 }
 
-public sealed record CreateDocumentRequest(DocumentFields Document, DocSource Source, bool Submit);
+/// <param name="Id">İstemcinin ürettiği kimlik (isteğe bağlı): yanıt kaybolup yeniden gönderilirse belge çoğalmaz.</param>
+public sealed record CreateDocumentRequest(DocumentFields Document, DocSource Source, bool Submit, Guid? Id = null);
 
 public sealed record UpdateDocumentRequest(DocumentFields Document, uint Version);
 
@@ -58,12 +67,14 @@ public sealed record DocumentDto(
     string? PartyName, string? PartyTaxId, string? BuyerTaxId, string? Number, string? ZNo, string? Ettn,
     DateOnly? Date, IReadOnlyList<VatLineDto> Lines, decimal? Total, Payment Payment, Category Category,
     string? Note, IReadOnlyList<string> Uncertain, DateTimeOffset CreatedAt, uint Version,
+    IReadOnlyList<InvoiceItemDto> Items, string? PartyAddress, string? PartyTaxOffice,
     IReadOnlyList<IssueDto>? Issues = null, IReadOnlyList<EntryDto>? Entries = null)
 {
     public static DocumentDto From(Document d, uint version) => new(
         d.Id, d.CompanyId, d.Direction, d.Type, d.Status, d.Source, d.PartyName, d.PartyTaxId, d.BuyerTaxId,
         d.Number, d.ZNo, d.Ettn, d.Date, [.. d.Lines.Select(l => new VatLineDto(l.Rate, l.Base, l.Vat))],
-        d.Total, d.Payment, d.Category, d.Note, [.. d.Uncertain], d.CreatedAt, version);
+        d.Total, d.Payment, d.Category, d.Note, [.. d.Uncertain], d.CreatedAt, version,
+        [.. d.Items.Select(i => new InvoiceItemDto(i.Name, i.Qty, i.Unit, i.Price, i.Rate))], d.PartyAddress, d.PartyTaxOffice);
 
     public static DocumentDto From(DocumentView v) => From(v.Document, v.Version) with
     {

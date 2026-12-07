@@ -21,7 +21,8 @@ public enum CompanyRole
     Member,
 }
 
-public sealed record CompanyRow(Guid Id, string Name, string TaxId, BookType BookType, string? OfficeName, CompanyRole Role);
+public sealed record CompanyRow(Guid Id, string Name, string TaxId, BookType BookType, string? OfficeName, CompanyRole Role,
+    bool HasCar, string Address, string TaxOffice);
 
 public sealed record CompanyDetail(
     Guid Id, string Name, string TaxId, BookType BookType, bool HasCar, string Address, string TaxOffice,
@@ -51,7 +52,8 @@ public sealed class CompanyService(MizanDbContext db, TimeProvider clock)
     public async Task<IReadOnlyList<CompanyRow>> ListAsync(Guid userId, string? search, CancellationToken ct)
     {
         var rows = await VisibleWithRole(userId)
-            .Select(x => new { x.Company.Id, x.Company.Name, x.Company.TaxId, x.Company.BookType, OfficeName = x.Company.Office!.Name, x.Role })
+            .Select(x => new { x.Company.Id, x.Company.Name, x.Company.TaxId, x.Company.BookType, OfficeName = x.Company.Office!.Name, x.Role,
+                x.Company.HasCar, x.Company.Address, x.Company.TaxOffice })
             .ToListAsync(ct).ConfigureAwait(false);
 
         var term = search?.Trim() ?? "";
@@ -60,7 +62,7 @@ public sealed class CompanyService(MizanDbContext db, TimeProvider clock)
                 || Tr.IndexOf(r.Name, term, CompareOptions.IgnoreCase) >= 0
                 || r.TaxId.Contains(term, StringComparison.Ordinal))
             .OrderBy(r => r.Name, StringComparer.Create(CultureInfo.GetCultureInfo("tr-TR"), ignoreCase: true))
-            .Select(r => new CompanyRow(r.Id, r.Name, r.TaxId, r.BookType, r.OfficeName, r.Role))
+            .Select(r => new CompanyRow(r.Id, r.Name, r.TaxId, r.BookType, r.OfficeName, r.Role, r.HasCar, r.Address, r.TaxOffice))
             .ToList();
     }
 

@@ -99,6 +99,9 @@ internal sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
         // KDV satırları belgeyle birlikte okunur/yazılır; ayrı tabloya gerek yok.
         b.ComplexCollection(d => d.Lines, l => l.ToJson());
         b.PrimitiveCollection(d => d.Uncertain).HasField("_uncertain");
+        b.ComplexCollection(d => d.Items, i => i.ToJson());
+        b.Property(d => d.PartyAddress).HasMaxLength(Document.AddressMax);
+        b.Property(d => d.PartyTaxOffice).HasMaxLength(Document.TaxOfficeMax);
 
         // VUK saklama süresi: firma silinmek istenirse belgeler sessizce gitmez.
         b.HasOne<Company>().WithMany().HasForeignKey(d => d.CompanyId).OnDelete(DeleteBehavior.Restrict);
