@@ -1,0 +1,132 @@
+@page "/belgelerim"
+@attribute [Authorize]
+@inherits AppPage
+@inject CompanyService Companies
+@inject DocumentService Documents
+@using Mizan.Domain.Documents
+@using Mizan.Infrastructure.Documents
+
+<PageTitle>Belgelerim — Mizan</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Belgelerim</h1>
+        <p class="muted">@(company?.Name ?? "Yüklediğiniz ve elle girdiğiniz belgeler")</p>
+    </div>
+    <div class="actions">
+        <a class="btn-primary btn-inline" href="/belge-yukle">Belge yükle</a>
+        <a class="btn-secondary" href="/belgelerim/yeni">Elle gir</a>
+    </div>
+</div>
+
+@if (Gonderildi == 1) { <div class="notice" role="status">Belge müşavirinize gönderildi.</div> }
+@if (Silindi == 1) { <div class="notice" role="status">Taslak silindi.</div> }
+
+@if (companies is { Count: 0 })
+{
+    <div class="empty"><p>Henüz bir firmaya bağlı değilsiniz. Müşavirinizden davet kodu isteyin.</p></div>
+}
+else if (rows is not null && company is not null)
+{
+    @if (companies!.Count > 1)
+    {
+        <form method="get" class="toolbar">
+            <label for="firma" class="sr-only">Firma</label>
+            <select id="firma" name="firma" class="select-inline">
+                @foreach (var c in companies)
+                {
+                    <option value="@c.Id" selected="@(c.Id == company.Id)">@c.Name</option>
+                }
+            </select>
+            <input type="hidden" name="durum" value="@filter" />
+            <button type="submit" class="btn-secondary">Göster</button>
+        </form>
+    }
+
+    <nav class="tabs" aria-label="Durum">
+        @foreach (var (slug, title) in Filters)
+        {
+            <a href="@Link(slug)" class="@(slug == filter ? "tab active" : "tab")" aria-current="@(slug == filter ? "page" : null)">@title</a>
+        }
+    </nav>
+
+    @if (rows.Count == 0)
+    {
+        <div class="empty">
+            <p>@(filter == "tumu" ? "Henüz belge yok." : "Bu durumda belge yok.")</p>
+            @if (filter == "tumu") { <p><a href="/belge-yukle">İlk belgenizi yükleyin</a> ya da <a href="/belgelerim/yeni">elle girin</a>.</p> }
+        </div>
+    }
+    else
+    {
+        <table class="grid">
+            <thead><tr><th>Belge</th><th>Tarih</th><th>Tür</th><th class="right">Toplam</th><th>Durum</th><th>Müşavirin notu</th></tr></thead>
+            <tbody>
+                @foreach (var r in rows)
+                {
+                    var d = r.Document;
+                    <tr>
+                        <td><span class="doc-badge">@Labels.Badge(d.Type)</span> <a href="/belgelerim/@d.Id">@d.Title</a>
+                            @if (d.HasFile) { <span class="muted file-mark">· @d.FileKind.Extension().TrimStart('.').ToUpperInvariant()</span> }</td>
+                        <td class="num">@Labels.Date(d.Date)</td>
+                        <td>@Labels.Of(d.Direction)</td>
+                        <td class="num right">@Labels.Amount(d.Total)</td>
+                        <td><span class="status status-@d.Status.ToString().ToLowerInvariant()">@Labels.Of(d.Status)</span></td>
+                        <td>@d.Note</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (rows.Count == Limit)
+        {
+            <p class="muted list-note">Son @Limit belge gösteriliyor.</p>
+        }
+    }
+}
+
+@code {
+    private const int Limit = 200;
+
+    private static readonly (string Slug, string Title)[] Filters =
+    [
+        ("tumu", "Tümü"), ("taslak", "Taslak"), ("duzeltilecek", "Yanıt bekleyen"), ("musavirde", "Müşavirde"), ("onaylanan", "Onaylanan"),
+    ];
+
+    private IReadOnlyList<CompanyRow>? companies;
+    private CompanyRow? company;
+    private IReadOnlyList<DocumentRow>? rows;
+    private string filter = "tumu";
+
+    [SupplyParameterFromQuery] private Guid? Firma { get; set; }
+    [SupplyParameterFromQuery] private string? Durum { get; set; }
+    [SupplyParameterFromQuery] private int? Gonderildi { get; set; }
+    [SupplyParameterFromQuery] private int? Silindi { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var userId = await UserIdAsync();
+        companies = await Companies.ListAsync(userId, null, Aborted);
+        if (companies.Count == 0) return;
+        company = companies.FirstOrDefault(c => c.Id == Firma) ?? companies[0];
+        filter = Filters.Any(f => f.Slug == Durum) ? Durum! : "tumu";
+        DocStatus[] statuses = filter switch
+        {
+            "taslak" => [DocStatus.Draft],
+            "duzeltilecek" => [DocStatus.Question, DocStatus.Rejected],
+            "musavirde" => [DocStatus.Sent],
+            "onaylanan" => [DocStatus.Approved, DocStatus.Exported],
+            _ => [],
+        };
+        try
+        {
+            rows = await Documents.ListByStatusAsync(userId, company.Id, statuses, Limit, Aborted);
+        }
+        catch (CompanyNotFoundException)
+        {
+            rows = [];
+        }
+    }
+
+    private string Link(string slug) =>
+        companies!.Count > 1 ? $"/belgelerim?firma={company!.Id}&durum={slug}" : $"/belgelerim?durum={slug}";
+}

@@ -24,7 +24,8 @@ builder.Services.AddAuthentication(options =>
     options.DefaultScheme = IdentityConstants.ApplicationScheme;
     options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
 }).AddIdentityCookies();
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AppPolicies.Advisor, policy => policy.RequireAuthenticatedUser().RequireClaim(AppClaimsFactory.AdvisorClaim));
 
 builder.Services.AddIdentityCore<AppUser>(IdentityRules.Configure)
     .AddEntityFrameworkStores<MizanDbContext>()
@@ -42,7 +43,8 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.SameSite = SameSiteMode.Lax;
     options.LoginPath = AccountPaths.Login;
     options.LogoutPath = AccountPaths.Logout;
-    options.AccessDeniedPath = AccountPaths.Login;
+    // Mükellef müşavir ekranını açarsa kendi masasına döner.
+    options.AccessDeniedPath = "/";
     options.ExpireTimeSpan = TimeSpan.FromHours(8);
     options.SlidingExpiration = true;
 });
@@ -59,6 +61,14 @@ builder.Services.AddRateLimiter(options =>
             ? RateLimitPartition.GetFixedWindowLimiter(
                 http.Connection.RemoteIpAddress?.ToString() ?? "bilinmiyor",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = formPostsPerMinute, Window = TimeSpan.FromMinutes(1) })
+            : RateLimitPartition.GetNoLimiter("sayfa"));
+    // Belge yükleme ve kaydetme: kullanıcı başına (aynı büroda NAT arkasındaki mükellefler birbirini kısmasın).
+    var uploadsPerMinute = builder.Configuration.GetValue("Belge:DakikadaYukleme", 30);
+    options.AddPolicy(UploadLimits.RateLimitPolicy, http =>
+        HttpMethods.IsPost(http.Request.Method)
+            ? RateLimitPartition.GetFixedWindowLimiter(
+                http.User.Identity?.IsAuthenticated == true ? "u:" + http.User.UserId() : "ip:" + http.Connection.RemoteIpAddress,
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = uploadsPerMinute, Window = TimeSpan.FromMinutes(1) })
             : RateLimitPartition.GetNoLimiter("sayfa"));
 });
 
@@ -78,9 +88,9 @@ if (!app.Environment.IsDevelopment())
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
 
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();   // kimlikten sonra: yükleme sınırı kullanıcı başına
 app.UseAntiforgery();
 
 app.MapStaticAssets();

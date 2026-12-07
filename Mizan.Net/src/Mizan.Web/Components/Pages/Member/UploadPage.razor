@@ -1,0 +1,111 @@
+@page "/belge-yukle"
+@attribute [Authorize]
+@attribute [Microsoft.AspNetCore.Mvc.RequestSizeLimit(UploadLimits.RequestBytes)]
+@attribute [Microsoft.AspNetCore.Mvc.RequestFormLimits(MultipartBodyLengthLimit = UploadLimits.RequestBytes)]
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(UploadLimits.RateLimitPolicy)]
+@inherits AppPage
+@inject CompanyService Companies
+@inject DocumentService Documents
+@inject NavigationManager Nav
+@using Mizan.Domain.Documents
+@using Mizan.Infrastructure.Documents
+
+<PageTitle>Belge yükle — Mizan</PageTitle>
+
+<nav class="crumbs"><a href="/belgelerim">Belgelerim</a> / Belge yükle</nav>
+<h1>Belge yükle</h1>
+<p class="muted">Fişin fotoğrafını, e-fatura PDF'ini ya da XML'ini seçin. Ardından bilgileri kontrol edip müşavirinize gönderin.</p>
+
+@if (companies is { Count: 0 })
+{
+    <div class="empty"><p>Henüz bir firmaya bağlı değilsiniz. Müşavirinizden davet kodu isteyin.</p></div>
+}
+else if (companies is not null)
+{
+    <form method="post" @formname="yukle" @onsubmit="UploadAsync" enctype="multipart/form-data" class="form-card upload">
+        <AntiforgeryToken />
+        @if (error is not null)
+        {
+            <div class="alert" role="alert">@error</div>
+        }
+
+        @if (companies.Count == 1)
+        {
+            <input type="hidden" name="Firma" value="@companies[0].Id" />
+        }
+        else
+        {
+            <div class="field">
+                <label for="firma">Firma</label>
+                <select id="firma" name="Firma">
+                    @foreach (var c in companies)
+                    {
+                        <option value="@c.Id" selected="@(c.Id == Firma)">@c.Name</option>
+                    }
+                </select>
+            </div>
+        }
+
+        <div class="field">
+            <span class="field-label">Belge</span>
+            <div class="choice-row">
+                <label class="choice"><input type="radio" name="Yon" value="@Direction.Purchase" checked="@(Yon != Direction.Sale)" /> Alış (gider)</label>
+                <label class="choice"><input type="radio" name="Yon" value="@Direction.Sale" checked="@(Yon == Direction.Sale)" /> Satış (gelir)</label>
+            </div>
+        </div>
+
+        <div class="field">
+            <label for="dosya">Dosya</label>
+            <input id="dosya" type="file" name="Dosya" accept="@DocumentFile.Accept" required />
+            <small class="hint">JPEG ya da PNG en çok 2 MB, PDF en çok 5 MB, XML (e-Fatura, e-Arşiv) en çok 2 MB.
+                Fotoğraftaki konum ve cihaz bilgisi silinir.</small>
+        </div>
+
+        <div class="form-actions">
+            <a class="btn-secondary" href="/belgelerim/yeni">Dosyasız, elle gir</a>
+            <button type="submit" class="btn-primary btn-inline">Yükle ve devam et</button>
+        </div>
+    </form>
+}
+
+@code {
+    private IReadOnlyList<CompanyRow>? companies;
+    private string? error;
+
+    [SupplyParameterFromForm(FormName = "yukle")] private Guid? Firma { get; set; }
+    [SupplyParameterFromForm(FormName = "yukle")] private Direction? Yon { get; set; }
+    [SupplyParameterFromForm(FormName = "yukle")] private IFormFile? Dosya { get; set; }
+
+    protected override async Task OnInitializedAsync() =>
+        companies = await Companies.ListAsync(await UserIdAsync(), null, Aborted);
+
+    private async Task UploadAsync()
+    {
+        if (Dosya is null || Dosya.Length == 0)
+        {
+            error = "Bir dosya seçin.";
+            return;
+        }
+        if (Firma is not { } companyId || companies?.Any(c => c.Id == companyId) != true)
+        {
+            error = "Firma seçin.";
+            return;
+        }
+        try
+        {
+            if (Dosya.Length > DocumentFile.MaxBytes) throw new DomainException("Dosya çok büyük. En çok 5 MB (görüntü ve XML 2 MB).");
+            var data = await UploadLimits.ReadAsync(Dosya, Aborted);
+            var file = DocumentFile.Read(Dosya.FileName, data);
+            var id = await Documents.CreateWithFileAsync(await UserIdAsync(), companyId, Yon ?? Direction.Purchase, file, Aborted);
+            Nav.NavigateTo($"/belgelerim/{id}?yuklendi=1");
+        }
+        catch (CompanyNotFoundException)
+        {
+            error = "Firma seçin.";
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

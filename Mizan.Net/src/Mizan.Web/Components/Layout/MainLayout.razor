@@ -8,10 +8,19 @@
 
         <div class="nav-group">Genel</div>
         <NavLink class="nav-item" href="/" Match="NavLinkMatch.All">Masa</NavLink>
-        <NavLink class="nav-item" href="/kuyruk">Onay kuyruğu</NavLink>
+        <AuthorizeView Policy="@AppPolicies.Advisor">
+            <Authorized>
+                <NavLink class="nav-item" href="/kuyruk">Onay kuyruğu</NavLink>
 
-        <div class="nav-group">Mükellefler</div>
-        <NavLink class="nav-item" href="/firmalar">Firmalar</NavLink>
+                <div class="nav-group">Mükellefler</div>
+                <NavLink class="nav-item" href="/firmalar">Firmalar</NavLink>
+            </Authorized>
+            <NotAuthorized>
+                <div class="nav-group">Belgeler</div>
+                <NavLink class="nav-item" href="/belge-yukle">Belge yükle</NavLink>
+                <NavLink class="nav-item" href="/belgelerim">Belgelerim</NavLink>
+            </NotAuthorized>
+        </AuthorizeView>
     </nav>
 
     <div class="workspace">

@@ -75,6 +75,10 @@ public sealed class CompanyService(MizanDbContext db, TimeProvider clock)
                 EF.Property<uint>(x.Company, CompanyConfiguration.CompanyVersion)))
             .SingleOrDefaultAsync(ct).ConfigureAwait(false);
 
+    /// <summary>Kullanıcı bir müşavir bürosunun sahibi ya da çalışanı mı (web'de müşavir ekranlarını görür).</summary>
+    public Task<bool> IsAdvisorAsync(Guid userId, CancellationToken ct) =>
+        db.Offices.AnyAsync(o => o.Members.Any(m => m.UserId == userId), ct);
+
     /// <summary>Kullanıcının sahibi olduğu bürolar: yalnız bunlara firma ekleyebilir.</summary>
     public async Task<IReadOnlyList<OfficeChoice>> OwnedOfficesAsync(Guid userId, CancellationToken ct) =>
         await db.Offices

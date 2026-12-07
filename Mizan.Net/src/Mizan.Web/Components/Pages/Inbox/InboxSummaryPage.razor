@@ -1,5 +1,5 @@
 @page "/kuyruk"
-@attribute [Authorize]
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
 @inherits AppPage
 @inject DocumentService Documents
 @using Mizan.Infrastructure.Documents

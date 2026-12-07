@@ -1,5 +1,5 @@
 @page "/firmalar/{Id:guid}/kuyruk"
-@attribute [Authorize]
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
 @inherits AppPage
 @inject DocumentService Documents
 @inject NavigationManager Nav

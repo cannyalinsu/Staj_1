@@ -84,6 +84,8 @@ internal sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
         b.Property(d => d.Source).HasConversion<string>().HasMaxLength(20);
         b.Property(d => d.Payment).HasConversion<string>().HasMaxLength(20);
         b.Property(d => d.Category).HasConversion<string>().HasMaxLength(20);
+        // Eski kayıtlar (yalnız JPEG yüklenebiliyordu) Jpeg sayılır.
+        b.Property(d => d.FileKind).HasConversion<string>().HasMaxLength(10).HasDefaultValue(FileKind.Jpeg).HasSentinel((FileKind)(-1));
         b.Property(d => d.PartyName).HasMaxLength(Document.PartyNameMax);
         b.Property(d => d.PartyTaxId).HasMaxLength(11);
         b.Property(d => d.BuyerTaxId).HasMaxLength(11);

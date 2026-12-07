@@ -1,5 +1,5 @@
 @page "/firmalar/{Id:guid}/kayitlar/{Tur?}"
-@attribute [Authorize]
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
 @inherits AppPage
 @inject CompanyService Companies
 @inject RecordService Records

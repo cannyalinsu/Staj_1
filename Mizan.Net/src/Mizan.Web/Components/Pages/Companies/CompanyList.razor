@@ -1,5 +1,5 @@
 @page "/firmalar"
-@attribute [Authorize]
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
 @inherits AppPage
 @inject CompanyService Companies
 

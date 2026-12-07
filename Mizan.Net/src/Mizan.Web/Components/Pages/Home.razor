@@ -3,38 +3,116 @@
 @inherits AppPage
 @inject CompanyService Companies
 @inject Mizan.Infrastructure.Documents.DocumentService Documents
+@using Mizan.Domain.Documents
+@using Mizan.Infrastructure.Documents
 
 <PageTitle>Masa — Mizan</PageTitle>
 
-<h1>Masa</h1>
-<p class="muted">Bugünkü işleriniz.</p>
+@if (advisor)
+{
+    <h1>Masa</h1>
+    <p class="muted">Bugünkü işleriniz.</p>
 
-<div class="tiles">
-    <a class="tile" href="/firmalar">
-        <span class="tile-value">@companyCount</span>
-        <span class="tile-label">Firma</span>
-    </a>
-    <a class="tile" href="/kuyruk">
-        <span class="tile-value">@waiting</span>
-        <span class="tile-label">Onay bekleyen belge</span>
-    </a>
-    <a class="tile" href="/kuyruk">
-        <span class="tile-value">@questions</span>
-        <span class="tile-label">Yanıt beklenen soru</span>
-    </a>
-</div>
+    <div class="tiles">
+        <a class="tile" href="/firmalar">
+            <span class="tile-value">@companyCount</span>
+            <span class="tile-label">Firma</span>
+        </a>
+        <a class="tile" href="/kuyruk">
+            <span class="tile-value">@waiting</span>
+            <span class="tile-label">Onay bekleyen belge</span>
+        </a>
+        <a class="tile" href="/kuyruk">
+            <span class="tile-value">@questions</span>
+            <span class="tile-label">Yanıt beklenen soru</span>
+        </a>
+    </div>
+}
+else if (desk is not null)
+{
+    <div class="page-head">
+        <div>
+            <h1>Masa</h1>
+            <p class="muted">Fiş ve faturalarınızı yükleyin; müşavirinize buradan gider.</p>
+        </div>
+        <div class="actions">
+            <a class="btn-primary btn-inline" href="/belge-yukle">Belge yükle</a>
+            <a class="btn-secondary" href="/belgelerim/yeni">Elle gir</a>
+        </div>
+    </div>
+
+    @if (companyCount == 0)
+    {
+        <div class="empty">
+            <p>Henüz bir firmaya bağlı değilsiniz.</p>
+            <p>Müşavirinizden davet kodu isteyin; mobil uygulamada kodla kayıt olduğunuzda firmanız burada görünür.</p>
+        </div>
+    }
+    else
+    {
+        <div class="tiles">
+            <a class="tile @(desk.ToFix > 0 ? "tile-alert" : null)" href="/belgelerim?durum=duzeltilecek">
+                <span class="tile-value">@desk.ToFix</span>
+                <span class="tile-label">Yanıt bekleyen (soru, ret)</span>
+            </a>
+            <a class="tile" href="/belgelerim?durum=taslak">
+                <span class="tile-value">@desk.Drafts</span>
+                <span class="tile-label">Taslak</span>
+            </a>
+            <a class="tile" href="/belgelerim?durum=musavirde">
+                <span class="tile-value">@desk.Waiting</span>
+                <span class="tile-label">Müşavirde</span>
+            </a>
+            <a class="tile" href="/belgelerim?durum=onaylanan">
+                <span class="tile-value">@desk.Approved</span>
+                <span class="tile-label">Onaylanan</span>
+            </a>
+        </div>
+
+        @if (desk.Attention.Count > 0)
+        {
+            <h2 class="section-title">Müşavirinizin soruları</h2>
+            <table class="grid">
+                <thead><tr><th>Belge</th><th>Tarih</th><th class="right">Toplam</th><th>Durum</th><th>Not</th></tr></thead>
+                <tbody>
+                    @foreach (var d in desk.Attention)
+                    {
+                        <tr>
+                            <td><span class="doc-badge">@Labels.Badge(d.Type)</span> <a href="/belgelerim/@d.Id">@d.Title</a></td>
+                            <td class="num">@Labels.Date(d.Date)</td>
+                            <td class="num right">@Labels.Amount(d.Total)</td>
+                            <td><span class="status status-@d.Status.ToString().ToLowerInvariant()">@Labels.Of(d.Status)</span></td>
+                            <td>@d.Note</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+}
 
 @code {
+    private bool advisor;
     private int companyCount;
     private int waiting;
     private int questions;
+    private MemberDesk? desk;
 
     protected override async Task OnInitializedAsync()
     {
-        var userId = await UserIdAsync();
+        var user = await UserAsync();
+        var userId = user.UserId();
+        advisor = user.IsAdvisor();
         companyCount = (await Companies.ListAsync(userId, null, Aborted)).Count;
-        var summary = await Documents.SummaryAsync(userId, Aborted);
-        waiting = summary.Sum(s => s.Waiting);
-        questions = summary.Sum(s => s.Questions);
+        if (advisor)
+        {
+            var summary = await Documents.SummaryAsync(userId, Aborted);
+            waiting = summary.Sum(s => s.Waiting);
+            questions = summary.Sum(s => s.Questions);
+        }
+        else
+        {
+            desk = await Documents.MemberDeskAsync(userId, Aborted);
+        }
     }
 }

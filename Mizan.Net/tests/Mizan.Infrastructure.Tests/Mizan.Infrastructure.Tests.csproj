@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\TestJpeg.cs" Link="Shared\TestJpeg.cs" />
+    <Compile Include="..\Shared\TestFiles.cs" Link="Shared\TestFiles.cs" />
   </ItemGroup>
 
 </Project>

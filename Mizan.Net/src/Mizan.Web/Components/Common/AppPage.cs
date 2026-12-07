@@ -16,4 +16,6 @@ public abstract class AppPage : ComponentBase
     protected CancellationToken Aborted => HttpContext?.RequestAborted ?? CancellationToken.None;
 
     protected async Task<Guid> UserIdAsync() => (await AuthState).User.UserId();
+
+    protected async Task<System.Security.Claims.ClaimsPrincipal> UserAsync() => (await AuthState).User;
 }

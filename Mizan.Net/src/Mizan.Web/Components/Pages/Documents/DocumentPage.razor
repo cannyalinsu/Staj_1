@@ -201,6 +201,12 @@
     {
         view = await Documents.GetAsync(await UserIdAsync(), Id, Aborted);
         if (view is null) Nav.NotFound();
+        else if (!view.Role.IsAdvisor())
+        {
+            // Mükellef belgeyi kendi formunda görür (düzeltme ve yeniden gönderme orada).
+            view = null;
+            Nav.NavigateTo($"/belgelerim/{Id}");
+        }
     }
 
     private Task ApproveAsync() => DecideAsync((user, ct) => Documents.ApproveOneAsync(user, Id, ApproveVersion ?? 0, ct));

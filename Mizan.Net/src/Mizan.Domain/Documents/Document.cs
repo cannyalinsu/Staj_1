@@ -114,7 +114,14 @@ public sealed class Document
     /// dosya silinir, eski kayıt eski dosyayı göstermeye devam eder (onaylanan görüntü sonradan değişmez).</summary>
     public Guid? ImageId { get; private set; }
 
-    public bool HasImage => ImageId is not null;
+    /// <summary>Eklenen dosyanın türü (<see cref="ImageId"/> varsa anlamlı). Mobil yalnız JPEG yükler.</summary>
+    public FileKind FileKind { get; private set; }
+
+    /// <summary>Belgeye dosya (görüntü, PDF ya da XML) eklenmiş.</summary>
+    public bool HasFile => ImageId is not null;
+
+    /// <summary>Eklenen dosya görüntü (JPEG/PNG): sayfada gösterilir, mobile verilir.</summary>
+    public bool HasImage => HasFile && FileKind.IsImage();
 
     /// <summary>Son kararı veren müşavir (onay/soru/ret) ve zamanı.</summary>
     public Guid? ReviewedBy { get; private set; }
@@ -151,12 +158,18 @@ public sealed class Document
         Apply(data);
     }
 
-    /// <summary>Görüntü eklenir ya da değiştirilir; kayda girmiş belgenin görüntüsü değişmez.</summary>
-    public void AttachImage(Guid imageId, DateTimeOffset now)
+    /// <summary>
+    /// Dosya eklenir ya da değiştirilir; kayda girmiş belgenin dosyası değişmez. Müşavirdeki belgede değişebilir
+    /// (mobil önce gönderir, sonra görüntüyü yükler); belge sürümü değiştiği için müşavirin eski sayfadan verdiği
+    /// karar reddedilir.
+    /// </summary>
+    public void AttachFile(Guid fileId, FileKind kind, DateTimeOffset now)
     {
-        if (Status.Booked()) throw new DomainException("Onaylanmış belgenin görüntüsü değiştirilemez.");
-        if (imageId == Guid.Empty) throw new DomainException("Görüntü kimliği boş olamaz.");
-        ImageId = imageId;
+        if (Status.Booked()) throw new DomainException("Onaylanmış belgenin dosyası değiştirilemez.");
+        if (fileId == Guid.Empty) throw new DomainException("Dosya kimliği boş olamaz.");
+        if (!Enum.IsDefined(kind)) throw new DomainException("Bilinmeyen dosya türü.");
+        ImageId = fileId;
+        FileKind = kind;
         ImageAt = now;
     }
 

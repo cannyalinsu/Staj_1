@@ -193,3 +193,20 @@ h1 .doc-badge { vertical-align: middle; margin-right: .25rem; }
 
 /* Belge görüntüsü: sütun genişliğinde, tıklayınca tam boy. */
 .doc-image img { display: block; width: 100%; max-height: 420px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: #f4f6fb; }
+
+/* --- Mükellef: yükleme ve belge formu --- */
+.choice-row { display: flex; gap: 1.25rem; flex-wrap: wrap; padding-top: .35rem; }
+.choice { display: flex; gap: .4rem; align-items: center; font-weight: 400 !important; }
+.upload input[type=file], .file-form input[type=file] { font: inherit; padding: .5rem; border: 1px dashed var(--line); border-radius: 8px; background: #fafbfd; }
+.doc-form { max-width: none; }
+.vat-lines { border: 0; padding: 0; margin: 0 0 1rem; display: grid; gap: .4rem; }
+.vat-lines legend { font-weight: 600; font-size: .95rem; padding: 0; margin-bottom: .25rem; }
+.vat-lines select, .vat-lines input { font: inherit; padding: .4rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; width: 100%; }
+input.amount { text-align: right; font-variant-numeric: tabular-nums; }
+.file-form { margin-top: 1rem; }
+.danger-zone { display: flex; justify-content: flex-end; }
+.read-note { margin-top: 1rem; }
+.list-note { margin-top: .75rem; }
+.file-mark { font-size: .8rem; font-weight: 400; }
+.select-inline { font: inherit; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.tile-alert { border-color: #f5c26b; background: #fffaeb; }

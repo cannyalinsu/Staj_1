@@ -17,7 +17,7 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207142558_FirmaKayitlari";
+    public override string LastMigrationId => "20261207155638_BelgeDosyaTuru";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -229,6 +229,13 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Ettn")
                     .HasMaxLength(36)
                     .HasColumnType("character varying(36)");
+
+                b.Property<string>("FileKind")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)")
+                    .HasDefaultValue("Jpeg");
 
                 b.Property<DateTimeOffset?>("ImageAt")
                     .HasColumnType("timestamp with time zone");

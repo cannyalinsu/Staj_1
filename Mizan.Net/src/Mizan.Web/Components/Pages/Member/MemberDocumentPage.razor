@@ -1,0 +1,420 @@
+@page "/belgelerim/yeni"
+@page "/belgelerim/{Id:guid}"
+@attribute [Authorize]
+@attribute [Microsoft.AspNetCore.Mvc.RequestSizeLimit(UploadLimits.RequestBytes)]
+@attribute [Microsoft.AspNetCore.Mvc.RequestFormLimits(MultipartBodyLengthLimit = UploadLimits.RequestBytes)]
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(UploadLimits.RateLimitPolicy)]
+@inherits AppPage
+@inject CompanyService Companies
+@inject DocumentService Documents
+@inject NavigationManager Nav
+@inject TimeProvider Clock
+@using Mizan.Domain.Documents
+@using Mizan.Infrastructure.Documents
+
+@* Mükellefin belge formu: elle giriş ya da yüklenen dosyanın bilgileri. Taslak kaydedilir ya da müşavire gönderilir;
+   soru/ret gelen belge düzeltilip yeniden gönderilir. Müşavirdeki ve onaylı belge yalnız görüntülenir. *@
+@if (ready)
+{
+    var d = view?.Document;
+    <PageTitle>@(d?.Title ?? "Yeni belge") — Mizan</PageTitle>
+
+    <nav class="crumbs"><a href="/belgelerim">Belgelerim</a> / @(d is null ? "Yeni belge" : d.Title)</nav>
+    <div class="page-head">
+        <div>
+            <h1>@(d is null ? "Yeni belge" : d.Title)</h1>
+            <p class="muted">@(view is null ? "Bilgileri belgeden bakarak girin." : view.CompanyName)</p>
+        </div>
+        @if (d is not null)
+        {
+            <span class="status status-@d.Status.ToString().ToLowerInvariant()">@Labels.Of(d.Status)</span>
+        }
+    </div>
+
+    @if (Yuklendi == 1 && error is null)
+    {
+        <div class="notice" role="status">Dosya yüklendi. Bilgileri belgeden bakarak doldurun, sonra müşavirinize gönderin.</div>
+    }
+    @if (Kaydedildi == 1 && error is null)
+    {
+        <div class="notice" role="status">Taslak kaydedildi.</div>
+    }
+    @if (error is not null)
+    {
+        <div class="alert" role="alert">@error</div>
+    }
+    @if (errors.Count > 0)
+    {
+        <div class="alert" role="alert">
+            <ul>@foreach (var e in errors) { <li>@e</li> }</ul>
+        </div>
+    }
+    @if (d?.Note is not null)
+    {
+        <div class="@(d.Status == DocStatus.Rejected ? "alert" : "notice")">
+            <strong>@(d.Status == DocStatus.Rejected ? "Ret nedeni" : "Müşavirinizin sorusu"):</strong> @d.Note
+            @if (Editable)
+            {
+                <br /><span>Belgeyi düzeltin (gerekirse dosyayı değiştirin) ve yeniden gönderin.</span>
+            }
+        </div>
+    }
+
+    <div class="doc-layout">
+        @if (Editable)
+        {
+            <form method="post" @formname="belge" @onsubmit="SaveAsync" class="form-card doc-form">
+                <AntiforgeryToken />
+                <input type="hidden" name="Input.Version" value="@Input!.Version" />
+
+                @if (d is null && companies.Count > 1)
+                {
+                    <div class="field">
+                        <label for="firma">Firma</label>
+                        <select id="firma" name="Input.CompanyId">
+                            @foreach (var c in companies)
+                            {
+                                <option value="@c.Id" selected="@(c.Id == Input.CompanyId)">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+                }
+                else if (d is null)
+                {
+                    <input type="hidden" name="Input.CompanyId" value="@Input.CompanyId" />
+                }
+
+                <div class="form-grid">
+                    <div class="field">
+                        <span class="field-label">Yön</span>
+                        <div class="choice-row">
+                            <label class="choice"><input type="radio" name="Input.Direction" value="@Direction.Purchase" checked="@(Input.Direction == Direction.Purchase)" /> Alış</label>
+                            <label class="choice"><input type="radio" name="Input.Direction" value="@Direction.Sale" checked="@(Input.Direction == Direction.Sale)" /> Satış</label>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="type">Belge türü</label>
+                        <select id="type" name="Input.Type">
+                            @foreach (var t in Enum.GetValues<DocType>())
+                            {
+                                <option value="@t" selected="@(t == Input.Type)">@Labels.Of(t)</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label for="date">Tarih</label>
+                        <input id="date" type="date" name="Input.Date" value="@Input.Date" max="@Today.AddDays(1).ToString("yyyy-MM-dd", Inv)" />
+                    </div>
+                    <div class="field">
+                        <label for="number">Belge no</label>
+                        <input id="number" name="Input.Number" value="@Input.Number" maxlength="@Document.NumberMax" />
+                    </div>
+
+                    <div class="field">
+                        <label for="party">Karşı taraf</label>
+                        <input id="party" name="Input.PartyName" value="@Input.PartyName" maxlength="@Document.PartyNameMax" placeholder="Satıcı ya da müşteri unvanı" />
+                    </div>
+                    <div class="field">
+                        <label for="vkn">VKN / T.C. kimlik no</label>
+                        <input id="vkn" name="Input.PartyTaxId" value="@Input.PartyTaxId" inputmode="numeric" maxlength="11" />
+                    </div>
+                </div>
+
+                <fieldset class="vat-lines">
+                    <legend>KDV satırları</legend>
+                    <small class="hint">KDV'yi boş bırakırsanız matrah ve orandan hesaplanır. Kullanmadığınız satırları boş bırakın.</small>
+                    <table class="grid compact">
+                        <thead><tr><th>Oran</th><th class="right">Matrah</th><th class="right">KDV</th></tr></thead>
+                        <tbody>
+                            @for (var i = 0; i < Input.Lines.Count; i++)
+                            {
+                                var line = Input.Lines[i];
+                                <tr>
+                                    <td>
+                                        <select name="Input.Lines[@i].Rate" aria-label="@($"{i + 1}. satır oranı")">
+                                            @foreach (var rate in Rates)
+                                            {
+                                                <option value="@rate" selected="@(rate == line.Rate)">%@rate</option>
+                                            }
+                                        </select>
+                                    </td>
+                                    <td><input class="amount" name="Input.Lines[@i].Base" value="@line.Base" inputmode="decimal" aria-label="@($"{i + 1}. satır matrahı")" /></td>
+                                    <td><input class="amount" name="Input.Lines[@i].Vat" value="@line.Vat" inputmode="decimal" aria-label="@($"{i + 1}. satır KDV'si")" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </fieldset>
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="total">Toplam (KDV dahil)</label>
+                        <input id="total" class="amount" name="Input.Total" value="@Input.Total" inputmode="decimal" placeholder="1.234,56" />
+                        <small class="hint">Boşsa KDV satırlarının toplamı yazılır.</small>
+                    </div>
+                    <div class="field">
+                        <label for="payment">Ödeme şekli</label>
+                        <select id="payment" name="Input.Payment">
+                            @foreach (var p in Enum.GetValues<Payment>())
+                            {
+                                <option value="@p" selected="@(p == Input.Payment)">@Labels.Of(p)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="category">Gider türü</label>
+                        <select id="category" name="Input.Category">
+                            @foreach (var c in Enum.GetValues<Category>())
+                            {
+                                <option value="@c" selected="@(c == Input.Category)">@Labels.Of(c)</option>
+                            }
+                        </select>
+                        <small class="hint">Alış belgelerinde kullanılır.</small>
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" name="Input.Action" value="kaydet" class="btn-secondary">Taslak kaydet</button>
+                    <button type="submit" name="Input.Action" value="gonder" class="btn-primary btn-inline">Müşavire gönder</button>
+                </div>
+            </form>
+        }
+        else if (d is not null)
+        {
+            <section class="card">
+                <h2>Belge bilgileri</h2>
+                <dl class="facts">
+                    <dt>Tür</dt><dd>@Labels.Of(d.Type) · @Labels.Of(d.Direction)</dd>
+                    <dt>Tarih</dt><dd class="num">@Labels.Date(d.Date)</dd>
+                    <dt>Karşı taraf</dt><dd>@Or(d.PartyName)</dd>
+                    <dt>Vergi no</dt><dd class="num">@Or(d.PartyTaxId)</dd>
+                    <dt>Belge no</dt><dd class="num">@Or(d.Number)</dd>
+                    <dt>Toplam</dt><dd class="num"><strong>@Labels.Amount(d.Total)</strong></dd>
+                    <dt>KDV</dt><dd class="num">@string.Join(" · ", d.Lines.Select(l => $"%{l.Rate}: {Labels.Amount(l.Vat)}")) @(d.Lines.Count == 0 ? "—" : "")</dd>
+                    <dt>Ödeme</dt><dd>@Labels.Of(d.Payment)</dd>
+                    @if (!d.IsSale) { <dt>Gider türü</dt><dd>@Labels.Of(d.Category)</dd> }
+                    <dt>Eklenme</dt><dd>@Labels.LongDate(d.CreatedAt)</dd>
+                </dl>
+                <p class="muted read-note">@(d.Status == DocStatus.Sent
+                    ? "Belge müşavirinizde. Soru sorarsa ya da reddederse burada düzeltebilirsiniz."
+                    : "Belge onaylandı; artık değiştirilemez.")</p>
+            </section>
+        }
+
+        <div class="doc-side">
+            @if (d is not null)
+            {
+                <section class="card doc-image">
+                    <h2>Dosya</h2>
+                    @if (d.HasImage)
+                    {
+                        <a href="/belgeler/@d.Id/gorsel" target="_blank" rel="noopener">
+                            <img src="/belgeler/@d.Id/gorsel?v=@view!.Version" alt="Fiş ya da fatura görüntüsü" loading="lazy" />
+                        </a>
+                    }
+                    else if (d.HasFile)
+                    {
+                        <p><a href="/belgeler/@d.Id/dosya">@(d.FileKind == FileKind.Pdf ? "PDF'i indir" : "XML'i indir")</a></p>
+                    }
+                    else
+                    {
+                        <p class="muted">Dosya eklenmemiş.</p>
+                    }
+
+                    @if (Editable)
+                    {
+                        <form method="post" @formname="dosya" @onsubmit="ReplaceFileAsync" enctype="multipart/form-data" class="note-form file-form">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="FileVersion" value="@view!.Version" />
+                            <label for="dosya">@(d.HasFile ? "Dosyayı değiştir" : "Dosya ekle")</label>
+                            <input id="dosya" type="file" name="NewFile" accept="@DocumentFile.Accept" required />
+                            <button type="submit" class="btn-secondary">Yükle</button>
+                        </form>
+                    }
+                </section>
+
+                <section class="card">
+                    <h2>Denetim</h2>
+                    @if (view!.Issues.Count == 0)
+                    {
+                        <p class="issue lv-ok">Sorun bulunmadı.</p>
+                    }
+                    else
+                    {
+                        <ul class="issues">
+                            @foreach (var issue in view.Issues)
+                            {
+                                <li class="issue @Labels.Css(issue.Level)">@issue.Text</li>
+                            }
+                        </ul>
+                    }
+                </section>
+
+                @if (d.Status == DocStatus.Draft)
+                {
+                    <form method="post" @formname="sil" @onsubmit="DeleteAsync" class="card danger-zone">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="DeleteVersion" value="@view.Version" />
+                        <button type="submit" class="btn-danger">Taslağı sil</button>
+                    </form>
+                }
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+
+    private bool ready;
+    private DocumentView? view;
+    private IReadOnlyList<CompanyRow> companies = [];
+    private string? error;
+    private readonly List<string> errors = [];
+
+    [Parameter] public Guid? Id { get; set; }
+    [SupplyParameterFromQuery] private int? Yuklendi { get; set; }
+    [SupplyParameterFromQuery] private int? Kaydedildi { get; set; }
+
+    [SupplyParameterFromForm(FormName = "belge")] private MemberDocumentForm? Input { get; set; }
+    [SupplyParameterFromForm(FormName = "dosya")] private uint? FileVersion { get; set; }
+    [SupplyParameterFromForm(FormName = "dosya")] private IFormFile? NewFile { get; set; }
+    [SupplyParameterFromForm(FormName = "sil")] private uint? DeleteVersion { get; set; }
+
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime);
+
+    /// <summary>Yeni belge ya da taslak/soru/ret: form; müşavirdeki ve onaylı belge: salt okunur.</summary>
+    private bool Editable => view is null || view.Document.Status is DocStatus.Draft or DocStatus.Question or DocStatus.Rejected;
+
+    /// <summary>Yürürlükteki oranlar ve belgede kayıtlı eski oranlar.</summary>
+    private IEnumerable<int> Rates =>
+        TaxRules.ForYear(Today.Year).VatRates.Concat(Input?.Lines.Select(l => l.Rate) ?? []).Distinct().Order();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var userId = await UserIdAsync();
+        if (Id is { } id)
+        {
+            view = await Documents.GetAsync(userId, id, Aborted);
+            if (view is null)
+            {
+                Nav.NotFound();
+                return;
+            }
+            Input ??= MemberDocumentForm.From(view.Document, view.Version);
+        }
+        else
+        {
+            companies = await Companies.ListAsync(userId, null, Aborted);
+            if (companies.Count == 0)
+            {
+                Nav.NavigateTo("/");
+                return;
+            }
+            Input ??= MemberDocumentForm.New(companies[0].Id);
+        }
+        Input.Pad();
+        ready = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Input is null || !ready) return;
+        var send = Input.Action == "gonder";
+        var existing = view?.Document;
+        var data = Input.ToData(existing, errors);
+        if (send && data is not null)
+        {
+            if (data.Date is null) errors.Add("Tarihi girin.");
+            if (data.Total is null) errors.Add("Toplamı ya da KDV satırlarını girin.");
+        }
+        if (data is null || errors.Count > 0) return;
+
+        var userId = await UserIdAsync();
+        try
+        {
+            Guid id;
+            if (existing is null)
+            {
+                if (!companies.Any(c => c.Id == Input.CompanyId)) throw new DomainException("Firma seçin.");
+                id = await Documents.CreateAsync(userId, Input.CompanyId, DocSource.Manual, data, submit: send, Aborted);
+            }
+            else
+            {
+                id = existing.Id;
+                var version = await Documents.UpdateAsync(userId, id, data, Input.Version, Aborted);
+                if (send) await Documents.SubmitAsync(userId, id, version, Aborted);
+            }
+            Nav.NavigateTo(send ? "/belgelerim?gonderildi=1" : $"/belgelerim/{id}?kaydedildi=1");
+        }
+        catch (DocumentNotFoundException)
+        {
+            Nav.NotFound();
+        }
+        catch (CompanyNotFoundException)
+        {
+            error = "Firma seçin.";
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task ReplaceFileAsync()
+    {
+        if (view is null) return;
+        try
+        {
+            if (NewFile is null || NewFile.Length == 0) throw new DomainException("Bir dosya seçin.");
+            if (NewFile.Length > DocumentFile.MaxBytes) throw new DomainException("Dosya çok büyük. En çok 5 MB (görüntü ve XML 2 MB).");
+            var file = DocumentFile.Read(NewFile.FileName, await UploadLimits.ReadAsync(NewFile, Aborted));
+            await Documents.SaveFileAsync(await UserIdAsync(), view.Document.Id, FileVersion ?? 0, file, Aborted);
+            Nav.NavigateTo($"/belgelerim/{view.Document.Id}");
+        }
+        catch (DocumentNotFoundException)
+        {
+            Nav.NotFound();
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+            await ReloadAsync();
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (view is null) return;
+        try
+        {
+            await Documents.DeleteAsync(await UserIdAsync(), view.Document.Id, DeleteVersion ?? 0, Aborted);
+            Nav.NavigateTo("/belgelerim?silindi=1");
+        }
+        catch (DocumentNotFoundException)
+        {
+            Nav.NotFound();
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+            await ReloadAsync();
+        }
+    }
+
+    /// <summary>Dosya/silme hatasından sonra belgenin güncel hâli (form da güncel sürümle).</summary>
+    private async Task ReloadAsync()
+    {
+        view = await Documents.GetAsync(await UserIdAsync(), view!.Document.Id, Aborted);
+        if (view is null)
+        {
+            Nav.NotFound();
+            return;
+        }
+        Input = MemberDocumentForm.From(view.Document, view.Version);
+        Input.Pad();
+    }
+
+    private static string Or(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+}

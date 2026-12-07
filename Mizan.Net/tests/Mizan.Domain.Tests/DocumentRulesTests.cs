@@ -353,10 +353,20 @@ public class DocumentRulesTests
     public void OnaylanmisBelgeninGoruntusuDegismez()
     {
         var doc = Doc();
-        doc.AttachImage(Guid.NewGuid(), Now);
+        doc.AttachFile(Guid.NewGuid(), FileKind.Jpeg, Now);
         Assert.True(doc.HasImage);
         doc.Submit();
         doc.Approve(User, Now);
-        Assert.Throws<DomainException>(() => doc.AttachImage(Guid.NewGuid(), Now));
+        Assert.Throws<DomainException>(() => doc.AttachFile(Guid.NewGuid(), FileKind.Jpeg, Now));
+    }
+
+    [Fact]
+    public void PdfEkliBelgeGoruntuSayilmaz()
+    {
+        var doc = Doc();
+        doc.AttachFile(Guid.NewGuid(), FileKind.Pdf, Now);
+        Assert.True(doc.HasFile);
+        Assert.False(doc.HasImage);
+        Assert.Equal(FileKind.Pdf, doc.FileKind);
     }
 }

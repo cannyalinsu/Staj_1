@@ -69,10 +69,11 @@ public static class DocumentApi
 
         api.MapGet("/belgeler/{id:guid}/gorsel", async (Guid id, ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
         {
-            if (await docs.ImageAsync(user.UserId(), id, http.RequestAborted).ConfigureAwait(false) is not { } jpeg) return Results.NotFound();
+            // Yalnız görüntü (JPEG; web'den yüklendiyse PNG). PDF/XML eki mobilde gösterilmez.
+            if (await docs.ImageAsync(user.UserId(), id, http.RequestAborted).ConfigureAwait(false) is not { } image) return Results.NotFound();
             http.Response.Headers.CacheControl = "private, no-store";
             http.Response.Headers.XContentTypeOptions = "nosniff";
-            return Results.File(jpeg, "image/jpeg");
+            return Results.File(image.Data, image.Kind.ContentType());
         });
 
         api.MapDelete("/belgeler/{id:guid}", async (Guid id, uint surum, ClaimsPrincipal user, DocumentService docs, HttpContext http) =>

@@ -348,7 +348,7 @@ public class DocumentServiceTests(PostgresFixture postgres)
         _images.AfterSave = async () => { _images.AfterSave = null; await Service().ApproveOneAsync(w.Owner, id, v2, Ct); };
         await Assert.ThrowsAsync<DomainException>(() => Service().SaveImageAsync(w.Client, id, v2, Mizan.Tests.Shared.TestJpeg.Progressive(), Ct));
 
-        Assert.Equal(Mizan.Tests.Shared.TestJpeg.Make(withMetadata: false), await Service().ImageAsync(w.Owner, id, Ct));
+        Assert.Equal(Mizan.Tests.Shared.TestJpeg.Make(withMetadata: false), (await Service().ImageAsync(w.Owner, id, Ct))!.Data);
         Assert.Single(_images.Files);   // yarım kalan yükleme silindi
     }
 
@@ -377,7 +377,7 @@ public class DocumentServiceTests(PostgresFixture postgres)
         var v2 = await Service().SaveImageAsync(w.Client, id, v1, Mizan.Tests.Shared.TestJpeg.Make(), Ct);
 
         Assert.NotEqual(v1, v2);
-        Assert.Equal(Mizan.Tests.Shared.TestJpeg.Make(withMetadata: false), await Service().ImageAsync(w.Staff, id, Ct));
+        Assert.Equal(Mizan.Tests.Shared.TestJpeg.Make(withMetadata: false), (await Service().ImageAsync(w.Staff, id, Ct))!.Data);
         Assert.True((await Service().GetAsync(w.Owner, id, Ct))!.Document.HasImage);
         Assert.Null(await Service().ImageAsync(w.Stranger, id, Ct));
         await Assert.ThrowsAsync<DocumentNotFoundException>(() => Service().SaveImageAsync(w.Stranger, id, v2, Mizan.Tests.Shared.TestJpeg.Make(), Ct));
