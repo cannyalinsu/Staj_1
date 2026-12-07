@@ -61,6 +61,39 @@ class ApiStore implements LedgerStore {
   /// Sıradaki belgenin sürümü yerine geçer.
   static const _pending = -1;
 
+  /// Telefondaki sunucu verisinin sahibi: `{"uid": ..., "email": ...}`. Oturum düşüp gönderilmemiş değişiklik
+  /// telefonda kaldığında aynı hesap yeniden girince gönderilir; başka hesap girerse önce silinir.
+  static const _owner = '${_prefix}sahip';
+
+  /// Gönderilmemiş değişiklik sayısı: sıradaki belgeler, gönderilecek yan kayıtlar ve yüklenmemiş fiş görüntüleri
+  /// (sıradaki belgenin görüntüsü belgeyle birlikte sayılır).
+  static int pendingIn(Map<String, String> settings) {
+    final queued = {for (final k in settings.keys) if (k.startsWith(_queued)) k.substring(_queued.length)};
+    var n = queued.length;
+    for (final MapEntry(:key, :value) in settings.entries) {
+      if (key.startsWith(_dirty) && !value.startsWith('red:')) n++;
+      if (key.startsWith('${_prefix}img.') && !queued.contains(key.substring('${_prefix}img.'.length))) n++;
+    }
+    return n;
+  }
+
+  /// Oturumu düşmüş hesabın telefonda kalan gönderilmemiş değişiklikleri: e-postası ve sayısı; yoksa null.
+  static ({String email, int count})? leftoverIn(Map<String, String> settings) {
+    final count = pendingIn(settings);
+    if (count == 0) return null;
+    final owner = switch (settings[_owner]) { final String raw => jsonDecode(raw), null => null };
+    return (email: owner is Map && owner['email'] is String ? owner['email'] as String : '', count: count);
+  }
+
+  /// Gönderilmemiş değişiklik var mı (çıkışta silinmesin diye).
+  Future<bool> get hasPending async => pendingIn(await _local.settings()) > 0;
+
+  /// Telefondaki sunucu verisinin görüntü dosyaları (yerel kipteki temizlik bunları silmesin).
+  static Iterable<String> imagesIn(Map<String, String> settings) => [
+    for (final MapEntry(:key, :value) in settings.entries)
+      if (key.startsWith('${_prefix}img.')) value,
+  ];
+
   /// İlk eşitleme bitince tamamlanır (başarısız olsa da).
   Future<void> get firstSync => _first;
 
@@ -95,6 +128,7 @@ class ApiStore implements LedgerStore {
 
   Future<void> _sync() async {
     if (_closed) return;
+    await (_adopted ??= _adopt());
     if (_companies.isEmpty) _show(await _local.settings(), cached: true); // ağsız açılış: son bilinen hâl
     try {
       final note = await _flush();
@@ -133,6 +167,17 @@ class ApiStore implements LedgerStore {
     },
     null => null,
   };
+
+  Future<void>? _adopted;
+
+  /// Telefonda başka hesabın kalan verisi varsa (oturumu düşmüştü) silinir; sahip bu hesap olur.
+  /// Sahibi belli olmayan bekleyen değişiklik de yabancı sayılır, gönderilmeden silinir.
+  Future<void> _adopt() async {
+    final local = await _local.settings();
+    final owner = switch (local[_owner]) { final String raw => (jsonDecode(raw) as Map)['uid'], null => null };
+    if (owner != uid && (owner != null || pendingIn(local) > 0)) await wipeLocal(_local);
+    await _local.setSetting(_owner, jsonEncode({'uid': uid, 'email': _api.session?.email ?? ''}));
+  }
 
   /// Bellekteki listeyi kurar: [cached] ise sunucunun son yanıtından, değilse eldekinden; sıradakiler eklenir.
   void _show(Map<String, String> local, {required bool cached}) {
@@ -225,8 +270,15 @@ class ApiStore implements LedgerStore {
     'createdAt': q['createdAt'],
   });
 
+  /// Çıkış ya da oturum düşmesiyle kapanan depo telefona yazmaz: süren bir kayıt silinen verinin yerine
+  /// sahipsiz bekleyen bırakmasın (başka hesap girince onun adına gönderilirdi).
+  void _open() {
+    if (_closed) throw const SessionLost();
+  }
+
   /// Yeni belgeyi (ya da sıradakinin düzeltilmiş hâlini) sıraya koyar.
   Future<void> _enqueue(String requestId, Doc d) async {
+    _open();
     await _local.setSetting('$_queued$requestId', jsonEncode({
       'companyId': d.companyId,
       'document': fieldsJson(d),
@@ -362,7 +414,10 @@ class ApiStore implements LedgerStore {
   Doc _withImage(Doc d, Map<String, String> local) =>
       switch (local['${_prefix}img.${d.id}']) { final path? => d.copyWith(imagePath: () => path), null => d };
 
-  Future<void> _setImage(String id, String? path) => _local.setSetting('${_prefix}img.$id', path);
+  Future<void> _setImage(String id, String? path) async {
+    _open();
+    await _local.setSetting('${_prefix}img.$id', path);
+  }
 
   /// Bekleyen görüntüyü yükler. Onaylanmış belgenin görüntüsü değişmez: kopya telefonda kalır.
   Future<void> _pushImage(String id) async {
@@ -413,39 +468,49 @@ class ApiStore implements LedgerStore {
   Future<void> deleteRecord(String kind, String companyId, String id) => _deleteRecord(kind, companyId, id);
 
   /// Firmanın telefondaki yan kayıtlarını ve gönderilecek işaretlerini siler (personel TCKN'si, maaş vb.).
-  Future<void> _forgetCompany(String companyId) async {
+  Future<void> _forgetCompany(String companyId) => _forget(_local, companyId);
+
+  static Future<void> _forget(SqliteStore local, String companyId) async {
     for (final kind in _recordPaths.keys) {
-      for (final (id, data) in await _localRecords(kind)) {
+      for (final (id, data) in await _recordsOf(local, kind)) {
         if (data['companyId'] == companyId) {
-          await _localDelete(kind, companyId, id);
-          await _local.setSetting('$_dirty$kind.$id', null);
+          await _deleteIn(local, kind, companyId, id);
+          await local.setSetting('$_dirty$kind.$id', null);
         }
       }
     }
-    await _local.deleteCompany(companyId);
+    await local.deleteCompany(companyId);
   }
 
-  Future<List<(String, Map<String, Object?>)>> _localRecords(String kind) async =>
-      kind == 'assets' ? [for (final a in await _local.assets()) (a.id!, a.toMap())] : await _local.records(kind);
+  Future<List<(String, Map<String, Object?>)>> _localRecords(String kind) => _recordsOf(_local, kind);
+
+  static Future<List<(String, Map<String, Object?>)>> _recordsOf(SqliteStore local, String kind) async =>
+      kind == 'assets' ? [for (final a in await local.assets()) (a.id!, a.toMap())] : await local.records(kind);
 
   Future<void> _localSave(String kind, String id, Map<String, Object?> data) =>
       kind == 'assets' ? _local.saveAsset(Asset.fromMap(id, data)) : _local.saveRecord(kind, id, data);
 
-  Future<void> _localDelete(String kind, String companyId, String id) async {
-    if (kind != 'assets') return _local.deleteRecord(kind, companyId, id);
-    for (final a in await _local.assets()) {
-      if (a.id == id) await _local.deleteAsset(a);
+  Future<void> _localDelete(String kind, String companyId, String id) => _deleteIn(_local, kind, companyId, id);
+
+  static Future<void> _deleteIn(SqliteStore local, String kind, String companyId, String id) async {
+    if (kind != 'assets') return local.deleteRecord(kind, companyId, id);
+    for (final a in await local.assets()) {
+      if (a.id == id) await local.deleteAsset(a);
     }
   }
 
   Future<void> _saveRecord(String kind, String id, Map<String, Object?> data) async {
+    _open();
     await _localSave(kind, id, data);
+    _open();
     await _local.setSetting('$_dirty$kind.$id', 'kaydet:${data['companyId']}');
     await _pushRecord('$_dirty$kind.$id');
   }
 
   Future<void> _deleteRecord(String kind, String companyId, String id) async {
+    _open();
     await _localDelete(kind, companyId, id);
+    _open();
     await _local.setSetting('$_dirty$kind.$id', 'sil:$companyId');
     await _pushRecord('$_dirty$kind.$id');
   }
@@ -565,14 +630,55 @@ class ApiStore implements LedgerStore {
     _closed = true;
     _timer.cancel();
     await _idle(); // süren eşitleme silinenleri geri yazmasın
+    await wipeLocal(_local, companies: [for (final c in _companies) c.id!]);
+  }
+
+  /// Oturum düştüğünde, gönderilmemiş değişiklik varken: yalnız gönderilecekler (sıradaki belgeler, görüntüleri,
+  /// işaretli yan kayıtlar) ve bunları sonra silebilmek için firma kimlikleri kalır. Sunucudan inen önbellek ve
+  /// öteki yan kayıtlar (personel TCKN'si, maaş) silinir: uzaktan oturum kapatmak telefondaki veriyi de kaldırsın.
+  Future<void> release() async {
+    _closed = true;
+    _timer.cancel();
+    await _idle();
     final settings = await _local.settings();
-    for (final e in settings.entries.where((e) => e.key.startsWith(_prefix)).toList()) {
+    final ids = _companiesIn(settings, [for (final c in _companies) c.id!]);
+    await _local.setSetting(_seenCompanies, ids.join(','));
+    for (final key in settings.keys.where((k) => k.startsWith('${_prefix}onbellek.'))) {
+      await _local.setSetting(key, null);
+    }
+    for (final kind in _recordPaths.keys) {
+      for (final (id, data) in await _localRecords(kind)) {
+        final mark = settings['$_dirty$kind.$id'];
+        if (!ids.contains(data['companyId']) || (mark != null && !mark.startsWith('red:'))) continue;
+        await _localDelete(kind, data['companyId']! as String, id);
+        await _local.setSetting('$_dirty$kind.$id', null);
+      }
+    }
+  }
+
+  /// Telefonda verisi olabilecek sunucu firmaları: görülenler, önbellekteki son liste ve [extra].
+  static Set<String> _companiesIn(Map<String, String> settings, Iterable<String> extra) {
+    final cachedMe = switch (settings[_cacheMe]) { final String raw => (jsonDecode(raw) as Map)['me'], null => null };
+    return {
+      ...?settings[_seenCompanies]?.split(','),
+      if (cachedMe is Map) for (final c in (cachedMe['companies'] as List).cast<Map<String, dynamic>>()) c['id'] as String,
+      ...extra,
+    }..remove('');
+  }
+
+  /// [wipe]'ın ApiStore açık değilken çalışanı (oturumu düşmüş hesabın kalan verisi). Sahip işareti en son
+  /// silinir: arada kesilirse kalan veri yine bu hesabın bilinir, sonraki girişte yeniden silinir.
+  static Future<void> wipeLocal(SqliteStore local, {Iterable<String> companies = const []}) async {
+    final settings = await local.settings();
+    final ids = _companiesIn(settings, companies);
+    for (final id in ids) {
+      await _forget(local, id);
+    }
+    for (final e in settings.entries.where((e) => e.key.startsWith(_prefix) && e.key != _owner).toList()) {
       if (e.key.startsWith('${_prefix}img.')) await deleteFile(e.value);
-      await _local.setSetting(e.key, null);
+      await local.setSetting(e.key, null);
     }
-    for (final id in {...?settings[_seenCompanies]?.split(','), for (final c in _companies) c.id!}) {
-      if (id.isNotEmpty) await _forgetCompany(id);
-    }
+    await local.setSetting(_owner, null);
   }
 
   @override

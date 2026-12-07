@@ -30,7 +30,16 @@ Future<void> main() async {
   final local = await SqliteStore.open();
   final ledger = Ledger(local, auth, cloudStore: api == null ? null : (u) => ApiStore(api, local, u.uid));
   // Oturum başka cihazdan kapatıldıysa (çıkış, şifre değişikliği) bu cihaz da yerel kipe döner.
-  api?.onSessionLost = () => ledger.signOut(force: true);
+  // Gönderilmemiş değişiklik silinmez; aynı hesapla yeniden girilince gönderilir.
+  api?.onSessionLost = () async {
+    final n = await ledger.sessionLost();
+    if (n > 0) {
+      messengerKey.currentState?.showSnackBar(SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Text('Oturumun kapandı. Gönderilmemiş $n değişiklik telefonda saklandı; aynı hesapla girince gönderilir.'),
+      ));
+    }
+  };
   await ledger.start();
   // Ay sonu ve KDV son günü hatırlatmaları; uygulama öne geldikçe sayılar tazelenir.
   // Web paneli masada açık kalır; hatırlatmalar telefonda.
@@ -42,7 +51,7 @@ Future<void> main() async {
   clearShared();
   // Kayda bağlanmamış görüntüleri temizle (yalnız yerel kipte). Bulut kipinde görsel, sunucu kabul edince
   // telefondan silinir; kalan dosya buluta ulaşmamış olabilir, silinmez.
-  if (!ledger.cloud) scan.sweep({for (final d in ledger.docs) ?d.imagePath});
+  if (!ledger.cloud) scan.sweep(ledger.keptImages);
   // Zorunlu güncelleme denetimi açılışı bekletmez; sonuç gelince gerekiyorsa ekran değişir.
   final update = ValueNotifier(false);
   // Web her açılışta son sürümü yükler.

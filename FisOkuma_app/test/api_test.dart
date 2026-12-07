@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -186,6 +187,104 @@ void main() {
       server.offline = false;
       expect(await ledger.signOut(), isTrue); // önce gönderilir, sonra çıkılır
       expect(server.docs.values.map((d) => d['total']), [50.0]);
+    });
+
+    /// Oturumu başka cihazdan kapatır; bir sonraki istekte uygulamanın verdiği tepki ([Ledger.sessionLost]) beklenir.
+    Future<int> loseSession(Ledger ledger) async {
+      final lost = Completer<int>();
+      api.onSessionLost = () => lost.complete(ledger.sessionLost());
+      final other = ApiClient('https://api.test', MemorySessionVault(), client: server.client);
+      await other.login('mehmet@ornek.com', 'uzun-bir-sifre');
+      await other.logout(); // sunucu tüm oturumları kapatır
+      await _store(ledger).sync();
+      return lost.future;
+    }
+
+    /// Ağsız bir belge (fotoğraflı) ve bir demirbaş ekler: telefonda iki gönderilmemiş değişiklik.
+    Future<File> addPending(Ledger ledger) async {
+      final photo = jpegFile();
+      server.offline = true;
+      await ledger.saveDoc(receipt(status: DocStatus.draft, total: 80).copyWith(imagePath: () => photo.path));
+      await ledger.saveAsset(Asset(companyId: companyId, name: 'Forklift', cost: 250000, date: DateTime(2026, 2, 1), life: 5));
+      server.offline = false;
+      return photo;
+    }
+
+    test('oturum düşünce gönderilmemiş değişiklik silinmez; aynı hesapla girince gönderilir', () async {
+      final ledger = await signedIn();
+      final photo = await addPending(ledger);
+
+      await ledger.saveEmployee(Employee(companyId: companyId, name: 'Ali Veli', tckn: '10000000146', gross: 40000, start: DateTime(2026, 1, 1)));
+      server.records.clear(); // sunucudan inmiş, gönderilmiş kayıt gibi dursun
+      expect(await loseSession(ledger), 2);
+      expect((ledger.cloud, ledger.leftover), (false, (email: 'mehmet@ornek.com', count: 2)));
+      // Yalnız gönderilecekler kalır: sunucu önbelleği ve gönderilmiş personel kaydı silinir.
+      final kept = await local.settings();
+      expect(kept.keys.where((k) => k.startsWith('api.onbellek.')), isEmpty);
+      expect((await local.records('employees')).length, 0);
+      expect((await local.assets()).single.name, 'Forklift');
+      expect(ledger.keptImages, contains(photo.path)); // açılıştaki temizlik silmesin
+      expect([...server.docs.values, ...server.records.values.expand((t) => t.values)], isEmpty);
+
+      expect(await ApiAuth(api).signIn('mehmet@ornek.com', 'uzun-bir-sifre'), isNull);
+      await ledger.useCloud();
+
+      expect(server.docs.values.map((d) => (d['total'], d['hasImage'])), [(80.0, true)]);
+      expect(server.records.values.expand((t) => t.values).single['name'], 'Forklift');
+      expect(ApiStore.pendingIn(await local.settings()), 0);
+    });
+
+    test('oturum düşünce kalan değişiklik başka hesapla girilirse gönderilmeden silinir', () async {
+      server.addUser('ayse@ornek.com', 'uzun-bir-sifre', name: 'Ayşe Kaya');
+      server.members[companyId]!.add('u2');
+      final ledger = await signedIn();
+      final photo = await addPending(ledger);
+      expect(await loseSession(ledger), 2);
+      server.requests.clear(); // reddedilen (401) gönderim denemesi sayılmaz
+
+      expect(await ApiAuth(api).signIn('ayse@ornek.com', 'uzun-bir-sifre'), isNull);
+      await ledger.useCloud();
+
+      expect([...server.docs.values, ...server.records.values.expand((t) => t.values)], isEmpty);
+      expect(server.requests.where((r) => r.startsWith('POST api/firmalar') || r.startsWith('PUT api/firmalar')), isEmpty);
+      expect((ApiStore.pendingIn(await local.settings()), photo.existsSync(), (await local.assets()).length), (0, false, 0));
+      expect(jsonDecode((await local.settings())['api.sahip']!), {'uid': 'u2', 'email': 'ayse@ornek.com'});
+    });
+
+    test('kapanan depo telefona yazmaz; sahibi belli olmayan bekleyen gönderilmeden silinir', () async {
+      final ledger = await signedIn();
+      final store = _store(ledger);
+      expect(await loseSession(ledger), 0);
+      server.offline = true;
+      await expectLater(store.saveDoc(receipt(status: DocStatus.draft).copyWith(id: '11111111-1111-4111-8111-111111111111')), throwsA(isA<SessionLost>()));
+      expect(ApiStore.pendingIn(await local.settings()), 0);
+
+      // Eski bir yarıştan kalmış, sahipsiz sıra kaydı: yeni giren hesap adına gitmemeli.
+      await local.setSetting('api.sira.${'0' * 8}-0000-4000-8000-${'0' * 12}', jsonEncode({
+        'companyId': companyId,
+        'document': fieldsJson(receipt()),
+        'source': 'ocr',
+        'status': 'draft',
+        'createdAt': DateTime.utc(2026, 12, 7).toIso8601String(),
+      }));
+      server.offline = false;
+      server.requests.clear();
+      expect(await ApiAuth(api).signIn('mehmet@ornek.com', 'uzun-bir-sifre'), isNull);
+      await ledger.useCloud();
+      expect(server.docs, isEmpty);
+      expect(server.requests.where((r) => r.startsWith('POST api/firmalar')), isEmpty);
+    });
+
+    test('oturum düşünce bekleyen yoksa telefon temizlenir; bekleyen kullanıcı isterse silinir', () async {
+      final ledger = await signedIn();
+      expect(await loseSession(ledger), 0);
+      expect(((await local.settings()).keys.where((k) => k.startsWith('api.')).length, ledger.leftover), (0, null));
+
+      final again = await signedIn();
+      final photo = await addPending(again);
+      expect(await loseSession(again), 2);
+      await again.discardLeftover();
+      expect((again.leftover, photo.existsSync(), (await local.assets()).length), (null, false, 0));
     });
 
     test('erişimi kalkan firmanın sıradaki belgesi silinir ve söylenir, diğerleri gider', () async {

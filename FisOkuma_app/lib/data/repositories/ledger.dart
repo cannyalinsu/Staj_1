@@ -150,6 +150,35 @@ class Ledger extends ChangeNotifier {
     return true;
   }
 
+  /// Oturum sunucuda kapandı (başka cihazdan çıkış, şifre değişikliği). Gönderilmemiş değişiklik yoksa
+  /// [signOut] gibi çıkılır. Varsa telefonda bırakılır: aynı hesapla yeniden girilince gönderilir, başka hesapla
+  /// girilirse ya da kullanıcı isterse silinir ([leftover], [discardLeftover]). Bekleyen sayısını döndürür.
+  Future<int> sessionLost() async {
+    final s = _store;
+    if (s is! ApiStore || !await s.hasPending) {
+      await signOut(force: true);
+      return 0;
+    }
+    await s.release();
+    await _local.setSetting('mode', null);
+    await _use(_local);
+    await _auth?.signOut();
+    await clearShared();
+    return leftover?.count ?? 0;
+  }
+
+  /// Oturumu düşmüş hesabın telefonda bekleyen değişiklikleri (yalnız hesapsız kipte görünür).
+  ({String email, int count})? get leftover => cloud ? null : ApiStore.leftoverIn(_settings);
+
+  /// Bekleyen değişiklikleri telefondan siler (gönderilmez).
+  Future<void> discardLeftover() async {
+    await ApiStore.wipeLocal(_local);
+    await load();
+  }
+
+  /// Telefonda tutulması gereken görüntü dosyaları: belgelerinkiler ve gönderilmeyi bekleyenler.
+  Set<String> get keptImages => {for (final d in _docs) ?d.imagePath, ...ApiStore.imagesIn(_settings)};
+
   /// Hesabı siler: üye olunan firmalardan çıkar, ayarları ve giriş hesabını siler, telefondaki önbelleği temizler.
   /// Sorumlusu olunan firma varsa önce onların silinmesi istenir (sahipsiz kalmasınlar).
   /// Gönderilen belgeler firmanın kaydıdır (VUK saklama yükümlülüğü), firmada kalır.
@@ -371,6 +400,7 @@ class Ledger extends ChangeNotifier {
 
   /// Örnek firmalar ve belgelerle doldurur (yalnız bu telefonda).
   Future<void> startDemo(Role r) async {
+    await ApiStore.wipeLocal(_local); // bekleyen sunucu değişikliklerinin görüntü dosyaları da gitsin
     await _local.clear();
     await seedDemo(_local, DateTime.now());
     await _local.setSetting('demo', '1');
@@ -385,6 +415,7 @@ class Ledger extends ChangeNotifier {
       await signOut();
       return;
     }
+    await ApiStore.wipeLocal(_local);
     await _local.clear();
     await load();
   }

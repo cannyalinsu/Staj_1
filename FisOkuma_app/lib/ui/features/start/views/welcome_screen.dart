@@ -36,6 +36,7 @@ class WelcomeScreen extends StatelessWidget {
               ],
             ),
           ),
+          if (context.watch<Ledger>().leftover case final left?) LeftoverPanel(email: left.email, count: left.count),
           const SectionLabel('BAŞLA'),
           Panel(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
@@ -86,6 +87,11 @@ class WelcomeScreen extends StatelessWidget {
   }
 
   Future<void> _demo(BuildContext context) async {
+    // Örnek veriler telefondaki her şeyin yerine geçer: bekleyen değişiklikler de silinir.
+    if (context.read<Ledger>().leftover case final left?) {
+      if (!await confirmDiscard(context, left.count)) return;
+      if (!context.mounted) return;
+    }
     // Web paneli müşavir içindir; fiş çekmek telefonda.
     if (kIsWeb) return context.read<Ledger>().startDemo(Role.advisor);
     final role = await showModalBottomSheet<Role>(
@@ -210,6 +216,69 @@ class RoleScreen extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+Future<bool> confirmDiscard(BuildContext context, int count) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Gönderilmemiş değişiklikler silinsin mi?'),
+        content: Text('$count değişiklik müşavirine hiç ulaşmayacak. Göndermek için aynı hesapla giriş yap.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sil')),
+        ],
+      ),
+    ) ==
+    true;
+
+/// Oturumu kapanan hesabın telefonda bekleyen değişiklikleri: aynı hesapla girilince gönderilir.
+class LeftoverPanel extends StatelessWidget {
+  const LeftoverPanel({super.key, required this.email, required this.count});
+  final String email;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MizanPalette.of(context);
+    final who = email.isEmpty ? 'Önceki hesabının' : '$email hesabının';
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Panel(
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('$count değişiklik gönderilmedi', style: AppText.row.copyWith(color: p.ink, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(
+              '$who oturumu kapandı. Değişiklikler bu telefonda bekliyor; aynı hesapla girince gönderilir. '
+              'Başka hesapla girersen silinir.',
+              style: AppText.body.copyWith(color: p.ink2, fontSize: 14),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () async {
+                    final ledger = context.read<Ledger>();
+                    if (await confirmDiscard(context, count)) await ledger.discardLeftover();
+                  },
+                  style: TextButton.styleFrom(foregroundColor: p.err, minimumSize: const Size(48, 48)),
+                  child: const Text('Sil'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AuthScreen())),
+                  style: TextButton.styleFrom(foregroundColor: p.accent, minimumSize: const Size(48, 48)),
+                  child: const Text('Giriş yap'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
