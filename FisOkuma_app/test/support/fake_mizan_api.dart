@@ -14,6 +14,7 @@ class FakeMizanApi {
   final docs = <String, Map<String, Object?>>{};
   final invites = <String, String>{}; // kod → firma
   final images = <String, Uint8List>{}; // belge → JPEG
+  final records = <String, Map<String, Map<String, dynamic>>>{}; // firma/tür → kimlik → içerik
   final resetCodes = <String, String>{}; // e-posta → gönderilen kod
   final _requests = <String, String>{}; // kullanıcı/istek kimliği → belge
   final requests = <String>[];
@@ -28,6 +29,12 @@ class FakeMizanApi {
 
   /// Bir sonraki belge ekleme sunucuya ulaşır ama yanıtı kaybolur (zaman aşımı gibi).
   bool loseNextCreateResponse = false;
+
+  /// Kayıt yazımları ağda kopar (okumalar çalışır).
+  bool dropRecordWrites = false;
+
+  /// Verilirse kayıt yazımları bu durum koduyla reddedilir (503 geçici, 400 geçersiz içerik).
+  int? recordWriteStatus;
 
   /// Görüntü yüklemesini sunucu hatasıyla reddet.
   bool failImages = false;
@@ -155,6 +162,24 @@ class FakeMizanApi {
           throw http.ClientException('yanıt kayboldu');
         }
         return _json(201, {'id': id});
+    }
+
+    if (segments case ['api', 'firmalar', final c, 'kayitlar', final kind, ...final rest]) {
+      if (!(members[c]?.contains(uid) ?? false) || !const {'demirbas', 'personel', 'cari'}.contains(kind)) return _problem(404, null);
+      final table = records.putIfAbsent('$c/$kind', () => {});
+      switch ((req.method, rest)) {
+        case ('GET', []):
+          return _json(200, [for (final e in table.entries) {'id': e.key, 'data': e.value, 'updatedAt': '2026-12-07T09:00:00+00:00'}]);
+        case ('PUT', [final id]):
+          if (dropRecordWrites) throw http.ClientException('bağlantı koptu');
+          if (recordWriteStatus case final status?) return _problem(status, 'Kayıt geçersiz.');
+          if (!RegExp(r'^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$').hasMatch(id)) return _problem(404, null);
+          table[id] = body['data'] as Map<String, dynamic>;
+          return http.Response('', 204);
+        case ('DELETE', [final id]):
+          table.remove(id);
+          return http.Response('', 204);
+      }
     }
 
     if (segments case ['api', 'belgeler', final id, ...final rest]) {

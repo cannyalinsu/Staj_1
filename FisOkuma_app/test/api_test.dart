@@ -9,7 +9,9 @@ import 'package:mizan/data/services/api_client.dart';
 import 'package:mizan/data/services/api_store.dart';
 import 'package:mizan/data/services/sqlite_store.dart';
 import 'package:mizan/domain/models/document.dart';
+import 'package:mizan/domain/models/asset.dart';
 import 'package:mizan/domain/models/employee.dart';
+import 'package:mizan/domain/models/move.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_mizan_api.dart';
@@ -246,6 +248,111 @@ void main() {
       await other.firstSync;
       expect(await other.companies(), isEmpty);
       expect(await other.docs(), isEmpty);
+    });
+  });
+
+  group('demirbaş, personel, cari sunucuda', () {
+    Employee ali() => Employee(companyId: companyId, name: 'Ali Veli', tckn: '10000000146', gross: 30000, start: DateTime(2026, 1, 1));
+
+    test('kaydedilen personel sunucuya gider; sunucudaki değişiklik ve silme telefona iner', () async {
+      final ledger = await signedIn();
+      await ledger.saveEmployee(ali());
+      final id = ledger.employeesOf(companyId).single.id!;
+      expect(server.records['$companyId/personel']![id]!['name'], 'Ali Veli');
+      expect(id, matches(RegExp(r'^[0-9a-f]{8}-'))); // sunucu kimliği GUID
+
+      server.records['$companyId/personel']![id]!['gross'] = 35000;
+      server.records['$companyId/cari'] = {
+        '0b7e2f6a-1c2d-4e5f-8a9b-0c1d2e3f4a5b': Move(companyId: companyId, kind: MoveKind.collection, partyName: 'Müşteri', date: DateTime(2026, 12, 1), amount: 500).toMap(),
+      };
+      await _store(ledger).sync();
+      await ledger.load();
+      expect(ledger.employeesOf(companyId).single.gross, 35000);
+      expect(ledger.movesOf(companyId).single.partyName, 'Müşteri');
+
+      server.records['$companyId/personel']!.clear();
+      await _store(ledger).sync();
+      await ledger.load();
+      expect(ledger.employeesOf(companyId), isEmpty);
+    });
+
+    test('ağsız değişiklik telefonda kalır, eşitleme onu ezmez, bağlantı gelince gider; demirbaş silinir', () async {
+      final ledger = await signedIn();
+      server.offline = true;
+      await ledger.saveAsset(Asset(companyId: companyId, name: 'Forklift', cost: 250000, date: DateTime(2026, 2, 1), life: 5));
+      final asset = ledger.assetsOf(companyId).single;
+      expect(server.records['$companyId/demirbas'] ?? const {}, isEmpty);
+
+      server.offline = false;
+      await _store(ledger).sync();
+      await ledger.load();
+      expect(server.records['$companyId/demirbas']![asset.id]!['name'], 'Forklift');
+      expect(ledger.assetsOf(companyId).single.name, 'Forklift');
+
+      await ledger.deleteAsset(asset);
+      expect(server.records['$companyId/demirbas'], isEmpty);
+    });
+
+    test('gönderilemeyen değişiklik eşitlemede sunucudaki eski hâlle ezilmez', () async {
+      final ledger = await signedIn();
+      await ledger.saveEmployee(ali());
+      final e = ledger.employeesOf(companyId).single;
+      server.dropRecordWrites = true;
+      await ledger.saveEmployee(Employee.fromMap(e.id!, {...e.toMap(), 'gross': 41000}));
+
+      await _store(ledger).sync();
+      await ledger.load();
+      expect(ledger.employeesOf(companyId).single.gross, 41000);
+
+      server.dropRecordWrites = false;
+      await _store(ledger).sync();
+      expect(server.records['$companyId/personel']![e.id]!['gross'], 41000);
+    });
+
+    test('sunucu geçici hata verirse kayıt telefonda kalır ve yeniden gider; reddederse silinmez, düzeltilince gider', () async {
+      final ledger = await signedIn();
+      server.recordWriteStatus = 503;
+      await ledger.saveEmployee(ali());
+      await _store(ledger).sync();
+      await ledger.load();
+      final e = ledger.employeesOf(companyId).single; // ne PUT ne eşitleme sildi
+
+      server.recordWriteStatus = 400;
+      await _store(ledger).sync();
+      await ledger.load();
+      expect(ledger.employeesOf(companyId), hasLength(1));
+      expect(_store(ledger).lastError, contains('gönderilemedi'));
+      final puts = server.requests.where((r) => r.startsWith('PUT')).length;
+      await _store(ledger).sync();
+      expect(server.requests.where((r) => r.startsWith('PUT')).length, puts); // reddedilen bir daha gitmez
+      await ledger.load();
+      expect(ledger.employeesOf(companyId), hasLength(1));
+
+      server.recordWriteStatus = null;
+      await ledger.saveEmployee(e); // kullanıcı yeniden kaydeder
+      expect(server.records['$companyId/personel']!.keys, [e.id]);
+    });
+
+    test('firmadan çıkarılınca o firmanın kayıtları telefondan silinir; taşıma bir daha yapılmaz', () async {
+      final ledger = await signedIn();
+      await ledger.saveEmployee(ali());
+      server.members[companyId]!.remove('u1');
+      await _store(ledger).sync();
+      expect(await local.records('employees'), isEmpty);
+
+      await ledger.signOut(force: true);
+      expect((await local.settings())['api-kayit-tasindi'], isNotNull);
+    });
+
+    test('sunucu kaydından önce telefona girilmiş kayıtlar bir kez gönderilir, eski kimlik GUID olur', () async {
+      await local.saveRecord('employees', 'eskiKimlik20karakter', ali().toMap());
+      final ledger = await signedIn();
+      await _store(ledger).firstSync;
+      await ledger.load();
+
+      final sent = server.records['$companyId/personel']!;
+      expect(sent.values.single['name'], 'Ali Veli');
+      expect(ledger.employeesOf(companyId).single.id, sent.keys.single);
     });
   });
 

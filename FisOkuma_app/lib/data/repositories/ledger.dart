@@ -63,6 +63,9 @@ class Ledger extends ChangeNotifier {
   /// Mizan sunucusuna bağlı (Firestore değil).
   bool get api => _store is ApiStore;
 
+  /// Mizan sunucusu kimlikleri GUID ister; Firestore ve telefon 20 karakterlik kimlik kullanır.
+  String _newId() => _store is ApiStore ? uuid4() : newId();
+
   /// Belge sunucuya gitmeyi bekliyor (çevrimdışı eklendi).
   bool queued(String id) => switch (_store) { final ApiStore s => s.isQueued(id), _ => false };
 
@@ -283,7 +286,7 @@ class Ledger extends ChangeNotifier {
 
   Future<String> saveDoc(Doc d) async {
     // Sunucu belge kimliği olarak UUID bekler (tekrar denemede belge çoğalmasın diye kimliği telefon verir).
-    final doc = d.id == null ? d.copyWith(id: _store is ApiStore ? uuid4() : newId()) : d;
+    final doc = d.id == null ? d.copyWith(id: _newId()) : d;
     final id = await _store.saveDoc(doc);
     await load();
     return id;
@@ -306,7 +309,7 @@ class Ledger extends ChangeNotifier {
   }
 
   Future<void> saveAsset(Asset a) async {
-    await _store.saveAsset(a.id == null ? a.copyWith(id: newId()) : a);
+    await _store.saveAsset(a.id == null ? a.copyWith(id: _newId()) : a);
     await load();
   }
 
@@ -316,7 +319,7 @@ class Ledger extends ChangeNotifier {
   }
 
   Future<void> saveEmployee(Employee e) async {
-    final x = e.id == null ? e.copyWith(id: newId()) : e;
+    final x = e.id == null ? e.copyWith(id: _newId()) : e;
     await _store.saveRecord('employees', x.id!, x.toMap());
     await load();
   }
@@ -327,7 +330,7 @@ class Ledger extends ChangeNotifier {
   }
 
   Future<void> saveMove(Move m) async {
-    final x = m.id == null ? m.copyWith(id: newId()) : m;
+    final x = m.id == null ? m.copyWith(id: _newId()) : m;
     await _store.saveRecord('moves', x.id!, x.toMap());
     await load();
   }

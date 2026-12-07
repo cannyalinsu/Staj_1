@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import '../../domain/models/asset.dart';
 import '../../domain/models/company.dart';
+import '../../domain/ids.dart';
 import '../../domain/models/document.dart';
 import 'api_client.dart';
 import 'image_codec.dart';
@@ -11,8 +12,11 @@ import 'local_files.dart';
 import 'ledger_store.dart';
 import 'sqlite_store.dart';
 
-/// Mizan sunucusundaki firmalar ve belgeler. Firmalar ve belgeler sunucudan gelir; sunucuda karşılığı
-/// henüz olmayan kayıtlar (demirbaş, personel, cari) ve cihaz ayarları bu telefonda kalır.
+/// Mizan sunucusundaki firmalar, belgeler ve yan kayıtlar (demirbaş, personel, cari). Cihaz ayarları telefonda kalır.
+///
+/// Yan kayıtlar telefondaki veritabanında da tutulur (ekranlar oradan okur, ağsız da çalışır). Değişiklik
+/// "gönderilecek" diye işaretlenir, hemen ya da sonraki eşitlemede sunucuya gider; eşitleme sunucudaki hâli
+/// telefona indirir (gönderilmemiş değişikliğin üstüne yazmaz). Aynı kayda iki cihaz yazarsa son yazan kazanır.
 ///
 /// Fiş görüntüsü küçültülüp EXIF'i atılarak sunucuya yüklenir; telefondaki kopya yalnız sunucu kabul edince
 /// silinir. Yükleme olmazsa (çevrimdışı, sürüm çakışması) kopya kalır, sonraki eşitlemede yeniden denenir.
@@ -109,6 +113,8 @@ class ApiStore implements LedgerStore {
       for (final key in local.keys.where((k) => k.startsWith('${_prefix}img.')).toList()) {
         await _pushImage(key.substring('${_prefix}img.'.length));
       }
+      lastError = await _pushRecords() ?? lastError;
+      await _pullRecords();
     } on ApiException catch (e) {
       // Oturum düştüyse ApiClient.onSessionLost uygulamayı yerel kipe döndürür.
       lastError = e.message;
@@ -376,18 +382,163 @@ class ApiStore implements LedgerStore {
     _emit();
   }
 
+  // --- Yan kayıtlar: demirbaş, personel, cari ---
+
+  /// Telefondaki tür adı → sunucudaki.
+  static const _recordPaths = {'assets': 'demirbas', 'employees': 'personel', 'moves': 'cari'};
+
+  /// Gönderilecek kayıt: `api.kayit.TÜR.KİMLİK` = `kaydet:FİRMA`, `sil:FİRMA` ya da sunucunun reddettiği
+  /// `red:FİRMA` (bir daha gönderilmez, telefondaki kayıt silinmez; kullanıcı düzeltip kaydedince yeniden gider).
+  static const _dirty = '${_prefix}kayit.';
+
+  /// Sunucu kaydından önce girilmiş kayıtların taşınması cihazda bir kez yapılır (çıkışta silinmez: başka
+  /// hesap eski kopyaları sunucuya geri yazmasın).
+  static const _recordsMigrated = 'api-kayit-tasindi';
+
+  /// Bu hesapta görülen sunucu firmaları: erişim kalkınca ya da çıkışta telefondaki kayıtları silinir.
+  static const _seenCompanies = '${_prefix}firmalar';
+  static final _guid = RegExp(r'^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$');
+
   @override
   Future<List<Asset>> assets() => _local.assets();
   @override
-  Future<void> saveAsset(Asset a) => _local.saveAsset(a);
+  Future<void> saveAsset(Asset a) => _saveRecord('assets', a.id!, a.toMap());
   @override
-  Future<void> deleteAsset(Asset a) => _local.deleteAsset(a);
+  Future<void> deleteAsset(Asset a) => _deleteRecord('assets', a.companyId, a.id!);
   @override
   Future<List<(String, Map<String, Object?>)>> records(String kind) => _local.records(kind);
   @override
-  Future<void> saveRecord(String kind, String id, Map<String, Object?> data) => _local.saveRecord(kind, id, data);
+  Future<void> saveRecord(String kind, String id, Map<String, Object?> data) => _saveRecord(kind, id, data);
   @override
-  Future<void> deleteRecord(String kind, String companyId, String id) => _local.deleteRecord(kind, companyId, id);
+  Future<void> deleteRecord(String kind, String companyId, String id) => _deleteRecord(kind, companyId, id);
+
+  /// Firmanın telefondaki yan kayıtlarını ve gönderilecek işaretlerini siler (personel TCKN'si, maaş vb.).
+  Future<void> _forgetCompany(String companyId) async {
+    for (final kind in _recordPaths.keys) {
+      for (final (id, data) in await _localRecords(kind)) {
+        if (data['companyId'] == companyId) {
+          await _localDelete(kind, companyId, id);
+          await _local.setSetting('$_dirty$kind.$id', null);
+        }
+      }
+    }
+    await _local.deleteCompany(companyId);
+  }
+
+  Future<List<(String, Map<String, Object?>)>> _localRecords(String kind) async =>
+      kind == 'assets' ? [for (final a in await _local.assets()) (a.id!, a.toMap())] : await _local.records(kind);
+
+  Future<void> _localSave(String kind, String id, Map<String, Object?> data) =>
+      kind == 'assets' ? _local.saveAsset(Asset.fromMap(id, data)) : _local.saveRecord(kind, id, data);
+
+  Future<void> _localDelete(String kind, String companyId, String id) async {
+    if (kind != 'assets') return _local.deleteRecord(kind, companyId, id);
+    for (final a in await _local.assets()) {
+      if (a.id == id) await _local.deleteAsset(a);
+    }
+  }
+
+  Future<void> _saveRecord(String kind, String id, Map<String, Object?> data) async {
+    await _localSave(kind, id, data);
+    await _local.setSetting('$_dirty$kind.$id', 'kaydet:${data['companyId']}');
+    await _pushRecord('$_dirty$kind.$id');
+  }
+
+  Future<void> _deleteRecord(String kind, String companyId, String id) async {
+    await _localDelete(kind, companyId, id);
+    await _local.setSetting('$_dirty$kind.$id', 'sil:$companyId');
+    await _pushRecord('$_dirty$kind.$id');
+  }
+
+  /// Tek kaydı gönderir; ağ yoksa işaret kalır (sonraki eşitleme). Sunucu reddederse (geçersiz içerik, firma
+  /// görülemiyor) işaret kalkar, telefondaki kayıt kalır; kullanıcıya gösterilecek metni döndürür.
+  Future<String?> _pushRecord(String key) async {
+    final mark = (await _local.settings())[key];
+    if (mark == null) return null;
+    final rest = key.substring(_dirty.length);
+    final dot = rest.indexOf('.');
+    final kind = rest.substring(0, dot), id = rest.substring(dot + 1);
+    final (op, companyId) = (mark.substring(0, mark.indexOf(':')), mark.substring(mark.indexOf(':') + 1));
+    final url = 'api/firmalar/$companyId/kayitlar/${_recordPaths[kind]}/$id';
+    if (op == 'red') return null;
+    String? next; // işaretin yeni değeri: null = gönderildi
+    String? note;
+    try {
+      if (op == 'sil') {
+        await _api.call('DELETE', url);
+      } else {
+        final data = (await _localRecords(kind)).where((r) => r.$1 == id).firstOrNull?.$2;
+        if (data != null) await _api.call('PUT', url, body: {'data': data});
+      }
+    } on ApiException catch (e) {
+      final status = e.status;
+      // Ağ yok, oturum düştü, sunucu geçici hata ya da hız sınırı: işaret kalır, sonra yeniden denenir.
+      if (status == null || status == 401 || status == 429 || status >= 500) return null;
+      if (!(op == 'sil' && status == 404)) {
+        next = 'red:$companyId'; // geçersiz içerik ya da firma görülemiyor: telefondaki kayıt korunur
+        note = 'Kayıt sunucuya gönderilemedi: ${e.message}';
+      }
+    }
+    // Gönderim sürerken aynı kayıt yeniden değiştiyse işaret kalır, sonra yeniden gider.
+    if ((await _local.settings())[key] == mark) await _local.setSetting(key, next);
+    return note;
+  }
+
+  Future<String?> _pushRecords() async {
+    final local = await _local.settings();
+    if (local[_recordsMigrated] == null) {
+      // Sunucu kaydından önce telefonda girilmiş kayıtlar bir kez gönderilir (silinmesin).
+      // Sunucu GUID kimlik ister: eski 20 karakterlik kimlikli kayıt yeni kimlikle yeniden yazılır.
+      final mine = {for (final c in _companies) c.id};
+      for (final kind in _recordPaths.keys) {
+        for (final (old, data) in await _localRecords(kind)) {
+          if (!mine.contains(data['companyId'])) continue;
+          var id = old;
+          if (!_guid.hasMatch(old)) {
+            id = uuid4();
+            await _localSave(kind, id, data);
+            await _localDelete(kind, data['companyId']! as String, old);
+          }
+          await _local.setSetting('$_dirty$kind.$id', 'kaydet:${data['companyId']}');
+        }
+      }
+      await _local.setSetting(_recordsMigrated, '1');
+    }
+    String? note;
+    for (final key in (await _local.settings()).keys.where((k) => k.startsWith(_dirty)).toList()) {
+      note = await _pushRecord(key) ?? note;
+    }
+    return note;
+  }
+
+  /// Sunucudaki hâli telefona indirir; gönderilmeyi bekleyen ya da reddedilen kayda dokunmaz. Erişimi
+  /// kalkan firmanın telefondaki kayıtlarını siler.
+  Future<void> _pullRecords() async {
+    final current = {for (final c in _companies) c.id!};
+    final seen = {...?(await _local.settings())[_seenCompanies]?.split(',').where((s) => s.isNotEmpty)};
+    for (final gone in seen.difference(current)) {
+      await _forgetCompany(gone);
+    }
+    await _local.setSetting(_seenCompanies, current.join(','));
+    for (final company in _companies) {
+      for (final MapEntry(key: kind, value: path) in _recordPaths.entries) {
+        final rows = (await _api.call('GET', 'api/firmalar/${company.id}/kayitlar/$path') as List).cast<Map<String, dynamic>>();
+        if (_closed) return;
+        final dirty = {
+          for (final k in (await _local.settings()).keys.where((k) => k.startsWith('$_dirty$kind.'))) k.substring('$_dirty$kind.'.length),
+        };
+        final server = {for (final r in rows) r['id'] as String: r['data'] as Map<String, dynamic>};
+        for (final (id, data) in await _localRecords(kind)) {
+          if (data['companyId'] == company.id && !server.containsKey(id) && !dirty.contains(id)) {
+            await _localDelete(kind, company.id!, id);
+          }
+        }
+        for (final MapEntry(key: id, value: data) in server.entries) {
+          if (!dirty.contains(id)) await _localSave(kind, id, {...data, 'companyId': company.id});
+        }
+      }
+    }
+  }
 
   @override
   Future<Map<String, String>> settings() async => {
@@ -419,8 +570,8 @@ class ApiStore implements LedgerStore {
       if (e.key.startsWith('${_prefix}img.')) await deleteFile(e.value);
       await _local.setSetting(e.key, null);
     }
-    for (final c in _companies) {
-      await _local.deleteCompany(c.id!);
+    for (final id in {...?settings[_seenCompanies]?.split(','), for (final c in _companies) c.id!}) {
+      if (id.isNotEmpty) await _forgetCompany(id);
     }
   }
 

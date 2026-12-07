@@ -37,6 +37,7 @@ builder.Services.AddIdentityCore<AppUser>(IdentityRules.Configure)
 var perMinute = builder.Configuration.GetValue("Hesap:DakikadaIstek", 10);
 var refreshPerMinute = builder.Configuration.GetValue("Hesap:DakikadaYenileme", 60);
 var joinsPerHour = builder.Configuration.GetValue("Hesap:SaatteKatilma", 10);
+var recordsPerMinute = builder.Configuration.GetValue("Kayit:DakikadaYazma", 300);
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -49,6 +50,10 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy(AccountApi.JoinRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
         http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? ClientKeys.ForAddress(http.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = joinsPerHour, Window = TimeSpan.FromHours(1) }));
+    // Yan kayıt yazma/silme: kullanıcı başına dakikada (ilk eşitlemede telefondaki kayıtlar toplu gider).
+    o.AddPolicy(RecordApi.RateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+        http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? ClientKeys.ForAddress(http.Connection.RemoteIpAddress),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = recordsPerMinute, Window = TimeSpan.FromMinutes(1) }));
     // Görüntü yükleme: kullanıcı başına aynı anda en çok 2 istek (her biri belleğe 2 MB'a kadar okunur).
     o.AddPolicy(DocumentApi.ImageRateLimitPolicy, http => RateLimitPartition.GetConcurrencyLimiter(
         http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? ClientKeys.ForAddress(http.Connection.RemoteIpAddress),
@@ -95,6 +100,7 @@ var secured = api.MapGroup("").RequireAuthorization().AddEndpointFilter(async (c
 });
 secured.MapMeApi();
 secured.MapDocumentApi();
+secured.MapRecordApi();
 
 await app.RunAsync().ConfigureAwait(false);
 

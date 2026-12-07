@@ -113,6 +113,19 @@ internal sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
     }
 }
 
+internal sealed class CompanyRecordConfiguration : IEntityTypeConfiguration<Mizan.Domain.Records.CompanyRecord>
+{
+    public void Configure(EntityTypeBuilder<Mizan.Domain.Records.CompanyRecord> b)
+    {
+        b.Property(r => r.Id).ValueGeneratedNever();   // kimliği istemci verir
+        b.Property(r => r.Kind).HasConversion<string>().HasMaxLength(20);
+        b.Property(r => r.Data).HasColumnType("jsonb");
+        b.HasIndex(r => new { r.CompanyId, r.Kind });
+        // Personel ve cari kayıtları da firmanın defteridir: firma silinirken sessizce gitmez.
+        b.HasOne<Company>().WithMany().HasForeignKey(r => r.CompanyId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class CompanyInviteConfiguration : IEntityTypeConfiguration<CompanyInvite>
 {
     public void Configure(EntityTypeBuilder<CompanyInvite> b)

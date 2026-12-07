@@ -19,6 +19,7 @@ public sealed class MizanDbContext(DbContextOptions<MizanDbContext> options)
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<CompanyInvite> CompanyInvites => Set<CompanyInvite>();
     public DbSet<RefreshSession> RefreshSessions => Set<RefreshSession>();
+    public DbSet<Mizan.Domain.Records.CompanyRecord> CompanyRecords => Set<Mizan.Domain.Records.CompanyRecord>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

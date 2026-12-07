@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<DocumentService>();
         services.TryAddSingleton<IDocumentImages, DiskDocumentImages>();
         services.AddScoped<InviteService>();
+        services.AddScoped<Records.RecordService>();
         services.AddScoped<Identity.MemberRegistration>();
         services.AddScoped<Identity.RefreshSessions>();
         services.AddScoped<Identity.AccountDeletion>();

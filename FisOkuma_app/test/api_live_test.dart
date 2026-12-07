@@ -8,6 +8,7 @@ import 'package:mizan/data/services/api_client.dart';
 import 'package:mizan/data/services/api_store.dart';
 import 'package:mizan/data/services/sqlite_store.dart';
 import 'package:mizan/domain/models/document.dart';
+import 'package:mizan/domain/models/employee.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Gerçek Mizan sunucusuyla uçtan uca deneme. Yalnız ortam değişkenleri verilince çalışır:
@@ -87,11 +88,16 @@ void main() {
     final stored = img.decodeJpg((await ledger.image(ledger.doc(id)!))!)!;
     expect((stored.width, stored.exif.isEmpty), (40, true));
 
+    // Personel sunucuya gider (TCKN dahil), başka cihazdan okunur.
+    await ledger.saveEmployee(Employee(companyId: company, name: 'Ali Veli', tckn: '10000000146', gross: 30000, start: DateTime(2026, 1, 1)));
+
     // Başka cihazdan bakan aynı belgeleri görür.
     final second = ApiClient(base, MemorySessionVault());
     await second.login(email, 'uzun-bir-sifre-2');
     final rows = await second.call('GET', 'api/firmalar/$company/belgeler') as List;
     expect(rows.map((r) => (r as Map)['id']), [id]);
+    final staff = await second.call('GET', 'api/firmalar/$company/kayitlar/personel') as List;
+    expect(((staff.single as Map)['data'] as Map)['name'], 'Ali Veli');
     expect((await second.download('api/belgeler/$id/gorsel')).length, greaterThan(100));
 
     // Çıkış iki cihazı da düşürür.

@@ -17,7 +17,7 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207135403_BelgeGorseli";
+    public override string LastMigrationId => "20261207142558_FirmaKayitlari";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -372,6 +372,36 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Offices");
             });
 
+        modelBuilder.Entity("Mizan.Domain.Records.CompanyRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Data")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("UpdatedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CompanyId", "Kind");
+
+                b.ToTable("CompanyRecords");
+            });
+
         modelBuilder.Entity("Mizan.Infrastructure.Identity.AppUser", b =>
             {
                 b.Property<Guid>("Id")
@@ -612,6 +642,15 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                     });
 
                 b.Navigation("Members");
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Records.CompanyRecord", b =>
+            {
+                b.HasOne("Mizan.Domain.Companies.Company", null)
+                    .WithMany()
+                    .HasForeignKey("CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Mizan.Infrastructure.Identity.RefreshSession", b =>
