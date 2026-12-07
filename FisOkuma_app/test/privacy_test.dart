@@ -27,6 +27,28 @@ void main() {
     }
   });
 
+  group('sunucu kipinin aydınlatma metni', () {
+    final server = serverPrivacySections.map((s) => '${s.$1}\n${s.$2}').join('\n').toLowerCase();
+
+    test('aynı bölümler, KVKK 10. maddedeki bilgiler', () {
+      expect(serverPrivacySections.map((s) => s.$1), privacySections.map((s) => s.$1));
+      for (final w in ['veri sorumlusu', 'amaç', 'hukuki sebep', '11. madde', '5 yıl', 'tckn', 'yurt dışı']) {
+        expect(server, contains(w), reason: '"$w" geçmeli');
+      }
+    });
+
+    test('Firebase ve ABD aktarımından söz etmez; sunucuya özgü işlemeleri anlatır', () {
+      for (final w in ['firebase', 'google', 'abd', 'eur3']) {
+        expect(server, isNot(contains(w)), reason: '"$w" sunucu kipinde yanlış');
+      }
+      for (final w in ['mizan sunucusu', 'exif', 'ip adresi', 'şifre yenileme', 'görüntüsü de sunucudan silinir']) {
+        expect(server, contains(w), reason: '"$w" geçmeli');
+      }
+      expect(privacySectionsFor(server: true), same(serverPrivacySections));
+      expect(privacySectionsFor(server: false), same(privacySections));
+    });
+  });
+
   test('yayın kapısı: doldurulacak alan kalmadı (şirket bilgisi, avukat onayı)', () {
     expect(all, isNot(contains('[')), reason: 'köşeli parantezli alanları doldur');
   }, skip: 'Şirket unvanı, adres ve başvuru e-postası bekleniyor; avukat onayından sonra açılacak');

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Mvc;
 using Mizan.Api.Endpoints;
@@ -268,5 +269,66 @@ public class AccountApiTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
         Assert.Contains("devret", await r.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, await SendAsync(owner, HttpMethod.Get, "/api/ben"));
+    }
+
+    private static async Task<(HttpStatusCode Status, string Body)> ResetAsync(HttpClient client, string email, string code, string password)
+    {
+        using var r = await client.PostAsJsonAsync("/api/hesap/sifre-yenile", new ResetPasswordRequest(email, code, password), Json, Ct);
+        return (r.StatusCode, await r.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
+    public async Task SifreKodlaYenilenirOturumlarKapanirKodBirKezKullanilir()
+    {
+        var (email, _) = await api.NewOfficeAsync();
+        var before = await LoginAsync(api.Client(), email);
+        var client = api.Client();
+
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(client, HttpMethod.Post, "/api/hesap/sifre-unuttum", new ForgotPasswordRequest(NewEmail())));
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(client, HttpMethod.Post, "/api/hesap/sifre-unuttum", new ForgotPasswordRequest(" " + email.ToUpperInvariant() + " ")));
+        var code = await api.MailCodeAsync(email);
+        Assert.Matches("^[0-9]{6}$", code);
+
+        var wrong = code == "000000" ? "111111" : "000000";
+        var (status, body) = await ResetAsync(client, email, wrong, "yepyeni-bir-sifre");
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Contains("Kod hatalı", body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ResetAsync(client, email, code, "kisa")).Status);   // şifre kuralı
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ResetAsync(client, email, code, "yepyeni-bir-sifre")).Status);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await SendAsync(client, HttpMethod.Post, "/api/hesap/yenile", new RefreshRequest(before.RefreshToken)));
+        using (var old = api.Authed(before.AccessToken))
+            Assert.Equal(HttpStatusCode.Unauthorized, await SendAsync(old, HttpMethod.Get, "/api/ben"));
+        await LoginAsync(client, email, "yepyeni-bir-sifre");
+        Assert.Equal(HttpStatusCode.BadRequest, (await ResetAsync(client, email, code, "baska-bir-sifre-9")).Status);   // kod tek kullanımlık
+    }
+
+    [Fact]
+    public async Task YanlisKodlarHesabiKilitlerOlmayanHesapAyniYanitiAlir()
+    {
+        var (email, _) = await api.NewOfficeAsync();
+        var client = api.Client();
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(client, HttpMethod.Post, "/api/hesap/sifre-unuttum", new ForgotPasswordRequest(email)));
+        var code = await api.MailCodeAsync(email);
+        var wrong = code == "000000" ? "111111" : "000000";
+
+        var (_, unknown) = await ResetAsync(client, NewEmail(), wrong, "yepyeni-bir-sifre");
+        var (_, known) = await ResetAsync(client, email, wrong, "yepyeni-bir-sifre");
+        static string Errors(string json) => System.Text.Json.JsonElement.Parse(json).GetProperty("errors").GetRawText();
+        Assert.Equal(Errors(unknown), Errors(known));   // izleme kimliği dışında aynı
+
+        for (var i = 0; i < 4; i++) await ResetAsync(client, email, wrong, "yepyeni-bir-sifre");
+        Assert.Equal(HttpStatusCode.BadRequest, (await ResetAsync(client, email, code, "yepyeni-bir-sifre")).Status);   // kilitli: doğru kod da geçmez
+        Assert.Equal(HttpStatusCode.Unauthorized, await SendAsync(client, HttpMethod.Post, "/api/hesap/giris", new LoginRequest(email, Password)));
+    }
+
+    [Fact]
+    public void UretimdeSmtpYoksaUygulamaAcilmaz()
+    {
+        using var production = api.CreateApp(accountPerMinute: 10)
+            .WithWebHostBuilder(b => b.UseEnvironment("Production"));
+        var e = Assert.ThrowsAny<Exception>(() => production.CreateClient());
+        Assert.Contains("Eposta:Smtp:Host", e.ToString(), StringComparison.Ordinal);
     }
 }

@@ -49,6 +49,10 @@ public sealed record CreateDocumentRequest(DocumentFields Document, DocSource So
 
 public sealed record DeleteAccountRequest(string Password);
 
+public sealed record ForgotPasswordRequest(string Email);
+
+public sealed record ResetPasswordRequest(string Email, string Code, string NewPassword);
+
 public sealed record UpdateDocumentRequest(DocumentFields Document, uint Version);
 
 public sealed record VersionRequest(uint Version);

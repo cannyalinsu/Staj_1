@@ -33,6 +33,7 @@ public sealed partial class WebAppFixture : IAsyncLifetime
         {
             b.UseSetting("ConnectionStrings:Mizan", _db.GetConnectionString());
             b.UseSetting("Dosyalar:Klasor", ImageRoot);
+            b.UseSetting("Eposta:Klasor", MailRoot);
             b.UseSetting("Logging:LogLevel:Default", "Warning");
             b.UseSetting("Hesap:DakikadaFormGonderimi", formPostsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
         });
@@ -40,9 +41,28 @@ public sealed partial class WebAppFixture : IAsyncLifetime
     /// <summary>Görüntüler test başına geçici klasöre yazılır.</summary>
     public string ImageRoot { get; } = Path.Combine(Path.GetTempPath(), "mizan-test-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>Giden e-postalar (klasöre yazılır).</summary>
+    public string MailRoot { get; } = Path.Combine(Path.GetTempPath(), "mizan-posta-" + Guid.NewGuid().ToString("N"));
+
+    /// <summary>Adrese giden son şifre yenileme kodu; e-posta arka planda gider, birkaç saniye beklenir.</summary>
+    public async Task<string> MailCodeAsync(string email, int count = 1)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var mails = Directory.Exists(MailRoot)
+                ? Directory.GetFiles(MailRoot).Select(File.ReadAllText).Where(t => t.StartsWith($"Kime: {email}\n", StringComparison.Ordinal)).ToList()
+                : [];
+            if (mails.Count >= count)
+                return System.Text.RegularExpressions.Regex.Match(mails.Order(StringComparer.Ordinal).Last(), @"kodun: (\d{6})").Groups[1].Value;
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+        throw new TimeoutException($"{email} adresine e-posta gitmedi.");
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (Directory.Exists(ImageRoot)) Directory.Delete(ImageRoot, recursive: true);
+        if (Directory.Exists(MailRoot)) Directory.Delete(MailRoot, recursive: true);
         if (App is not null) await App.DisposeAsync();
         await _db.DisposeAsync();
     }

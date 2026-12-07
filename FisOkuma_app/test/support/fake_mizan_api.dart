@@ -14,6 +14,7 @@ class FakeMizanApi {
   final docs = <String, Map<String, Object?>>{};
   final invites = <String, String>{}; // kod → firma
   final images = <String, Uint8List>{}; // belge → JPEG
+  final resetCodes = <String, String>{}; // e-posta → gönderilen kod
   final _requests = <String, String>{}; // kullanıcı/istek kimliği → belge
   final requests = <String>[];
 
@@ -69,6 +70,20 @@ class FakeMizanApi {
         await holdRefresh?.future;
         final uid = _refresh.remove(body['refreshToken']);
         return uid == null ? http.Response('', 401) : _json(200, _tokens(uid));
+      case ('POST', 'api/hesap/sifre-unuttum'):
+        if (users.containsKey(body['email'])) resetCodes[body['email'] as String] = '${100000 + _seq++}';
+        return http.Response('', 204);
+      case ('POST', 'api/hesap/sifre-yenile'):
+        final email = body['email'] as String;
+        if (resetCodes[email] == null || resetCodes[email] != body['code']) {
+          return _json(400, {'errors': {'code': ['Kod hatalı ya da süresi dolmuş.']}});
+        }
+        resetCodes.remove(email);
+        final u = users[email]!;
+        users[email] = (password: body['newPassword'] as String, uid: u.uid, name: u.name);
+        _access.removeWhere((_, v) => v == u.uid);
+        _refresh.removeWhere((_, v) => v == u.uid);
+        return http.Response('', 204);
       case ('POST', 'api/hesap/kayit'):
         final company = invites.remove(body['inviteCode']);
         if (company == null) return _json(400, {'errors': {'InviteCode': ['Davet kodu geçersiz ya da süresi dolmuş.']}});

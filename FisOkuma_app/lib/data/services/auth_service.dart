@@ -19,6 +19,12 @@ abstract class AuthService {
   /// Şifre yenileme e-postası gönderilebilir.
   bool get canResetPassword => true;
 
+  /// E-postaya bağlantı değil kod gider; yeni şifre uygulamada [confirmReset] ile belirlenir (Mizan sunucusu).
+  bool get resetWithCode => false;
+
+  /// E-postadaki kodla yeni şifre belirler. Hata metni ya da null.
+  Future<String?> confirmReset(String email, String code, String newPassword) async => 'Bu hesapta kodla yenileme yok.';
+
   /// Giriş ekranının altındaki "veri nerede" notu.
   String get dataNotice;
 

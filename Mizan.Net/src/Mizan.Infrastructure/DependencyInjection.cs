@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Mizan.Infrastructure.Companies;
 using Mizan.Infrastructure.Documents;
+using Mizan.Infrastructure.Mail;
 using Mizan.Infrastructure.Persistence;
 
 namespace Mizan.Infrastructure;
@@ -35,6 +37,24 @@ public static class DependencyInjection
         services.AddScoped<Identity.MemberRegistration>();
         services.AddScoped<Identity.RefreshSessions>();
         services.AddScoped<Identity.AccountDeletion>();
+        services.AddScoped<Identity.PasswordReset>();
+        // E-posta: Eposta:Smtp:Host verilirse SMTP. Yoksa yalnız geliştirmede klasöre yazılır; başka ortamda
+        // uygulama açılmaz (kodlar sessizce diske yazılmasın, kullanıcı kodsuz kalmasın).
+        services.TryAddSingleton<MailOutbox>();
+        services.TryAddSingleton<IMailTransport>(sp =>
+        {
+            var config = sp.GetRequiredService<IConfiguration>();
+            if (config["Eposta:Smtp:Host"] is { Length: > 0 })
+            {
+                return config["Eposta:Smtp:Gonderen"] is { Length: > 0 }
+                    ? new SmtpMailTransport(config)
+                    : throw new InvalidOperationException("Eposta:Smtp:Gonderen tanımlı değil.");
+            }
+            return sp.GetRequiredService<IHostEnvironment>().IsDevelopment()
+                ? new FolderMailTransport(config, sp.GetRequiredService<TimeProvider>())
+                : throw new InvalidOperationException("Eposta:Smtp:Host tanımlı değil (geliştirme dışında e-posta SMTP ile gider).");
+        });
+        services.AddHostedService<MailSender>();
         return services;
     }
 }

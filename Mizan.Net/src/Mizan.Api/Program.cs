@@ -29,7 +29,8 @@ builder.Services.AddAuthorization();
 builder.Services.AddIdentityCore<AppUser>(IdentityRules.Configure)
     .AddEntityFrameworkStores<MizanDbContext>()
     .AddSignInManager()
-    .AddErrorDescriber<TurkishIdentityErrors>();
+    .AddErrorDescriber<TurkishIdentityErrors>()
+    .AddDefaultTokenProviders();   // şifre yenileme kodu (e-posta sağlayıcısı)
 
 // Hız sınırları (hesap kilidine ek). Giriş/kayıt sıkı, yenileme gevşek: IP başına (IPv6'da /64).
 // Kodla katılma kullanıcı başına: kod tahmini IP değiştirerek hızlanamaz.

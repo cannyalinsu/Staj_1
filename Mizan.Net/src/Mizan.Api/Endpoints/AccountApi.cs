@@ -97,6 +97,22 @@ public static class AccountApi
                 : TypedResults.Problem(error, statusCode: StatusCodes.Status400BadRequest, title: "Hesap silinemedi");
         }).RequireAuthorization().RequireRateLimiting(RateLimitPolicy);
 
+        // Şifremi unuttum: yanıt hesabın varlığını ele vermez (her zaman 204; e-posta kuyruktan gider).
+        account.MapPost("/sifre-unuttum", async (ForgotPasswordRequest request, PasswordReset reset, HttpContext http) =>
+        {
+            await reset.RequestAsync(request.Email, http.RequestAborted).ConfigureAwait(false);
+            return TypedResults.NoContent();
+        }).RequireRateLimiting(RateLimitPolicy);
+
+        account.MapPost("/sifre-yenile", async Task<Results<NoContent, ValidationProblem>> (ResetPasswordRequest request,
+            PasswordReset reset, HttpContext http) =>
+        {
+            var result = await reset.ResetAsync(request.Email, request.Code, request.NewPassword, http.RequestAborted).ConfigureAwait(false);
+            return result.Succeeded
+                ? TypedResults.NoContent()
+                : TypedResults.ValidationProblem(result.Errors.GroupBy(e => e.Code).ToDictionary(g => g.Key, g => g.Select(e => e.Description).ToArray()));
+        }).RequireRateLimiting(RateLimitPolicy);
+
         account.MapPost("/cikis", async (HttpContext http, UserManager<AppUser> users, RefreshSessions sessions) =>
         {
             if (await users.GetUserAsync(http.User).ConfigureAwait(false) is { } user)

@@ -156,6 +156,14 @@ class ApiClient {
     await _start(tokens);
   }
 
+  /// Şifremi unuttum: hesap varsa e-postaya 6 haneli kod gider (sunucu her durumda aynı yanıtı verir).
+  Future<void> forgotPassword(String email) =>
+      _send('POST', 'api/hesap/sifre-unuttum', body: {'email': email.trim()}, auth: false);
+
+  /// E-postadaki kodla yeni şifre; sunucu tüm oturumları kapatır.
+  Future<void> resetPassword(String email, String code, String newPassword) => _send('POST', 'api/hesap/sifre-yenile',
+      body: {'email': email.trim(), 'code': code.trim(), 'newPassword': newPassword}, auth: false);
+
   /// Sunucuda tüm cihazlardaki oturumu kapatır. Bu cihazdaki jetonlar önce silinir: sunucuya ulaşılamasa
   /// ya da arada bir yenileme bitse de geri gelmez (bkz. [_doRefresh]).
   Future<void> logout() async {

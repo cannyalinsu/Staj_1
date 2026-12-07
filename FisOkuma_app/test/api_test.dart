@@ -131,6 +131,28 @@ void main() {
     });
   });
 
+  group('şifre yenileme', () {
+    test('e-postadaki kodla yeni şifre; eski oturumlar düşer', () async {
+      await api.login('mehmet@ornek.com', 'uzun-bir-sifre');
+      final auth = ApiAuth(ApiClient('https://api.test', MemorySessionVault(), client: server.client));
+      expect(auth.resetWithCode, isTrue);
+
+      expect(await auth.resetPassword(''), 'Önce e-posta adresini yaz.');
+      expect(await auth.resetPassword('yok@ornek.com'), isNull); // hesap olmasa da aynı yanıt
+      expect(await auth.resetPassword(' mehmet@ornek.com '), isNull);
+      final code = server.resetCodes['mehmet@ornek.com']!;
+
+      expect(await auth.confirmReset('mehmet@ornek.com', '12', 'yepyeni-bir-sifre'), 'E-postadaki 6 haneli kodu yaz.');
+      expect(await auth.confirmReset('mehmet@ornek.com', code, 'kisa'), contains('en az 10'));
+      expect(await auth.confirmReset('mehmet@ornek.com', '000000', 'yepyeni-bir-sifre'), 'Kod hatalı ya da süresi dolmuş.');
+      expect(server.requests.where((r) => r == 'POST api/hesap/sifre-yenile'), hasLength(1)); // biçimce hatalı olanlar gitmez
+
+      expect(await auth.confirmReset('mehmet@ornek.com', ' $code ', 'yepyeni-bir-sifre'), isNull);
+      await expectLater(api.call('GET', 'api/ben'), throwsA(isA<SessionLost>()));
+      expect(await auth.signIn('mehmet@ornek.com', 'yepyeni-bir-sifre'), isNull);
+    });
+  });
+
   group('güvenlik', () {
     test('yayın derlemesi düz HTTP sunucuya bağlanmaz', () {
       expect(() => ApiClient('http://api.test', vault, release: true), throwsStateError);

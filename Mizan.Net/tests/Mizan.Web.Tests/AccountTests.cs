@@ -274,4 +274,32 @@ public class AccountTests(WebAppFixture fx)
         var cookie = r.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith(".AspNetCore.Antiforgery", StringComparison.Ordinal));
         Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async Task SifreUnutulunceKodlaYenilenirEskiOturumDuser()
+    {
+        var email = NewEmail();
+        using var old = Client(fx.App);
+        using (var r = await RegisterAsync(old, email)) Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+
+        using var client = Client(fx.App);
+        using (var r = await SubmitFormAsync(client, "/sifre-unuttum", [new("Input.Email", email)]))
+            Assert.Equal($"/sifre-yenile?eposta={Uri.EscapeDataString(email)}", RedirectTarget(r));
+        var code = await fx.MailCodeAsync(email);
+
+        using (var r = await SubmitFormAsync(client, "/sifre-yenile",
+                   [new("Input.Email", email), new("Input.Code", "000000" == code ? "111111" : "000000"),
+                    new("Input.Password", "yepyeni-bir-sifre"), new("Input.ConfirmPassword", "yepyeni-bir-sifre")]))
+            Assert.Contains("Kod hatalı", await TextAsync(r), StringComparison.Ordinal);
+
+        using (var r = await SubmitFormAsync(client, "/sifre-yenile",
+                   [new("Input.Email", email), new("Input.Code", code),
+                    new("Input.Password", "yepyeni-bir-sifre"), new("Input.ConfirmPassword", "yepyeni-bir-sifre")]))
+            Assert.Equal("/giris?yenilendi=1", RedirectTarget(r));
+
+        using (var r = await LoginAsync(client, email, "uzun-bir-sifre-1")) Assert.False(SetsAuthCookie(r));
+        using (var r = await LoginAsync(client, email, "yepyeni-bir-sifre")) Assert.True(SetsAuthCookie(r));
+        using (var r = await old.GetAsync(new Uri("/", UriKind.Relative), Ct))
+            Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);   // eski çerez güvenlik damgasıyla düşer
+    }
 }

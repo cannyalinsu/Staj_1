@@ -246,7 +246,8 @@ public class InboxPagesTests(WebAppFixture fx)
 
         // Yayında uç nokta hiç eşlenmez (bilinmeyen POST 404 sayfasına yeniden yönlendiği için durum koduna bakılmaz).
         await using var production = new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>()
-            .WithWebHostBuilder(b => b.UseEnvironment("Production"));
+            .WithWebHostBuilder(b => b.UseEnvironment("Production")
+                .UseSetting("Eposta:Smtp:Host", "smtp.ornek.invalid").UseSetting("Eposta:Smtp:Gonderen", "noreply@ornek.invalid"));
         var routes = production.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints
             .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>().Select(e => e.RoutePattern.RawText ?? "").ToList();
         Assert.Contains(routes, r => r.StartsWith("/giris", StringComparison.Ordinal));

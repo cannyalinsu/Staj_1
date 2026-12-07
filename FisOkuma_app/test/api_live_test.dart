@@ -12,7 +12,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Gerçek Mizan sunucusuyla uçtan uca deneme. Yalnız ortam değişkenleri verilince çalışır:
 ///   MIZAN_API_LIVE=http://localhost:5255  MIZAN_INVITE=(web panelinden alınan 10 karakterlik kod)
-///   MIZAN_COMPANY=(firma kimliği)
+///   MIZAN_COMPANY=(firma kimliği)  MIZAN_MAIL_DIR=(isteğe bağlı: sunucunun e-posta klasörü, şifre yenileme için)
 /// Sahte sunucuyla yazılan testlerin (api_test) gerçek sözleşmeye uyduğunu doğrular.
 void main() {
   final base = Platform.environment['MIZAN_API_LIVE'];
@@ -98,11 +98,29 @@ void main() {
     expect(await ledger.signOut(), isTrue);
     await expectLater(second.call('GET', 'api/ben'), throwsA(isA<SessionLost>()));
 
+    // Şifremi unuttum: kod sunucunun e-posta klasöründen okunur (geliştirme sunucusu SMTP'siz).
+    var password = 'uzun-bir-sifre-2';
+    final mailDir = Platform.environment['MIZAN_MAIL_DIR'];
+    if (mailDir != null) {
+      final reset = ApiAuth(ApiClient(base, MemorySessionVault()));
+      expect(await reset.resetPassword(email), isNull);
+      String? code;
+      for (var i = 0; i < 100 && code == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        final mails = Directory(mailDir).existsSync()
+            ? Directory(mailDir).listSync().whereType<File>().map((f) => f.readAsStringSync()).where((t) => t.startsWith('Kime: $email\n'))
+            : const <String>[];
+        code = mails.isEmpty ? null : RegExp(r'kodun: (\d{6})').firstMatch(mails.first)?.group(1);
+      }
+      expect(await reset.confirmReset(email, code!, 'yepyeni-bir-sifre-3'), isNull);
+      password = 'yepyeni-bir-sifre-3';
+    }
+
     // Hesap silme: şifre yeniden sorulur; belge firmada kalır.
     final again = ApiAuth(ApiClient(base, MemorySessionVault()));
-    expect(await again.signIn(email, 'uzun-bir-sifre-2'), isNull);
+    expect(await again.signIn(email, password), isNull);
     expect(await again.deleteAccount('yanlis-sifre-123'), contains('Şifre yanlış'));
-    expect(await again.deleteAccount('uzun-bir-sifre-2'), isNull);
-    expect(await again.signIn(email, 'uzun-bir-sifre-2'), isNotNull);
+    expect(await again.deleteAccount(password), isNull);
+    expect(await again.signIn(email, password), isNotNull);
   }, skip: skip);
 }

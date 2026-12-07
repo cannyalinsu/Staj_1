@@ -13,6 +13,11 @@
 <h1>Giriş yap</h1>
 <p class="auth-lead">Büro hesabınızla devam edin.</p>
 
+@if (Reset == 1)
+{
+    <div class="notice" role="status">Şifren değişti. Tüm cihazlardaki oturumlar kapandı; yeni şifrenle giriş yap.</div>
+}
+
 @if (failed)
 {
     <div class="alert" role="alert">
@@ -42,6 +47,8 @@
     <button type="submit" class="btn-primary">Giriş yap</button>
 </EditForm>
 
+<p class="auth-switch"><a href="@AccountPaths.ForgotPassword">Şifremi unuttum</a></p>
+
 <p class="auth-switch">Büronuz için hesap yok mu? <a href="@RegisterHref">Kayıt olun</a></p>
 
 @code {
@@ -54,6 +61,9 @@
 
     [SupplyParameterFromQuery]
     private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "yenilendi")]
+    private int? Reset { get; set; }
 
     private string RegisterHref => ReturnUrl is null
         ? AccountPaths.Register

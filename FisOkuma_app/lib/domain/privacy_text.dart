@@ -54,3 +54,41 @@ const privacySections = <(String, String)>[
         'iletebilirsin; en geç 30 gün içinde yanıtlanır.',
   ),
 ];
+
+/// Mizan sunucusuna bağlı kipte (`MIZAN_API`) metin: veriler Firebase'de değil müşavirin kullandığı Mizan
+/// sunucusunda. Barındırma yeri yayından önce doldurulmalı (yurt dışındaysa 9. madde paragrafı eklenir).
+final serverPrivacySections = <(String, String)>[
+  for (final (title, body) in privacySections)
+    switch (title) {
+      'Hangi verileri işliyoruz' => (
+        title,
+        '$body\n'
+            'Güvenlik: oturum kayıtları (açılış ve yenileme zamanı), şifre yenileme için e-postana gönderilen '
+            'tek kullanımlık kod. Deneme sayısını sınırlamak için IP adresi birkaç dakika bellekte tutulur, kaydedilmez.',
+      ),
+      'Toplama yöntemi' => (
+        title,
+        'Veriler uygulamaya senin girdiğin bilgilerden ve çektiğin fotoğraflardan elektronik ortamda toplanır. '
+            'Fiş ve faturalar telefonunda okunur. Fotoğraf sunucuya yüklenmeden önce küçültülür; konum, cihaz ve '
+            'çekim zamanı gibi gömülü bilgiler (EXIF) telefonda ve sunucuda ayrıca silinir.',
+      ),
+      'Kimlere aktarılır' => (
+        title,
+        'Hesapla kullanımda veriler Mizan sunucusunda saklanır: [barındırma sağlayıcısı], [veri merkezinin bulunduğu '
+            'şehir], Türkiye. Veriler yurt dışına aktarılmaz. Şifre yenileme e-postası [e-posta hizmeti] üzerinden '
+            'gönderilir. Firma kayıtlarını yalnız firmanın kullanıcıları ve firmanın bağlı olduğu müşavir bürosu görür; '
+            'büroda yalnız firmaya atanan çalışanlar ve büro sahibi. Dışa aktarılan dosyalar (CSV, PDF, XML) yalnız '
+            'senin seçtiğin kişi ve uygulamalarla paylaşılır. Veriler reklam ya da yapay zekâ eğitimi için kullanılmaz, '
+            'satılmaz.',
+      ),
+      'Saklama süresi' => (
+        title,
+        '$body Hesabını sildiğinde oturumların ve firma üyeliklerin de silinir; eklediğin belgeler ve görüntüleri '
+            'firmanın kaydı olarak firmada kalır. Taslak silindiğinde görüntüsü de sunucudan silinir.',
+      ),
+      _ => (title, body),
+    },
+];
+
+/// Uygulamanın çalıştığı kipe göre metin.
+List<(String, String)> privacySectionsFor({required bool server}) => server ? serverPrivacySections : privacySections;

@@ -64,11 +64,23 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _reset() async {
-    final err = await context.read<AuthService?>()!.resetPassword(_email.text);
+    final auth = context.read<AuthService?>()!;
+    final messenger = ScaffoldMessenger.of(context);
+    final err = await auth.resetPassword(_email.text);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(err ?? 'Şifre yenileme bağlantısı e-postana gönderildi.')),
+    if (err != null || !auth.resetWithCode) {
+      messenger.showSnackBar(SnackBar(content: Text(err ?? 'Şifre yenileme bağlantısı e-postana gönderildi.')));
+      return;
+    }
+    final done = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _ResetSheet(auth: auth, email: _email.text.trim()),
     );
+    if (done == true && mounted) {
+      _password.clear();
+      messenger.showSnackBar(const SnackBar(content: Text('Şifren değişti. Yeni şifrenle giriş yap.')));
+    }
   }
 
   @override
@@ -176,10 +188,89 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
+/// E-postadaki kod ve yeni şifre (Mizan sunucusu).
+class _ResetSheet extends StatefulWidget {
+  const _ResetSheet({required this.auth, required this.email});
+  final AuthService auth;
+  final String email;
+
+  @override
+  State<_ResetSheet> createState() => _ResetSheetState();
+}
+
+class _ResetSheetState extends State<_ResetSheet> {
+  final _code = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final err = await widget.auth.confirmReset(widget.email, _code.text, _password.text);
+    if (!mounted) return;
+    if (err == null) return Navigator.pop(context, true);
+    setState(() {
+      _busy = false;
+      _error = err;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MizanPalette.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(24, 0, 24, MediaQuery.viewInsetsOf(context).bottom + 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 20),
+          Text('Yeni şifre', style: AppText.title.copyWith(color: p.ink)),
+          const SizedBox(height: 6),
+          Text(
+            'Hesabın varsa ${widget.email} adresine 6 haneli kod gönderildi. Kod birkaç dakika geçerli.',
+            style: AppText.body.copyWith(color: p.ink2),
+          ),
+          LabeledField(
+            label: 'KOD',
+            controller: _code,
+            hint: '6 haneli kod',
+            keyboardType: TextInputType.number,
+          ),
+          _PasswordField(controller: _password, hint: widget.auth.passwordHint, label: 'YENİ ŞİFRE', newPassword: true),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_error!, style: AppText.body.copyWith(color: p.err, fontWeight: FontWeight.w600)),
+            ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _busy ? null : _save,
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: p.accent),
+            child: Text(_busy ? 'Bekle…' : 'Şifreyi değiştir'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PasswordField extends StatefulWidget {
-  const _PasswordField({required this.controller, required this.hint});
+  const _PasswordField({required this.controller, required this.hint, this.label = 'ŞİFRE', this.newPassword = false});
   final TextEditingController controller;
   final String hint;
+  final String label;
+  final bool newPassword;
 
   @override
   State<_PasswordField> createState() => _PasswordFieldState();
@@ -197,11 +288,11 @@ class _PasswordFieldState extends State<_PasswordField> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('ŞİFRE', style: AppText.label.copyWith(color: p.muted)),
+          Text(widget.label, style: AppText.label.copyWith(color: p.muted)),
           TextField(
             controller: widget.controller,
             obscureText: !_show,
-            autofillHints: const [AutofillHints.password],
+            autofillHints: [widget.newPassword ? AutofillHints.newPassword : AutofillHints.password],
             style: AppText.row.copyWith(color: p.ink, fontSize: 17),
             decoration: InputDecoration(
               isDense: true,
