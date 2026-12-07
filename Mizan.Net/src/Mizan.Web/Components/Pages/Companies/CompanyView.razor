@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits AppPage
 @inject CompanyService Companies
+@inject InviteService Invites
 @inject NavigationManager Nav
 @inject IWebHostEnvironment Env
 
@@ -38,6 +39,29 @@
         </dl>
     </section>
 
+    @if (company.CanEdit)
+    {
+        <section class="card invite">
+            <h2>Mükellef daveti</h2>
+            @if (invite is not null)
+            {
+                <p>Mükellef mobil uygulamada kayıt olurken bu kodu girer:</p>
+                <p class="invite-code num" data-test="davet-kodu">@invite.Code</p>
+                <p class="muted">Tek kullanımlık, @invite.ExpiresAt.ToOffset(TurkeyOffset).ToString("d MMMM yyyy HH:mm", Tr) tarihine kadar geçerli.
+                    Kod yalnız şimdi gösterilir; kaybolursa yenisini oluşturun.</p>
+            }
+            else
+            {
+                @if (inviteError is not null) { <div class="alert">@inviteError</div> }
+                <p class="muted">Kod 7 gün geçerli ve tek kullanımlıktır. Sistemde yalnız özeti saklanır.</p>
+            }
+            <form method="post" @formname="davet" @onsubmit="CreateInviteAsync">
+                <AntiforgeryToken />
+                <button type="submit" class="btn-secondary">@(invite is null ? "Davet kodu oluştur" : "Yeni kod oluştur")</button>
+            </form>
+        </section>
+    }
+
     @if (Env.IsDevelopment())
     {
         <form method="post" action="@DemoPath" class="dev-box">
@@ -52,6 +76,8 @@
     private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
     private static readonly TimeSpan TurkeyOffset = TimeSpan.FromHours(3);
     private CompanyDetail? company;
+    private CreatedInvite? invite;
+    private string? inviteError;
 
     [Parameter] public Guid Id { get; set; }
 
@@ -59,6 +85,22 @@
     {
         company = await Companies.GetAsync(await UserIdAsync(), Id, Aborted);
         if (company is null) Nav.NotFound();
+    }
+
+    private async Task CreateInviteAsync()
+    {
+        try
+        {
+            invite = await Invites.CreateAsync(await UserIdAsync(), Id, Aborted);
+        }
+        catch (CompanyNotFoundException)
+        {
+            Nav.NotFound();
+        }
+        catch (Mizan.Domain.DomainException ex)
+        {
+            inviteError = ex.Message;
+        }
     }
 
     private string DemoPath => Mizan.Web.Development.DemoDocuments.Path.Replace("{companyId:guid}", Id.ToString(), StringComparison.Ordinal);

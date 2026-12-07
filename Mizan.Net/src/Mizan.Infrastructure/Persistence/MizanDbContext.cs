@@ -17,6 +17,8 @@ public sealed class MizanDbContext(DbContextOptions<MizanDbContext> options)
     public DbSet<Office> Offices => Set<Office>();
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<Document> Documents => Set<Document>();
+    public DbSet<CompanyInvite> CompanyInvites => Set<CompanyInvite>();
+    public DbSet<RefreshSession> RefreshSessions => Set<RefreshSession>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

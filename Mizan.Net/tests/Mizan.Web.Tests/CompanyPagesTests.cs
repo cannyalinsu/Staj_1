@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
 using static Mizan.Web.Tests.WebAppFixture;
 
 namespace Mizan.Web.Tests;
@@ -166,5 +167,47 @@ public class CompanyPagesTests(WebAppFixture fx)
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
         using var list = await GetAsync(owner, "/firmalar");
         Assert.DoesNotContain("Tuhaf Defter", await TextAsync(list), StringComparison.Ordinal);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex InviteCode =
+        new("""data-test="davet-kodu">(?<code>[A-Z0-9]{10})<""", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
+
+    [Fact]
+    public async Task MusavirDavetKoduOlusturur()
+    {
+        using var owner = await fx.NewOwnerAsync();
+        var detailUrl = await CreateCompanyAsync(owner, "Davetli Ltd", NewVkn());
+
+        using var r = await SubmitFormAsync(owner, detailUrl, [new("_handler", "davet")]);
+
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var code = InviteCode.Match(await TextAsync(r)).Groups["code"].Value;
+        Assert.Matches("^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{10}$", code);
+        await using var scope = fx.App.Services.CreateAsyncScope();
+        Assert.True(await scope.ServiceProvider.GetRequiredService<Mizan.Infrastructure.Companies.InviteService>().IsUsableAsync(code, Ct));
+
+        // Sayfa yeniden açılınca kod görünmez (yalnız özeti saklanır).
+        using var again = await GetAsync(owner, detailUrl);
+        Assert.DoesNotContain(code, await TextAsync(again), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BaskaBuronunFirmasinaDavetUretilemez()
+    {
+        using var victim = await fx.NewOwnerAsync();
+        var victimUrl = await CreateCompanyAsync(victim, "Kurban Ltd", NewVkn());
+        using var attacker = await fx.NewOwnerAsync();
+        var ownUrl = await CreateCompanyAsync(attacker, "Saldırgan Ltd", NewVkn());
+
+        using var r = await SubmitFormAsync(attacker, ownUrl, [new("_handler", "davet")], postUrl: victimUrl);
+
+        // Firma görülemediğinden form hiç çizilmez: Blazor bilinmeyen form için 400 döner.
+        Assert.Contains(r.StatusCode, new[] { HttpStatusCode.BadRequest, HttpStatusCode.NotFound });
+        Assert.DoesNotMatch(InviteCode, await TextAsync(r));
+        await using var scope = fx.App.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<Mizan.Infrastructure.Persistence.MizanDbContext>();
+        var victimId = Guid.Parse(victimUrl.Split('/')[2], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.False(await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(
+            db.CompanyInvites, i => i.CompanyId == victimId, Ct));
     }
 }

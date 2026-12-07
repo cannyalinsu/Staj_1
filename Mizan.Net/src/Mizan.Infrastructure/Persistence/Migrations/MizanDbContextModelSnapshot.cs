@@ -17,7 +17,7 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207095716_Belgeler";
+    public override string LastMigrationId => "20261207102609_YenilemeOturumlari";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -144,6 +144,51 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Companies");
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Companies.CompanyInvite", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("CodeHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("UsedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("UsedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CodeHash")
+                    .IsUnique();
+
+                b.HasIndex("CompanyId", "ExpiresAt");
+
+                b.ToTable("CompanyInvites");
             });
 
         modelBuilder.Entity("Mizan.Domain.Documents.Document", b =>
@@ -355,6 +400,34 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AspNetUsers");
             });
 
+        modelBuilder.Entity("Mizan.Infrastructure.Identity.RefreshSession", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Counter")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("RevokedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("RefreshSessions");
+            });
+
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
             {
                 b.HasOne("Mizan.Infrastructure.Identity.AppUser", null)
@@ -444,6 +517,15 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Office");
             });
 
+        modelBuilder.Entity("Mizan.Domain.Companies.CompanyInvite", b =>
+            {
+                b.HasOne("Mizan.Domain.Companies.Company", null)
+                    .WithMany()
+                    .HasForeignKey("CompanyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Mizan.Domain.Documents.Document", b =>
             {
                 b.HasOne("Mizan.Domain.Companies.Company", null)
@@ -485,6 +567,15 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                     });
 
                 b.Navigation("Members");
+            });
+
+        modelBuilder.Entity("Mizan.Infrastructure.Identity.RefreshSession", b =>
+            {
+                b.HasOne("Mizan.Infrastructure.Identity.AppUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 #pragma warning restore 612, 618
     }

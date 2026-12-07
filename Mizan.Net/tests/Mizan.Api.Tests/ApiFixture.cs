@@ -1,0 +1,141 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication.BearerToken;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Mizan.Api.Endpoints;
+using Mizan.Domain.Companies;
+using Mizan.Domain.Offices;
+using Mizan.Infrastructure.Identity;
+using Mizan.Infrastructure.Persistence;
+using Testcontainers.PostgreSql;
+
+[assembly: AssemblyFixture(typeof(Mizan.Api.Tests.ApiFixture))]
+
+namespace Mizan.Api.Tests;
+
+/// <summary>Gerçek PostgreSQL container'ı + API'nin tamamı (jeton, hız sınırı, hata eşleme).</summary>
+public sealed class ApiFixture : IAsyncLifetime
+{
+    public const string Password = "uzun-bir-sifre-1";
+
+    /// <summary>Sunucunun kullandığı biçim: enum'lar camelCase metin.</summary>
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
+    };
+
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:17-alpine").Build();
+
+    public WebApplicationFactory<Program> App { get; private set; } = default!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        await _db.StartAsync();
+        App = CreateApp(accountPerMinute: 10_000);
+        await using var scope = App.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<MizanDbContext>().Database.MigrateAsync();
+    }
+
+    public WebApplicationFactory<Program> CreateApp(int accountPerMinute, int joinsPerHour = 10_000) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseSetting("ConnectionStrings:Mizan", _db.GetConnectionString());
+            b.UseSetting("Logging:LogLevel:Default", "Warning");
+            b.UseSetting("Hesap:DakikadaIstek", accountPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            b.UseSetting("Hesap:DakikadaYenileme", "10000");
+            b.UseSetting("Hesap:SaatteKatilma", joinsPerHour.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        });
+
+    public async ValueTask DisposeAsync()
+    {
+        if (App is not null) await App.DisposeAsync();
+        await _db.DisposeAsync();
+    }
+
+    public HttpClient Client(WebApplicationFactory<Program>? app = null) =>
+        (app ?? App).CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+
+    public static string NewEmail() => $"t{Guid.NewGuid():N}@mizan-test.dev";
+
+    public static string NewVkn()
+    {
+        var body = Random.Shared.NextInt64(100_000_000, 999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Enumerable.Range(0, 10).Select(d => body + (char)('0' + d)).Single(Mizan.Domain.TaxIds.TaxId.IsValidVkn);
+    }
+
+    /// <summary>Büro sahibi (web'den kayıt olmuş gibi) ve bir firması. Döner: sahibin e-postası ve firma kimliği.</summary>
+    public async Task<(string Email, Guid CompanyId)> NewOfficeAsync()
+    {
+        await using var scope = App.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var db = scope.ServiceProvider.GetRequiredService<MizanDbContext>();
+        var email = NewEmail();
+        var user = new AppUser { UserName = email, Email = email, DisplayName = "Ayşe Yılmaz" };
+        Assert.True((await users.CreateAsync(user, Password)).Succeeded);
+        var office = Office.Create("Yılmaz Müşavirlik", user.Id, DateTimeOffset.UtcNow);
+        var company = Company.Create(office.Id, "Deniz Gıda", NewVkn(), BookType.Balance, DateTimeOffset.UtcNow);
+        db.Offices.Add(office);
+        db.Companies.Add(company);
+        await db.SaveChangesAsync(Ct);
+        return (email, company.Id);
+    }
+
+    public static async Task<AccessTokenResponse> LoginAsync(HttpClient client, string email, string password = Password)
+    {
+        using var r = await client.PostAsJsonAsync("/api/hesap/giris", new LoginRequest(email, password), Json, Ct);
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        return (await r.Content.ReadFromJsonAsync<AccessTokenResponse>(Json, Ct))!;
+    }
+
+    /// <summary>Jetonu taşıyan istemci.</summary>
+    public HttpClient Authed(string accessToken)
+    {
+        var client = Client();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return client;
+    }
+
+    public async Task<HttpClient> LoginClientAsync(string email) => Authed((await LoginAsync(Client(), email)).AccessToken);
+
+    /// <summary>Müşavirden davet kodu alır, yeni mükellefi kaydeder; mükellefin jetonlu istemcisi.</summary>
+    public async Task<(HttpClient Client, string Email)> NewMemberAsync(HttpClient advisor, Guid companyId)
+    {
+        var invite = await PostAsync<InviteResponse>(advisor, $"/api/firmalar/{companyId}/davet", new { });
+        var email = NewEmail();
+        using var r = await Client().PostAsJsonAsync("/api/hesap/kayit",
+            new RegisterRequest("Mehmet Demir", email, Password, invite.Code, AcceptPrivacy: true), Json, Ct);
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var token = (await r.Content.ReadFromJsonAsync<AccessTokenResponse>(Json, Ct))!;
+        return (Authed(token.AccessToken), email);
+    }
+
+    public static async Task<T> GetAsync<T>(HttpClient client, string url)
+    {
+        using var r = await client.GetAsync(new Uri(url, UriKind.Relative), Ct);
+        Assert.True(r.IsSuccessStatusCode, $"{url}: {(int)r.StatusCode} {await r.Content.ReadAsStringAsync(Ct)}");
+        return (await r.Content.ReadFromJsonAsync<T>(Json, Ct))!;
+    }
+
+    public static async Task<T> PostAsync<T>(HttpClient client, string url, object body)
+    {
+        using var r = await client.PostAsJsonAsync(url, body, Json, Ct);
+        Assert.True(r.IsSuccessStatusCode, $"{url}: {(int)r.StatusCode} {await r.Content.ReadAsStringAsync(Ct)}");
+        return (await r.Content.ReadFromJsonAsync<T>(Json, Ct))!;
+    }
+
+    public static async Task<HttpStatusCode> SendAsync(HttpClient client, HttpMethod method, string url, object? body = null)
+    {
+        using var request = new HttpRequestMessage(method, new Uri(url, UriKind.Relative));
+        if (body is not null) request.Content = JsonContent.Create(body, body.GetType(), options: Json);
+        using var r = await client.SendAsync(request, Ct);
+        return r.StatusCode;
+    }
+}

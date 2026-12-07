@@ -108,3 +108,26 @@ internal sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
         b.HasIndex(d => new { d.CompanyId, d.Ettn });
     }
 }
+
+internal sealed class CompanyInviteConfiguration : IEntityTypeConfiguration<CompanyInvite>
+{
+    public void Configure(EntityTypeBuilder<CompanyInvite> b)
+    {
+        b.Property(i => i.CodeHash).HasMaxLength(64);
+        b.HasIndex(i => i.CodeHash).IsUnique();
+        b.HasIndex(i => new { i.CompanyId, i.ExpiresAt });
+        b.HasOne<Company>().WithMany().HasForeignKey(i => i.CompanyId).OnDelete(DeleteBehavior.Cascade);
+
+        // Aynı kodu aynı anda iki kişi kullanırsa ikincisi reddedilir.
+        b.Property<uint>(CompanyConfiguration.CompanyVersion).IsRowVersion();
+    }
+}
+
+internal sealed class RefreshSessionConfiguration : IEntityTypeConfiguration<Identity.RefreshSession>
+{
+    public void Configure(EntityTypeBuilder<Identity.RefreshSession> b)
+    {
+        b.HasIndex(s => s.UserId);
+        b.HasOne<Identity.AppUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

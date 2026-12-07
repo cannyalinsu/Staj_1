@@ -13,6 +13,9 @@ public sealed record QueueRow(
     Guid Id, DocType Type, Direction Direction, DocStatus Status, DateOnly? Date, string Title,
     decimal? Total, Issue Headline, bool Ready, string? Note, uint Version);
 
+/// <summary>Belge listesi satırı (mobil): içerik ve sürüm; denetim ayrıntısı tekil görünümde.</summary>
+public sealed record DocumentRow(Document Document, uint Version);
+
 /// <summary>Toplu onay sonucu: atlananlar arada değişmiş ya da artık kuyrukta olmayan belgeler.</summary>
 public sealed record BulkApproval(int Approved, int Skipped);
 
@@ -139,6 +142,33 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
         return new BulkApproval(approved, wanted.Count - approved);
     }
 
+    /// <summary>
+    /// Firmanın belgeleri, yeniden eskiye (mükellef ve müşavir; firmayı gören herkes).
+    /// <paramref name="status"/> verilirse yalnız o durumdakiler. En çok <paramref name="take"/> belge.
+    /// </summary>
+    /// <exception cref="CompanyNotFoundException">Firma görülemiyor.</exception>
+    public async Task<IReadOnlyList<DocumentRow>> ListAsync(Guid userId, Guid companyId, DocStatus? status, int take, CancellationToken ct)
+    {
+        await EnsureVisibleAsync(userId, companyId, ct).ConfigureAwait(false);
+        var query = db.Documents.AsNoTracking().Where(d => d.CompanyId == companyId);
+        if (status is { } s) query = query.Where(d => d.Status == s);
+        var rows = await query.OrderByDescending(d => d.CreatedAt)
+            .Take(Math.Clamp(take, 1, 500))
+            .Select(d => new { Doc = d, Version = EF.Property<uint>(d, CompanyConfiguration.CompanyVersion) })
+            .ToListAsync(ct).ConfigureAwait(false);
+        return [.. rows.Select(r => new DocumentRow(r.Doc, r.Version))];
+    }
+
+    /// <summary>Okunanı düzeltir (taslak, soru ya da ret durumunda; kuralı belge koyar).</summary>
+    /// <exception cref="DocumentNotFoundException">Belge yok ya da görülemiyor.</exception>
+    public Task UpdateAsync(Guid userId, Guid documentId, DocumentData data, uint version, CancellationToken ct) =>
+        ChangeAsync(userId, documentId, version, advisorOnly: false, (d, _) => d.Update(data), ct);
+
+    /// <summary>Müşavire gönderir (taslak, ya da soru/ret sonrası düzeltilmiş belge).</summary>
+    /// <exception cref="DocumentNotFoundException">Belge yok ya da görülemiyor.</exception>
+    public Task SubmitAsync(Guid userId, Guid documentId, uint version, CancellationToken ct) =>
+        ChangeAsync(userId, documentId, version, advisorOnly: false, (d, _) => d.Submit(), ct);
+
     /// <exception cref="DocumentNotFoundException">Belge yok, görülemiyor ya da kullanıcı müşavir değil.</exception>
     public Task AskAsync(Guid userId, Guid documentId, string note, uint version, CancellationToken ct) =>
         DecideAsync(userId, documentId, version, (d, now) => d.Ask(userId, note, now), ct);
@@ -158,8 +188,7 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
     /// <exception cref="CompanyNotFoundException">Firma görülemiyor.</exception>
     public async Task<Guid> CreateAsync(Guid userId, Guid companyId, DocSource source, DocumentData data, bool submit, CancellationToken ct)
     {
-        var visible = await db.Companies.Where(CompanyAccess.VisibleTo(userId)).AnyAsync(c => c.Id == companyId, ct).ConfigureAwait(false);
-        if (!visible) throw new CompanyNotFoundException();
+        await EnsureVisibleAsync(userId, companyId, ct).ConfigureAwait(false);
 
         var doc = Document.Create(companyId, userId, source, data, clock.GetUtcNow());
         if (submit) doc.Submit();
@@ -168,19 +197,32 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
         return doc.Id;
     }
 
-    private async Task DecideAsync(Guid userId, Guid documentId, uint version, Action<Document, DateTimeOffset> decide, CancellationToken ct)
+    private Task DecideAsync(Guid userId, Guid documentId, uint version, Action<Document, DateTimeOffset> decide, CancellationToken ct) =>
+        ChangeAsync(userId, documentId, version, advisorOnly: true, decide, ct);
+
+    private async Task ChangeAsync(Guid userId, Guid documentId, uint version, bool advisorOnly,
+        Action<Document, DateTimeOffset> change, CancellationToken ct)
     {
         var doc = await db.Documents.SingleOrDefaultAsync(d => d.Id == documentId, ct).ConfigureAwait(false)
             ?? throw new DocumentNotFoundException();
-        if (await AdvisorCompanyAsync(userId, doc.CompanyId, ct).ConfigureAwait(false) is null) throw new DocumentNotFoundException();
+        var allowed = advisorOnly
+            ? await AdvisorCompanyAsync(userId, doc.CompanyId, ct).ConfigureAwait(false) is not null
+            : await db.Companies.Where(CompanyAccess.VisibleTo(userId)).AnyAsync(c => c.Id == doc.CompanyId, ct).ConfigureAwait(false);
+        if (!allowed) throw new DocumentNotFoundException();
 
         // Kullanıcı eski sayfaya bakarak karar veriyorsa (arada başkası karar verdi) önce bunu söyle;
         // okuma ile yazma arasındaki yarışı da xmin yakalar.
         var stored = db.Entry(doc).Property<uint>(CompanyConfiguration.CompanyVersion);
         if (stored.CurrentValue != version) throw Changed();
         stored.OriginalValue = version;
-        decide(doc, clock.GetUtcNow());
+        change(doc, clock.GetUtcNow());
         await SaveAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task EnsureVisibleAsync(Guid userId, Guid companyId, CancellationToken ct)
+    {
+        var visible = await db.Companies.Where(CompanyAccess.VisibleTo(userId)).AnyAsync(c => c.Id == companyId, ct).ConfigureAwait(false);
+        if (!visible) throw new CompanyNotFoundException();
     }
 
     /// <summary>Kullanıcının müşavir olarak gördüğü firma; değilse null.</summary>

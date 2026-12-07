@@ -98,6 +98,7 @@ public sealed class Document
 
     public static Document Create(Guid companyId, Guid createdBy, DocSource source, DocumentData data, DateTimeOffset now)
     {
+        if (!Enum.IsDefined(source)) throw new DomainException("Bilinmeyen kaynak.");
         var doc = new Document(Guid.CreateVersion7(now), companyId, createdBy, source, now);
         doc.Apply(data);
         return doc;
@@ -159,6 +160,9 @@ public sealed class Document
     private void Apply(DocumentData data)
     {
         ArgumentNullException.ThrowIfNull(data);
+        // JSON'dan "receipt, eInvoice" gibi birleşik değerle tanımsız enum gelebilir.
+        if (!Enum.IsDefined(data.Direction) || !Enum.IsDefined(data.Type) || !Enum.IsDefined(data.Payment) || !Enum.IsDefined(data.Category))
+            throw new DomainException("Bilinmeyen belge türü, yön, ödeme ya da gider türü.");
         if (data.Lines.Count > MaxLines) throw new DomainException($"En çok {MaxLines} KDV satırı olabilir.");
         foreach (var line in data.Lines)
         {

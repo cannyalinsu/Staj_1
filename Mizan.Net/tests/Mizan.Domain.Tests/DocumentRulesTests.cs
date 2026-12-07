@@ -283,4 +283,16 @@ public class DocumentRulesTests
         Assert.Throws<DomainException>(() => Doc(Data(total: -5m)));
         Assert.Throws<DomainException>(() => Doc(Data(lines: [.. Enumerable.Repeat(new VatLine(20, 1m, 0.2m), 11)])));
     }
+
+    [Fact]
+    public void TanimsizEnumDegeriReddedilir()
+    {
+        // JSON'da "receipt, eInvoice, ..." birleşimi 7 gibi tanımsız bir değer üretir.
+        Assert.Throws<DomainException>(() => Doc(Data() with { Type = (DocType)7 }));
+        Assert.Throws<DomainException>(() => Doc(Data() with { Category = (Category)15 }));
+        Assert.Throws<DomainException>(() => Doc(Data() with { Payment = (Payment)9 }));
+        Assert.Throws<DomainException>(() => Doc(Data() with { Direction = (Direction)2 }));
+        Assert.Throws<DomainException>(() => Document.Create(Guid.Empty, User, (DocSource)3, Data(), Now));
+        Assert.Throws<DomainException>(() => Doc().Update(Data() with { Type = (DocType)7 }));
+    }
 }

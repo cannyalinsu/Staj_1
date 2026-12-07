@@ -218,4 +218,72 @@ public class DocumentServiceTests(PostgresFixture postgres)
         Assert.All(inbox!.Waiting, r => Assert.Equal(new Issue(Level.Error, "Mükerrer olabilir"), r.Headline));
         Assert.All(inbox.Waiting, r => Assert.False(r.Ready));
     }
+
+    [Fact]
+    public async Task ListeYalnizFirmayiGoreneVeDurumaGoreSuzulur()
+    {
+        var w = await SeedAsync();
+        var sent = await Service().CreateAsync(w.Client, w.Company, DocSource.Manual, Data(), submit: true, Ct);
+        var draft = await Service().CreateAsync(w.Client, w.Company, DocSource.Manual, Data(), submit: false, Ct);
+        await Service().CreateAsync(w.Owner, w.OtherCompany, DocSource.Manual, Data(), submit: true, Ct);
+
+        var all = await Service().ListAsync(w.Client, w.Company, null, 100, Ct);
+        Assert.Equal([draft, sent], all.Select(r => r.Document.Id));               // yeniden eskiye
+        var drafts = await Service().ListAsync(w.Client, w.Company, DocStatus.Draft, 100, Ct);
+        Assert.Equal(draft, Assert.Single(drafts).Document.Id);
+
+        await Assert.ThrowsAsync<CompanyNotFoundException>(() => Service().ListAsync(w.Stranger, w.Company, null, 100, Ct));
+        await Assert.ThrowsAsync<CompanyNotFoundException>(() => Service().ListAsync(w.Client, w.OtherCompany, null, 100, Ct));
+    }
+
+    [Fact]
+    public async Task MukellefSoruyuDuzeltipYenidenGonderir()
+    {
+        var w = await SeedAsync();
+        var id = await Service().CreateAsync(w.Client, w.Company, DocSource.Ocr, Data(), submit: true, Ct);
+        await Service().AskAsync(w.Staff, id, "Tutar 1.250 olmalı", (await Service().GetAsync(w.Staff, id, Ct))!.Version, Ct);
+
+        var asked = Assert.Single(await Service().ListAsync(w.Client, w.Company, DocStatus.Question, 10, Ct));
+        Assert.Equal("Tutar 1.250 olmalı", asked.Document.Note);
+        await Service().UpdateAsync(w.Client, id, Data(1250m), asked.Version, Ct);
+        var fixedRow = Assert.Single(await Service().ListAsync(w.Client, w.Company, null, 10, Ct));
+        await Service().SubmitAsync(w.Client, id, fixedRow.Version, Ct);
+
+        var row = Assert.Single((await Service().QueueAsync(w.Owner, w.Company, Ct))!.Waiting);
+        Assert.Equal(id, row.Id);
+        Assert.Equal(1250m, (await Service().GetAsync(w.Owner, id, Ct))!.Document.Total);
+    }
+
+    [Fact]
+    public async Task GonderilmisBelgeDuzeltilemezEskiSurumReddedilir()
+    {
+        var w = await SeedAsync();
+        var id = await Service().CreateAsync(w.Client, w.Company, DocSource.Ocr, Data(), submit: false, Ct);
+        var v1 = Assert.Single(await Service().ListAsync(w.Client, w.Company, null, 10, Ct)).Version;
+        await Service().UpdateAsync(w.Client, id, Data(1300m), v1, Ct);
+
+        // Başka cihazdan eski sürümle düzeltme: ezilmez.
+        var stale = await Assert.ThrowsAsync<DomainException>(() => Service().UpdateAsync(w.Client, id, Data(1400m), v1, Ct));
+        Assert.StartsWith("Belge bu arada", stale.Message, StringComparison.Ordinal);
+
+        var v2 = Assert.Single(await Service().ListAsync(w.Client, w.Company, null, 10, Ct)).Version;
+        await Service().SubmitAsync(w.Client, id, v2, Ct);
+        var v3 = Assert.Single(await Service().ListAsync(w.Client, w.Company, null, 10, Ct)).Version;
+        await Assert.ThrowsAsync<DomainException>(() => Service().UpdateAsync(w.Client, id, Data(1500m), v3, Ct));
+        Assert.Equal(1300m, (await Service().GetAsync(w.Owner, id, Ct))!.Document.Total);
+    }
+
+    [Fact]
+    public async Task BaskaFirmaninBelgesiDuzeltilemezGonderilemez()
+    {
+        var w = await SeedAsync();
+        var id = await Service().CreateAsync(w.Owner, w.OtherCompany, DocSource.Manual, Data(), submit: false, Ct);
+        var v = Assert.Single(await Service().ListAsync(w.Owner, w.OtherCompany, null, 10, Ct)).Version;
+
+        await Assert.ThrowsAsync<DocumentNotFoundException>(() => Service().UpdateAsync(w.Client, id, Data(1m), v, Ct));
+        await Assert.ThrowsAsync<DocumentNotFoundException>(() => Service().SubmitAsync(w.Stranger, id, v, Ct));
+        await Assert.ThrowsAsync<DocumentNotFoundException>(() => Service().SubmitAsync(w.Staff, id, v, Ct));  // atanmamış
+        await Assert.ThrowsAsync<CompanyNotFoundException>(() =>
+            Service().CreateAsync(w.Client, w.OtherCompany, DocSource.Manual, Data(), submit: true, Ct));
+    }
 }
