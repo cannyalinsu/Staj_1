@@ -2,6 +2,7 @@ using System.Globalization;
 using Mizan.Domain;
 using Mizan.Domain.Companies;
 using Mizan.Domain.Documents;
+using Mizan.Domain.Records;
 using Mizan.Infrastructure.Companies;
 
 namespace Mizan.Web.Components.Common;
@@ -107,4 +108,30 @@ public static class Labels
     public static string Amount(decimal? amount) => amount is { } a ? Money.Tl(a) : "—";
 
     public static string LongDate(DateTimeOffset at) => at.ToOffset(TimeSpan.FromHours(3)).ToString("d MMMM yyyy HH:mm", Tr);
+
+    public static string Of(DepreciationMethod method) => method == DepreciationMethod.Declining ? "Azalan bakiyeler" : "Normal";
+
+    public static string Of(Incentive incentive) => incentive switch
+    {
+        Incentive.Standard => "2 puan",
+        Incentive.Manufacturing => "5 puan (imalat)",
+        _ => "Teşvik yok",
+    };
+
+    public static string Of(MoveKind kind) => kind == MoveKind.Payment ? "Ödeme" : "Tahsilat";
+
+    public static string Of(MoveMethod method) => method switch
+    {
+        MoveMethod.Cash => "Nakit",
+        MoveMethod.Cheque => "Çek",
+        MoveMethod.Note => "Senet",
+        _ => "Banka",
+    };
+
+    public static string Of(PaperStatus status) => status switch
+    {
+        PaperStatus.Settled => "Kapandı",
+        PaperStatus.Bounced => "Karşılıksız",
+        _ => "Portföyde",
+    };
 }

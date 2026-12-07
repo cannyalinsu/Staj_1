@@ -1,0 +1,206 @@
+@page "/firmalar/{Id:guid}/kayitlar/{Tur?}"
+@attribute [Authorize]
+@inherits AppPage
+@inject CompanyService Companies
+@inject RecordService Records
+@inject NavigationManager Nav
+@inject TimeProvider Clock
+@using Mizan.Domain.Records
+@using Mizan.Infrastructure.Records
+
+@* Mükellefin mobil uygulamada tuttuğu yan kayıtlar: demirbaş, personel, cari. Müşavir burada salt okur. *@
+@if (company is not null)
+{
+    <PageTitle>@company.Name @Title(kind).ToLower(Tr) — Mizan</PageTitle>
+
+    <nav class="crumbs"><a href="/firmalar">Firmalar</a> / <a href="/firmalar/@Id">@company.Name</a> / Kayıtlar</nav>
+    <div class="page-head">
+        <div>
+            <h1>@company.Name</h1>
+            <p class="muted">Mükellefin mobil uygulamada girdiği kayıtlar. Değişiklikler telefondan yapılır.</p>
+        </div>
+    </div>
+
+    <nav class="tabs" aria-label="Kayıt türü">
+        @foreach (var k in Kinds)
+        {
+            <a href="/firmalar/@Id/kayitlar/@Slug(k)" class="@(k == kind ? "tab active" : "tab")" aria-current="@(k == kind ? "page" : null)">@Title(k)</a>
+        }
+    </nav>
+
+    @if (unreadable > 0)
+    {
+        <div class="alert" role="status">@unreadable kayıt okunamadı (mobil uygulamanın daha yeni ya da bozuk bir sürümünden gelmiş olabilir).</div>
+    }
+
+    @if (assets is not null)
+    {
+        @if (assets.Count == 0)
+        {
+            <div class="empty"><p>Demirbaş kaydı yok.</p></div>
+        }
+        else
+        {
+            <table class="grid">
+                <thead><tr><th>Demirbaş</th><th>Alış tarihi</th><th class="right">Maliyet</th><th class="right">Ömür</th><th>Amortisman</th></tr></thead>
+                <tbody>
+                    @foreach (var a in assets)
+                    {
+                        <tr>
+                            <td>@Or(a.Name)</td>
+                            <td class="num">@Labels.Date(a.Date)</td>
+                            <td class="num right">@Labels.Amount(a.Cost)</td>
+                            <td class="num right">@a.Life yıl</td>
+                            <td>@Labels.Of(a.Method)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot><tr><td colspan="2">@assets.Count demirbaş</td><td class="num right">@Labels.Amount(assets.Sum(a => a.Cost))</td><td colspan="2"></td></tr></tfoot>
+            </table>
+        }
+    }
+    else if (employees is not null)
+    {
+        @if (employees.Count == 0)
+        {
+            <div class="empty"><p>Personel kaydı yok.</p></div>
+        }
+        else
+        {
+            var working = employees.Where(e => Working(e)).ToList();
+            <table class="grid">
+                <thead><tr><th>Ad soyad</th><th>T.C. kimlik no</th><th>Görev</th><th class="right">Aylık brüt</th><th>Giriş</th><th>Çıkış</th><th>SGK teşviki</th></tr></thead>
+                <tbody>
+                    @foreach (var e in employees)
+                    {
+                        <tr class="@(Working(e) ? null : "dim")">
+                            <td>@Or(e.Name)</td>
+                            <td class="num">@Or(e.Tckn)</td>
+                            <td>@Or(e.Title)</td>
+                            <td class="num right">@Labels.Amount(e.Gross)</td>
+                            <td class="num">@Labels.Date(e.Start)</td>
+                            <td class="num">@Labels.Date(e.End)</td>
+                            <td>@Labels.Of(e.Incentive)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot><tr><td colspan="3">@working.Count çalışan (@(employees.Count - working.Count) ayrılmış)</td><td class="num right">@Labels.Amount(working.Sum(e => e.Gross))</td><td colspan="3"></td></tr></tfoot>
+            </table>
+        }
+    }
+    else if (moves is not null)
+    {
+        @if (moves.Count == 0)
+        {
+            <div class="empty"><p>Cari hareket yok.</p></div>
+        }
+        else
+        {
+            <table class="grid">
+                <thead><tr><th>Tarih</th><th>Karşı taraf</th><th>Hareket</th><th>Araç</th><th class="right">Tutar</th><th>Vade</th><th>Belge no</th><th>Durum</th><th>Not</th></tr></thead>
+                <tbody>
+                    @foreach (var m in moves)
+                    {
+                        <tr>
+                            <td class="num">@Labels.Date(m.Date)</td>
+                            <td>@Or(m.PartyName)@if (!string.IsNullOrWhiteSpace(m.PartyTaxId)) {<br /><span class="muted num">@m.PartyTaxId</span>}</td>
+                            <td>@Labels.Of(m.Kind)</td>
+                            <td>@Labels.Of(m.Method)</td>
+                            <td class="num right">@Labels.Amount(m.Amount)</td>
+                            <td class="num">@Labels.Date(m.Due)</td>
+                            <td>@Or(m.Ref)</td>
+                            <td>@(m.IsPaper ? Labels.Of(m.Status) : "—")</td>
+                            <td>@Or(m.Note)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr><td colspan="4">Tahsilat toplamı</td><td class="num right">@Labels.Amount(Total(MoveKind.Collection))</td><td colspan="4"></td></tr>
+                    <tr><td colspan="4">Ödeme toplamı</td><td class="num right">@Labels.Amount(Total(MoveKind.Payment))</td><td colspan="4"></td></tr>
+                </tfoot>
+            </table>
+        }
+    }
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    private static readonly StringComparer ByName = StringComparer.Create(Tr, System.Globalization.CompareOptions.IgnoreCase);
+    private static readonly RecordKind[] Kinds = [RecordKind.Asset, RecordKind.Employee, RecordKind.Move];
+
+    private CompanyDetail? company;
+    private RecordKind kind;
+    private List<AssetEntry>? assets;
+    private List<EmployeeEntry>? employees;
+    private List<MoveEntry>? moves;
+    private int unreadable;
+
+    [Parameter] public Guid Id { get; set; }
+    [Parameter] public string? Tur { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        RecordKind? picked = Tur switch
+        {
+            null or "demirbas" => RecordKind.Asset,
+            "personel" => RecordKind.Employee,
+            "cari" => RecordKind.Move,
+            _ => null,
+        };
+        var userId = await UserIdAsync();
+        company = picked is null ? null : await Companies.GetAsync(userId, Id, Aborted);
+        if (company is null)
+        {
+            Nav.NotFound();
+            return;
+        }
+        kind = picked!.Value;
+        IReadOnlyList<RecordView> rows;
+        try
+        {
+            rows = await Records.ListAsync(userId, Id, kind, Aborted);
+        }
+        catch (CompanyNotFoundException)
+        {
+            company = null;
+            Nav.NotFound();
+            return;
+        }
+        switch (kind)
+        {
+            case RecordKind.Asset:
+                assets = Parse(rows, RecordContent.Asset).OrderByDescending(a => a.Date).ThenBy(a => a.Name, ByName).ToList();
+                break;
+            case RecordKind.Employee:
+                employees = Parse(rows, RecordContent.Employee)
+                    .OrderBy(e => Working(e) ? 0 : 1).ThenBy(e => e.Name, ByName).ToList();
+                break;
+            default:
+                moves = Parse(rows, RecordContent.Move).OrderByDescending(m => m.Date).ThenBy(m => m.PartyName, ByName).ToList();
+                break;
+        }
+    }
+
+    private List<T> Parse<T>(IReadOnlyList<RecordView> rows, Func<Guid, string, T?> read) where T : class
+    {
+        var list = new List<T>(rows.Count);
+        foreach (var r in rows)
+        {
+            if (read(r.Id, r.Data) is { } entry) list.Add(entry);
+            else unreadable++;
+        }
+        return list;
+    }
+
+    /// <summary>Bugün (Türkiye saati) hâlâ çalışıyor: çıkış tarihi yok ya da bugünden sonra.</summary>
+    private bool Working(EmployeeEntry e) =>
+        e.End is not { } end || end >= DateOnly.FromDateTime(Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime);
+
+    private decimal Total(MoveKind k) => moves!.Where(m => m.Kind == k).Sum(m => m.Amount);
+
+    private static string Slug(RecordKind k) => k switch { RecordKind.Employee => "personel", RecordKind.Move => "cari", _ => "demirbas" };
+
+    private static string Title(RecordKind k) => k switch { RecordKind.Employee => "Personel", RecordKind.Move => "Cari", _ => "Demirbaş" };
+
+    private static string Or(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+}

@@ -106,6 +106,12 @@ a { color: var(--blue); }
 .grid tbody tr:hover { background: #f8faff; }
 .grid a { font-weight: 600; text-decoration: none; }
 .grid a:hover { text-decoration: underline; }
+.grid tfoot td { font-weight: 600; background: #f8f9fb; border-top: 1px solid var(--line); border-bottom: 0; }
+.grid tr.dim td { color: var(--muted); }
+.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
+.tab { padding: .55rem 1rem; color: var(--muted); text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--navy); }
+.tab.active { color: var(--navy); border-bottom-color: var(--navy); }
 .badge { display: inline-block; font-size: .8rem; padding: .1rem .5rem; border-radius: 999px; background: #eef2fb; color: var(--navy); }
 
 .facts { display: grid; grid-template-columns: 180px 1fr; gap: .6rem 1rem; margin: 0; }
