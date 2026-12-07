@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using Mizan.Domain;
@@ -17,7 +18,7 @@ public class DocumentServiceTests(PostgresFixture postgres)
 
     private readonly MemoryImages _images = new();
 
-    private DocumentService Service() => new(postgres.CreateContext(), new FakeTimeProvider(Now), _images);
+    private DocumentService Service() => new(postgres.CreateContext(), new FakeTimeProvider(Now), _images, new DocumentReader(NullLogger<DocumentReader>.Instance));
 
     private sealed record World(Guid Owner, Guid Staff, Guid Client, Guid Stranger, Guid Company, Guid OtherCompany);
 

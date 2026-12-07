@@ -33,7 +33,14 @@
 
     @if (Yuklendi == 1 && error is null)
     {
-        <div class="notice" role="status">Dosya yüklendi. Bilgileri belgeden bakarak doldurun, sonra müşavirinize gönderin.</div>
+        @if (d is null || d.Source == DocSource.Manual)
+        {
+            <div class="notice" role="status">Dosya yüklendi ama okunamadı. Daha net fotoğraf yükleyin ya da bilgileri belgeden bakarak girin.</div>
+        }
+        else
+        {
+            <div class="notice" role="status">Dosya yüklendi; bilgiler @d.Source.Label().ToLower(Tr). Kontrol edip müşavirinize gönderin.</div>
+        }
     }
     @if (Kaydedildi == 1 && error is null)
     {
@@ -266,6 +273,7 @@
 
 @code {
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
 
     private bool ready;
     private DocumentView? view;

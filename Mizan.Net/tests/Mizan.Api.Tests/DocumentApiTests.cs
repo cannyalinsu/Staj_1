@@ -107,6 +107,20 @@ public class DocumentApiTests(ApiFixture api)
         }
     }
 
+    [Theory]
+    [InlineData(DocSource.Xml)]
+    [InlineData(DocSource.Pdf)]
+    public async Task IstemciXmlYaDaPdfKaynagiVeremez(DocSource source)
+    {
+        var (owner, member, companyId) = await SeedAsync();
+        using (owner)
+        using (member)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest,
+                await SendAsync(member, HttpMethod.Post, $"/api/firmalar/{companyId}/belgeler", new CreateDocumentRequest(Fields(), source, false)));
+        }
+    }
+
     private static async Task<HttpResponseMessage> PutImageAsync(HttpClient client, Guid id, uint version, byte[] data, string type = "image/jpeg")
     {
         using var content = new ByteArrayContent(data);

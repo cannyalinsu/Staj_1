@@ -54,6 +54,35 @@ internal static class TestFiles
         "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >> endobj\n" +
         "trailer << /Root 1 0 R >>\n%%EOF\n");
 
+    /// <summary>Tek sayfalı, xref tablosu doğru PDF; sayfa içeriği verilen süzgeç sözlüğü ve akış baytlarıyla.</summary>
+    public static byte[] PdfWithContent(string filter, byte[] content)
+    {
+        const string nl = "\n";
+        using var o = new MemoryStream();
+        var offsets = new List<long>();
+        void W(string t) => o.Write(Encoding.ASCII.GetBytes(t));
+        W("%PDF-1.7" + nl);
+        offsets.Add(o.Position); W("1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj" + nl);
+        offsets.Add(o.Position); W("2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj" + nl);
+        offsets.Add(o.Position); W("3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >> endobj" + nl);
+        offsets.Add(o.Position); W($"4 0 obj << /Length {content.Length} {filter} >>{nl}stream{nl}"); o.Write(content); W($"{nl}endstream{nl}endobj{nl}");
+        var xref = o.Position;
+        W($"xref{nl}0 {offsets.Count + 1}{nl}0000000000 65535 f\r{nl}");
+        foreach (var off in offsets) W($"{off:D10} 00000 n\r{nl}");
+        W($"trailer << /Size {offsets.Count + 1} /Root 1 0 R >>{nl}startxref{nl}{xref}{nl}%%EOF{nl}");
+        return o.ToArray();
+    }
+
+    /// <summary>Zlib ile sıkıştırır; <paramref name="header"/> verilirse ilk iki bayt onunla değişir (0x78 dışı başlık).</summary>
+    public static byte[] Zlib(byte[] data, (byte Cmf, byte Flg)? header = null)
+    {
+        using var o = new MemoryStream();
+        using (var z = new ZLibStream(o, CompressionLevel.Optimal, leaveOpen: true)) z.Write(data);
+        var bytes = o.ToArray();
+        if (header is { } h) (bytes[0], bytes[1]) = (h.Cmf, h.Flg);
+        return bytes;
+    }
+
     /// <summary>En küçük UBL-TR faturası.</summary>
     public static byte[] Ubl(string body = "<cbc:ID>ABC2026000000001</cbc:ID>") => Encoding.UTF8.GetBytes(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +

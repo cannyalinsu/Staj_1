@@ -292,7 +292,7 @@ public class DocumentRulesTests
         Assert.Throws<DomainException>(() => Doc(Data() with { Category = (Category)15 }));
         Assert.Throws<DomainException>(() => Doc(Data() with { Payment = (Payment)9 }));
         Assert.Throws<DomainException>(() => Doc(Data() with { Direction = (Direction)2 }));
-        Assert.Throws<DomainException>(() => Document.Create(Guid.Empty, User, (DocSource)3, Data(), Now));
+        Assert.Throws<DomainException>(() => Document.Create(Guid.Empty, User, (DocSource)7, Data(), Now));
         Assert.Throws<DomainException>(() => Doc().Update(Data() with { Type = (DocType)7 }));
     }
 

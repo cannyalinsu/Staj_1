@@ -38,6 +38,12 @@ public enum DocSource
     Qr,
     Ocr,
     Manual,
+
+    /// <summary>UBL-TR XML dosyasından (kesin).</summary>
+    Xml,
+
+    /// <summary>PDF'in metin katmanından.</summary>
+    Pdf,
 }
 
 public enum Payment
@@ -91,6 +97,8 @@ public static class DocumentTypeRules
     {
         DocSource.Qr => "Karekoddan okundu",
         DocSource.Ocr => "Yazıdan okundu",
+        DocSource.Xml => "XML'den okundu (imzası denetlenmedi)",
+        DocSource.Pdf => "PDF'ten okundu",
         _ => "Elle girildi",
     };
 }

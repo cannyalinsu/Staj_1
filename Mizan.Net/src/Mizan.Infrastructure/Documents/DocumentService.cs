@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Mizan.Domain;
 using Mizan.Domain.Companies;
 using Mizan.Domain.Documents;
+using Mizan.Domain.Reading;
 using Mizan.Infrastructure.Companies;
 using Mizan.Infrastructure.Persistence;
 
@@ -42,7 +43,7 @@ public sealed record DocumentView(
 /// Belge kullanım senaryoları. Her işlem önce firmanın görünürlüğünden (<see cref="CompanyAccess"/>),
 /// karar işlemleri ayrıca müşavir rolünden geçer. Görülemeyen belge "yok" sayılır.
 /// </summary>
-public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocumentImages images)
+public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocumentImages images, IDocumentReader reader)
 {
     private static readonly TimeSpan TurkeyOffset = TimeSpan.FromHours(3);
 
@@ -289,20 +290,42 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocu
     public async Task<Guid> CreateWithFileAsync(Guid userId, Guid companyId, Direction direction, CleanFile file, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(file);
-        await EnsureVisibleAsync(userId, companyId, ct).ConfigureAwait(false);
-        var type = file.Kind switch
-        {
-            FileKind.Xml => DocType.EInvoice,
-            FileKind.Pdf => DocType.EArchive,
-            _ => direction == Direction.Sale ? DocType.Invoice : DocType.Receipt,
-        };
-        var data = new DocumentData(direction, type, null, null, null, null, null, null, null, [], null, Payment.Card, Category.Other);
+        var companyTaxId = await db.Companies.Where(CompanyAccess.VisibleTo(userId)).Where(c => c.Id == companyId)
+            .Select(c => c.TaxId).SingleOrDefaultAsync(ct).ConfigureAwait(false) ?? throw new CompanyNotFoundException();
+        var data = ReadData(file, direction, companyTaxId, out var source);
         var now = clock.GetUtcNow();
-        var doc = Document.Create(companyId, userId, DocSource.Manual, data, now);
+        var doc = Document.Create(companyId, userId, source, data, now);
         doc.AttachFile(Guid.CreateVersion7(now), file.Kind, now);
         db.Documents.Add(doc);
         await StoreAsync(doc, file, ct).ConfigureAwait(false);
         return doc.Id;
+    }
+
+    /// <summary>
+    /// Dosyadan okunan alanlar; okunamazsa boş taslak (elle girilir). Belgeyi firma kestiyse satış, firmaya
+    /// kesildiyse alış: okunan vergi no kullanıcının seçtiği yönden önce gelir.
+    /// </summary>
+    private ReadResult? ReadFile(CleanFile file) => reader.Read(file) is { IsEmpty: false } read ? read : null;
+
+    private DocumentData ReadData(CleanFile file, Direction direction, string companyTaxId, out DocSource source)
+    {
+        var read = ReadFile(file);
+        if (read is null)
+        {
+            source = DocSource.Manual;
+            var type = file.Kind switch
+            {
+                FileKind.Xml => DocType.EInvoice,
+                FileKind.Pdf => DocType.EArchive,
+                _ => direction == Direction.Sale ? DocType.Invoice : DocType.Receipt,
+            };
+            return new DocumentData(direction, type, null, null, null, null, null, null, null, [], null, Payment.Card, Category.Other,
+                [.. Document.UncertainKeys]);
+        }
+        source = read.Source;
+        if (read.PartyTaxId == companyTaxId) direction = Direction.Sale;
+        else if (read.BuyerTaxId == companyTaxId) direction = Direction.Purchase;
+        return read.ToData(direction, read.Type.IsInvoice() ? Payment.Bank : Payment.Card);
     }
 
     /// <summary>Dosyayı yazar, sonra kaydı; kayıt başarısız olursa yazılan dosyayı siler.</summary>

@@ -163,4 +163,12 @@ public class DocumentFileTests
         Assert.Null(XmlFile.Check("""<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>"""u8));
         Assert.NotNull(XmlFile.Check(TestFiles.Ubl("<!-- yorum --><cbc:ID>1</cbc:ID>")));
     }
+
+    [Fact]
+    public void FarkliZlibBaslikliSikistirmaBombasiReddedilir()
+    {
+        // 0x68: 16 KB pencereli, geçerli zlib başlığı; yalnız 0x78'e bakan tarayıcıdan kaçardı.
+        var bomb = TestFiles.PdfWithContent("/Filter /FlateDecode", TestFiles.Zlib(new byte[40 * 1024 * 1024], (0x68, 0x05)));
+        Assert.Throws<DomainException>(() => DocumentFile.Read("fatura.pdf", bomb));
+    }
 }

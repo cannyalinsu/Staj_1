@@ -219,7 +219,7 @@ public partial class MemberPagesTests(WebAppFixture fx)
         using (var page = await GetAsync(s.Member, r.Headers.Location!.PathAndQuery))
         {
             var html = await TextAsync(page);
-            Assert.Contains("Dosya yüklendi.", html, StringComparison.Ordinal);
+            Assert.Contains("Dosya yüklendi ama okunamadı.", html, StringComparison.Ordinal);
             Assert.Contains($"/belgeler/{id}/gorsel", html, StringComparison.Ordinal);
         }
         using var image = await GetAsync(s.Member, $"/belgeler/{id}/gorsel");
@@ -254,6 +254,37 @@ public partial class MemberPagesTests(WebAppFixture fx)
 
         using var xml = await UploadAsync(s.Member, "/belge-yukle", "fatura.xml", TestFiles.Ubl());
         Assert.Equal(FileKind.Xml, (await DocAsync(IdFrom(xml))).FileKind);
+    }
+
+    [Fact]
+    public async Task EFaturaXmlOkunurFirmaninKestigiSatisOlur()
+    {
+        using var s = await SetupAsync();
+        string own;
+        await using (var scope = fx.App.Services.CreateAsyncScope())
+            own = await scope.ServiceProvider.GetRequiredService<MizanDbContext>().Companies.Where(c => c.Id == s.CompanyId).Select(c => c.TaxId).SingleAsync(Ct);
+        var ubl = TestFiles.Ubl("<cbc:ProfileID>TEMELFATURA</cbc:ProfileID><cbc:ID>ABC2026000000007</cbc:ID><cbc:IssueDate>2026-12-01</cbc:IssueDate>"
+            + $"<cac:AccountingSupplierParty><cac:Party><cac:PartyIdentification><cbc:ID schemeID=\"VKN\">{own}</cbc:ID></cac:PartyIdentification>"
+            + "<cac:PartyName><cbc:Name>Deniz Kırtasiye</cbc:Name></cac:PartyName></cac:Party></cac:AccountingSupplierParty>"
+            + "<cac:AccountingCustomerParty><cac:Party><cac:PartyIdentification><cbc:ID schemeID=\"TCKN\">10000000146</cbc:ID></cac:PartyIdentification>"
+            + "<cac:Person><cbc:FirstName>Ayşe</cbc:FirstName><cbc:FamilyName>Demir</cbc:FamilyName></cac:Person></cac:Party></cac:AccountingCustomerParty>"
+            + "<cac:TaxTotal><cac:TaxSubtotal><cbc:TaxableAmount>100.00</cbc:TaxableAmount><cbc:TaxAmount>20.00</cbc:TaxAmount><cbc:Percent>20</cbc:Percent>"
+            + "<cac:TaxCategory><cac:TaxScheme><cbc:TaxTypeCode>0015</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>"
+            + "<cac:LegalMonetaryTotal><cbc:PayableAmount>120.00</cbc:PayableAmount></cac:LegalMonetaryTotal>");
+
+        using var r = await UploadAsync(s.Member, "/belge-yukle", "fatura.xml", ubl, [new("Yon", "Purchase")]);
+        var doc = await DocAsync(IdFrom(r));
+        Assert.Equal((DocSource.Xml, Direction.Sale, DocType.EInvoice), (doc.Source, doc.Direction, doc.Type));
+        Assert.Equal(("Ayşe Demir", "10000000146", "ABC2026000000007"), (doc.PartyName, doc.PartyTaxId, doc.Number));
+        Assert.Equal((120m, new DateOnly(2026, 12, 1)), (doc.Total, doc.Date));
+        Assert.Empty(doc.Uncertain);
+
+        using var page = await GetAsync(s.Member, $"/belgelerim/{doc.Id}");
+        var html = await TextAsync(page);
+        Assert.Contains("Ayşe Demir", html, StringComparison.Ordinal);
+        Assert.Contains("120,00", html, StringComparison.Ordinal);
+        using var uploaded = await GetAsync(s.Member, $"/belgelerim/{doc.Id}?yuklendi=1");
+        Assert.Contains("bilgiler xml'den okundu (imzası denetlenmedi)", await TextAsync(uploaded), StringComparison.Ordinal);
     }
 
     [Theory]

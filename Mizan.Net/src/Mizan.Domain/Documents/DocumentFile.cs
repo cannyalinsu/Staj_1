@@ -225,7 +225,7 @@ public static class PdfFile
             var length = data[start..].IndexOf("endstream"u8);
             if (length < 0) return false;
             var body = data.Slice(start, length);
-            if (body.Length > 2 && body[0] == 0x78)
+            if (body.Length > 2 && IsZlib(body[0], body[1]))
             {
                 var inflated = Inflate(body, ref budget);
                 if (inflated is null || HasActiveName(inflated)) return true;
@@ -257,6 +257,9 @@ public static class PdfFile
         }
         return output.ToArray();
     }
+
+    /// <summary>Geçerli zlib başlığı: yöntem 8 (deflate), pencere ≤ 32 KB, başlık 31'e bölünür (yalnız 0x78 değil).</summary>
+    private static bool IsZlib(byte cmf, byte flg) => (cmf & 0x0F) == 8 && cmf >> 4 <= 7 && ((cmf << 8) | flg) % 31 == 0;
 
     private static bool HasActiveName(ReadOnlySpan<byte> data)
     {
@@ -293,6 +296,9 @@ public static class XmlFile
 {
     public const string UblInvoiceNamespace = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
 
+    /// <summary>En derin öğe düzeyi. İmzalı UBL-TR 20'yi geçmez; çok derin XML okunurken yığını taşırır (süreç çöker).</summary>
+    public const int MaxDepth = 64;
+
     /// <summary>XXE ve "milyar gülüş" saldırılarına kapalı okuyucu ayarları (UBL okuyucusu da bunu kullanır).</summary>
     public static XmlReaderSettings SafeSettings(int maxBytes) => new()
     {
@@ -316,7 +322,8 @@ public static class XmlFile
                 return null;
             while (reader.Read())
             {
-                // Sonuna kadar okunur: iyi biçimli olmayan dosya reddedilir.
+                // Sonuna kadar okunur: iyi biçimli olmayan ya da çok derin dosya reddedilir.
+                if (reader.Depth > MaxDepth) return null;
             }
             return copy;
         }

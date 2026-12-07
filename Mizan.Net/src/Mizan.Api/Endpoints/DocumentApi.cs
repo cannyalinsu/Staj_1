@@ -33,9 +33,12 @@ public static class DocumentApi
         api.MapPost("/firmalar/{companyId:guid}/belgeler", async (Guid companyId, CreateDocumentRequest request,
             ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
         {
+            // XML ve PDF kaynağını yalnız sunucunun okuyucusu verir; istemci belgesini öyle gösteremez.
+            if (request.Source is not (DocSource.Qr or DocSource.Ocr or DocSource.Manual))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["source"] = ["Bilinmeyen kaynak."] });
             var id = await docs.CreateAsync(user.UserId(), companyId, request.Source, request.Document.ToData(), request.Submit, http.RequestAborted,
                 request.RequestId).ConfigureAwait(false);
-            return TypedResults.Created($"/api/belgeler/{id}", new CreatedResponse(id));
+            return Results.Created($"/api/belgeler/{id}", new CreatedResponse(id));
         });
 
         api.MapGet("/belgeler/{id:guid}", async (Guid id, ClaimsPrincipal user, DocumentService docs, HttpContext http) =>

@@ -48,7 +48,9 @@ enum DocStatus {
 enum DocSource {
   qr('Karekoddan okundu'),
   ocr('Yazıdan okundu'),
-  manual('Elle girildi');
+  manual('Elle girildi'),
+  xml("XML'den okundu (imzası denetlenmedi)"),
+  pdf("PDF'ten okundu");
 
   const DocSource(this.label);
   final String label;
