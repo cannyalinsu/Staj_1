@@ -12,7 +12,7 @@ public sealed record QueueSummary(Guid CompanyId, string CompanyName, int Waitin
 
 public sealed record QueueRow(
     Guid Id, DocType Type, Direction Direction, DocStatus Status, DateOnly? Date, string Title,
-    decimal? Total, Issue Headline, bool Ready, string? Note, uint Version);
+    decimal? Total, Issue Headline, bool Ready, string? Note, uint Version, int Unsure = 0, int Missing = 0);
 
 /// <summary>Belge listesi satırı (mobil): içerik ve sürüm; denetim ayrıntısı tekil görünümde.</summary>
 public sealed record DocumentRow(Document Document, uint Version);
@@ -94,8 +94,11 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocu
         QueueRow Row(Document d, uint version)
         {
             var issues = DocumentChecks.Check(d, found.Company, others, Today);
+            var (unsure, missing) = FieldConfidence.Count(d);
+            // Emin olunmayan ya da okunamayan alanı olan belge toplu onaya kendiliğinden seçilmez.
             return new QueueRow(d.Id, d.Type, d.Direction, d.Status, d.Date, d.Title, d.Total,
-                DocumentChecks.Headline(d, issues), DocumentChecks.IsReady(issues), d.Note, version);
+                DocumentChecks.Headline(d, issues), DocumentChecks.IsReady(issues) && unsure + missing == 0, d.Note, version,
+                unsure, missing);
         }
 
         return new CompanyInbox(companyId, found.Company.Name,

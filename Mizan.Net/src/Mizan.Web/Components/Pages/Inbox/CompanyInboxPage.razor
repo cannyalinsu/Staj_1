@@ -68,7 +68,10 @@
                                 @if (row.Direction == Direction.Sale) { <span class="badge">Satış</span> }
                             </td>
                             <td class="right num">@Labels.Amount(row.Total)</td>
-                            <td><span class="issue @Labels.Css(row.Headline.Level)">@row.Headline.Text</span></td>
+                            <td>
+                                <span class="issue @Labels.Css(row.Headline.Level)">@row.Headline.Text</span>
+                                <FieldCounts Unsure="row.Unsure" Missing="row.Missing" />
+                            </td>
                         </tr>
                     }
                 </tbody>

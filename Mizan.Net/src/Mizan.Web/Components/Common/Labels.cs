@@ -82,18 +82,6 @@ public static class Labels
         _ => "Diğer",
     };
 
-    /// <summary>Okumada emin olunmayan alan adları.</summary>
-    public static string Field(string key) => key switch
-    {
-        "seller" => "Satıcı",
-        "taxId" => "Vergi no",
-        "date" => "Tarih",
-        "number" => "Belge no",
-        "total" => "Toplam",
-        "lines" => "KDV satırları",
-        _ => key,
-    };
-
     public static string Css(Level level) => level switch
     {
         Level.Error => "lv-error",

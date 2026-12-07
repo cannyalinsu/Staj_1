@@ -126,14 +126,33 @@ public sealed partial class MemberDocumentForm
         }
 
         if (!TryParseAmount(Total, out var total)) errors.Add("Toplamı 1.234,56 biçiminde yazın.");
+        var typedTotal = total is not null;
         if (total is null && lines.Count > 0) total = Money.R2(lines.Sum(l => l.Gross));
 
         if (errors.Count > 0) return null;
-        // Kullanıcı formu kaydettiğinde alanları kontrol etmiş sayılır: "emin olunmayan" işaretleri kalkar.
-        return new DocumentData(Direction, Type, PartyName, taxId, existing?.BuyerTaxId, Number, existing?.ZNo, existing?.Ettn,
-            date, lines, total, Payment, Category, Uncertain: [], Items: existing?.Items.ToList(),
+        var partyName = string.IsNullOrWhiteSpace(PartyName) ? null : PartyName.Trim();
+        var number = string.IsNullOrWhiteSpace(Number) ? null : Number.Trim();
+        taxId = string.IsNullOrEmpty(taxId) ? null : taxId;
+
+        // Kullanıcının değiştirdiği alanın "emin olunmayan" işareti kalkar; dokunmadığı alanınki kalır (müşavir görür).
+        // Satırlardan hesaplanan toplam kullanıcı onayı sayılmaz.
+        var uncertain = existing is null ? [] : FieldConfidence.Keep(existing.Uncertain, key => key switch
+        {
+            "seller" => partyName != existing.PartyName,
+            "taxId" => taxId != existing.PartyTaxId,
+            "date" => date != existing.Date,
+            "number" => number != existing.Number,
+            "total" => typedTotal && total != existing.Total,
+            "lines" => !lines.SequenceEqual(existing.Lines),
+            _ => false,
+        });
+        return new DocumentData(Direction, Type, partyName, taxId, existing?.BuyerTaxId, number, existing?.ZNo, existing?.Ettn,
+            date, lines, total, Payment, Category, Uncertain: uncertain, Items: existing?.Items.ToList(),
             PartyAddress: existing?.PartyAddress, PartyTaxOffice: existing?.PartyTaxOffice);
     }
+
+    /// <summary>Alanın formda gösterilecek güveni (yeni belgede işaretsiz).</summary>
+    public static Confidence ConfidenceOf(Document? doc, string key) => doc is null ? Confidence.None : FieldConfidence.Of(doc, key);
 
     private static bool IsEmpty(LineInput l) => string.IsNullOrWhiteSpace(l.Base) && string.IsNullOrWhiteSpace(l.Vat);
 

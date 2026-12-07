@@ -210,3 +210,15 @@ input.amount { text-align: right; font-variant-numeric: tabular-nums; }
 .file-mark { font-size: .8rem; font-weight: 400; }
 .select-inline { font: inherit; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .tile-alert { border-color: #f5c26b; background: #fffaeb; }
+
+/* --- Alan güveni: okunan alan yeşil, emin olunmayan sarı, okunamayan kırmızı --- */
+.mark { display: inline-block; margin-left: .4rem; font-size: .75rem; font-weight: 600; padding: .05rem .45rem; border-radius: 999px; vertical-align: middle; }
+.mark-sure { background: #ecfdf3; color: #067647; }
+.mark-unsure { background: #fffaeb; color: #93370d; }
+.mark-missing { background: #fef3f2; color: #b42318; }
+.field.conf-unsure input, .field.conf-unsure select { border-color: #f5b546; background: #fffdf5; }
+.field.conf-missing input, .field.conf-missing select { border-color: #f04438; background: #fffbfa; }
+fieldset.conf-unsure { border-color: #f5b546; }
+fieldset.conf-missing { border-color: #f04438; }
+.legend-marks { display: flex; flex-wrap: wrap; gap: .3rem .75rem; align-items: center; font-size: .9rem; }
+.legend-marks .mark { margin-left: 0; }

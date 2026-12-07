@@ -67,7 +67,11 @@ else if (rows is not null && company is not null)
                     var d = r.Document;
                     <tr>
                         <td><span class="doc-badge">@Labels.Badge(d.Type)</span> <a href="/belgelerim/@d.Id">@d.Title</a>
-                            @if (d.HasFile) { <span class="muted file-mark">· @d.FileKind.Extension().TrimStart('.').ToUpperInvariant()</span> }</td>
+                            @if (d.HasFile) { <span class="muted file-mark">· @d.FileKind.Extension().TrimStart('.').ToUpperInvariant()</span> }
+                            @if (d.Status is DocStatus.Draft or DocStatus.Question or DocStatus.Rejected && FieldConfidence.Count(d) is var (unsure, missing))
+                            {
+                                <FieldCounts Unsure="unsure" Missing="missing" />
+                            }</td>
                         <td class="num">@Labels.Date(d.Date)</td>
                         <td>@Labels.Of(d.Direction)</td>
                         <td class="num right">@Labels.Amount(d.Total)</td>

@@ -42,6 +42,13 @@
             <div class="notice" role="status">Dosya yüklendi; bilgiler @d.Source.Label().ToLower(Tr). Kontrol edip müşavirinize gönderin.</div>
         }
     }
+    @if (Editable && d is not null && FieldConfidence.Count(d) is var (unsure, missing) && unsure + missing > 0)
+    {
+        <div class="notice legend-marks" role="note">
+            @if (unsure > 0) { <span><FieldMark Level="Confidence.Unsure" /> alanları belgeyle karşılaştırın.</span> }
+            @if (missing > 0) { <span><FieldMark Level="Confidence.Missing" /> alanları belgeden bakarak girin.</span> }
+        </div>
+    }
     @if (Kaydedildi == 1 && error is null)
     {
         <div class="notice" role="status">Taslak kaydedildi.</div>
@@ -109,27 +116,27 @@
                         </select>
                     </div>
 
-                    <div class="field">
-                        <label for="date">Tarih</label>
+                    <div class="field @Css("date")">
+                        <label for="date">Tarih<FieldMark Level="@Conf("date")" /></label>
                         <input id="date" type="date" name="Input.Date" value="@Input.Date" max="@Today.AddDays(1).ToString("yyyy-MM-dd", Inv)" />
                     </div>
-                    <div class="field">
-                        <label for="number">Belge no</label>
+                    <div class="field @Css("number")">
+                        <label for="number">Belge no<FieldMark Level="@Conf("number")" /></label>
                         <input id="number" name="Input.Number" value="@Input.Number" maxlength="@Document.NumberMax" />
                     </div>
 
-                    <div class="field">
-                        <label for="party">Karşı taraf</label>
+                    <div class="field @Css("seller")">
+                        <label for="party">Karşı taraf<FieldMark Level="@Conf("seller")" /></label>
                         <input id="party" name="Input.PartyName" value="@Input.PartyName" maxlength="@Document.PartyNameMax" placeholder="Satıcı ya da müşteri unvanı" />
                     </div>
-                    <div class="field">
-                        <label for="vkn">VKN / T.C. kimlik no</label>
+                    <div class="field @Css("taxId")">
+                        <label for="vkn">VKN / T.C. kimlik no<FieldMark Level="@Conf("taxId")" /></label>
                         <input id="vkn" name="Input.PartyTaxId" value="@Input.PartyTaxId" inputmode="numeric" maxlength="11" />
                     </div>
                 </div>
 
-                <fieldset class="vat-lines">
-                    <legend>KDV satırları</legend>
+                <fieldset class="vat-lines @Css("lines")">
+                    <legend>KDV satırları<FieldMark Level="@Conf("lines")" /></legend>
                     <small class="hint">KDV'yi boş bırakırsanız matrah ve orandan hesaplanır. Kullanmadığınız satırları boş bırakın.</small>
                     <table class="grid compact">
                         <thead><tr><th>Oran</th><th class="right">Matrah</th><th class="right">KDV</th></tr></thead>
@@ -155,8 +162,8 @@
                 </fieldset>
 
                 <div class="form-grid">
-                    <div class="field">
-                        <label for="total">Toplam (KDV dahil)</label>
+                    <div class="field @Css("total")">
+                        <label for="total">Toplam (KDV dahil)<FieldMark Level="@Conf("total")" /></label>
                         <input id="total" class="amount" name="Input.Total" value="@Input.Total" inputmode="decimal" placeholder="1.234,56" />
                         <small class="hint">Boşsa KDV satırlarının toplamı yazılır.</small>
                     </div>
@@ -423,6 +430,15 @@
         Input = MemberDocumentForm.From(view.Document, view.Version);
         Input.Pad();
     }
+
+    private Confidence Conf(string key) => MemberDocumentForm.ConfidenceOf(view?.Document, key);
+
+    private string Css(string key) => Conf(key) switch
+    {
+        Confidence.Unsure => "conf-unsure",
+        Confidence.Missing => "conf-missing",
+        _ => "",
+    };
 
     private static string Or(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
 }

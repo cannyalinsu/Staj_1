@@ -1,0 +1,14 @@
+@* Listede okuma özeti: kaç alan emin değil (sarı), kaç alan okunamadı (kırmızı). İkisi de yoksa görünmez. *@
+@if (Unsure > 0)
+{
+    <span class="mark mark-unsure" title="Belgeyle karşılaştırılacak alan sayısı">@Unsure emin değil</span>
+}
+@if (Missing > 0)
+{
+    <span class="mark mark-missing" title="Dosyadan okunamayan alan sayısı">@Missing okunamadı</span>
+}
+
+@code {
+    [Parameter] public int Unsure { get; set; }
+    [Parameter] public int Missing { get; set; }
+}

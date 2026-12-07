@@ -1,3 +1,4 @@
+using Mizan.Domain.Documents;
 using Mizan.Web.Documents;
 
 namespace Mizan.Web.Tests;
@@ -39,4 +40,69 @@ public class MemberDocumentFormTests
 
     [Fact]
     public void TutarTurkceYazilir() => Assert.Equal("1.234,50", MemberDocumentForm.Format(1234.5m));
+
+    private static Document ReadDoc() => Document.Create(Guid.Empty, Guid.CreateVersion7(), DocSource.Ocr,
+        new DocumentData(Direction.Purchase, DocType.Receipt, "PETROL OFİSİ", "1234567890", null, "F-1", null, null,
+            new DateOnly(2026, 12, 3), [new VatLine(20, 1000m, 200m)], 1200m, Payment.Card, Category.Fuel,
+            ["seller", "taxId", "date", "total", "lines"]),
+        new DateTimeOffset(2026, 12, 7, 9, 0, 0, TimeSpan.FromHours(3)));
+
+    [Fact]
+    public void DokunulmayanAlaninEminOlunmayanIsaretiKalir()
+    {
+        var doc = ReadDoc();
+        var form = MemberDocumentForm.From(doc, 1);
+        form.Pad();
+
+        var data = form.ToData(doc, []);
+
+        Assert.NotNull(data);
+        Assert.Equal(["date", "lines", "seller", "taxId", "total"], data.Uncertain);
+    }
+
+    [Fact]
+    public void DegistirilenAlaninIsaretiKalkar()
+    {
+        var doc = ReadDoc();
+        var form = MemberDocumentForm.From(doc, 1);
+        form.Pad();
+        form.PartyName = "Petrol Ofisi A.Ş.";
+        form.Date = "2026-12-04";
+        form.Lines[0].Base = "1.100,00";
+        form.Lines[0].Vat = "220,00";
+
+        var data = form.ToData(doc, []);
+
+        Assert.NotNull(data);
+        Assert.Equal(["taxId", "total"], data.Uncertain);
+    }
+
+    [Fact]
+    public void SatirlardanHesaplananToplamOnaySayilmaz()
+    {
+        var doc = ReadDoc();
+        var form = MemberDocumentForm.From(doc, 1);
+        form.Pad();
+        form.Total = "";
+        form.Lines[0].Base = "1.100,00";
+        form.Lines[0].Vat = "";
+
+        var data = form.ToData(doc, []);
+
+        Assert.NotNull(data);
+        Assert.Equal(1320m, data.Total);
+        Assert.Contains("total", data.Uncertain!);
+        Assert.DoesNotContain("lines", data.Uncertain!);
+    }
+
+    [Fact]
+    public void YeniBelgedeIsaretYok()
+    {
+        var form = MemberDocumentForm.New(Guid.CreateVersion7());
+        form.Pad();
+        form.Total = "100";
+
+        Assert.Empty(form.ToData(null, [])!.Uncertain!);
+        Assert.Equal(Confidence.None, MemberDocumentForm.ConfidenceOf(null, "total"));
+    }
 }

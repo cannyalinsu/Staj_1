@@ -45,23 +45,21 @@
         <section class="card">
             <h2>Belge bilgileri</h2>
             <dl class="facts">
-                <dt>Karşı taraf</dt><dd>@Or(d.PartyName)</dd>
-                <dt>Vergi no</dt><dd class="num">@Or(d.PartyTaxId)</dd>
+                <dt>Tarih</dt><dd class="num">@Labels.Date(d.Date)<FieldMark Level="@Conf("date")" /></dd>
+                <dt>Karşı taraf</dt><dd>@Or(d.PartyName)<FieldMark Level="@Conf("seller")" /></dd>
+                <dt>Vergi no</dt><dd class="num">@Or(d.PartyTaxId)<FieldMark Level="@Conf("taxId")" /></dd>
                 @if (!d.IsSale) { <dt>Alıcı vergi no</dt><dd class="num">@Or(d.BuyerTaxId)</dd> }
-                <dt>Belge no</dt><dd class="num">@Or(d.Number)</dd>
+                <dt>Belge no</dt><dd class="num">@Or(d.Number)<FieldMark Level="@Conf("number")" /></dd>
                 @if (d.ZNo is not null) { <dt>Z no</dt><dd class="num">@d.ZNo</dd> }
                 @if (d.Ettn is not null) { <dt>ETTN</dt><dd class="num mono">@d.Ettn</dd> }
                 <dt>Ödeme</dt><dd>@Labels.Of(d.Payment)</dd>
                 @if (!d.IsSale) { <dt>Gider türü</dt><dd>@Labels.Of(d.Category)</dd> }
                 <dt>Kaynak</dt><dd>@d.Source.Label()</dd>
-                @if (d.Uncertain.Count > 0)
-                {
-                    <dt>Emin olunmayan</dt><dd>@string.Join(", ", d.Uncertain.Select(Labels.Field))</dd>
-                }
+                <dt>Toplam</dt><dd class="num"><strong>@Labels.Amount(d.Total)</strong><FieldMark Level="@Conf("total")" /></dd>
                 <dt>Eklenme</dt><dd>@Labels.LongDate(d.CreatedAt)</dd>
             </dl>
 
-            <h2 class="sub">KDV ayrımı</h2>
+            <h2 class="sub">KDV ayrımı<FieldMark Level="@Conf("lines")" /></h2>
             @if (d.Lines.Count == 0)
             {
                 <p class="muted">Belgede KDV ayrımı yok.</p>
@@ -234,6 +232,8 @@
             view = await Documents.GetAsync(await UserIdAsync(), Id, Aborted);
         }
     }
+
+    private Confidence Conf(string key) => FieldConfidence.Of(view!.Document, key);
 
     private static string Or(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
 }

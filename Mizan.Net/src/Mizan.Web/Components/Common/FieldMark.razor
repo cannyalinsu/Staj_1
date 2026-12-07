@@ -1,0 +1,24 @@
+@using Mizan.Domain.Documents
+@* Okunan alanın güven rozeti: Okundu (yeşil), Emin değil (sarı), Okunamadı (kırmızı). Elle girilen alanda görünmez. *@
+@if (Level != Confidence.None)
+{
+    <span class="mark mark-@Level.ToString().ToLowerInvariant()" title="@Hint">@Text</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public Confidence Level { get; set; }
+
+    private string Text => Level switch
+    {
+        Confidence.Sure => "Okundu",
+        Confidence.Unsure => "Emin değil",
+        _ => "Okunamadı",
+    };
+
+    private string Hint => Level switch
+    {
+        Confidence.Sure => "Dosyadan okundu.",
+        Confidence.Unsure => "Dosyadan okundu ama emin olunmadı: belgeyle karşılaştırın.",
+        _ => "Dosyadan okunamadı: belgeden bakarak girin.",
+    };
+}
