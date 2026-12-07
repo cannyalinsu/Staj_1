@@ -1,0 +1,19 @@
+@inherits LayoutComponentBase
+
+@* Giriş/kayıt düzeni: solda tanıtım şeridi, sağda form. Dar ekranda yalnız form. *@
+<div class="auth">
+    <aside class="auth-side" aria-hidden="true">
+        <div class="auth-brand">Mizan</div>
+        <p class="auth-tagline">Fiş, fatura ve defter<br />tek masada.</p>
+        <ul class="auth-points">
+            <li>Mükellefin yüklediği belgeler onay kuyruğunda</li>
+            <li>Önerilen yevmiye kaydı, tek tıkla onay</li>
+            <li>KDV, Ba-Bs ve bordro taslakları</li>
+        </ul>
+    </aside>
+    <main class="auth-main">
+        <div class="auth-card">
+            @Body
+        </div>
+    </main>
+</div>

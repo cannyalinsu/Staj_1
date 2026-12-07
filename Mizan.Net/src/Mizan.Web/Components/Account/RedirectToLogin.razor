@@ -1,0 +1,11 @@
+@using Mizan.Web.Account
+@inject NavigationManager Nav
+
+@code {
+    // Etkileşimli gezinmede yetkisiz sayfaya gelince girişe gönderir; statik istekte bunu çerez ara katmanı yapar.
+    protected override void OnInitialized()
+    {
+        var returnUrl = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+        Nav.NavigateTo($"{AccountPaths.Login}?ReturnUrl={Uri.EscapeDataString(returnUrl)}", forceLoad: true);
+    }
+}

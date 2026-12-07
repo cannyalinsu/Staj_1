@@ -1,0 +1,131 @@
+@page "/kayit"
+@layout AccountLayout
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(AccountPaths.FormRateLimit)]
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using Mizan.Domain.Offices
+@using Mizan.Infrastructure.Identity
+@using Mizan.Web.Account
+@inject OfficeRegistration Registration
+@inject SignInManager<AppUser> SignIn
+@inject UserManager<AppUser> Users
+@inject NavigationManager Nav
+
+<PageTitle>Kayıt — Mizan</PageTitle>
+
+<h1>Büro hesabı aç</h1>
+<p class="auth-lead">Hesabınız ve büronuz birlikte açılır; büronun sahibi siz olursunuz.</p>
+
+@if (errors.Count > 0)
+{
+    <div class="alert" role="alert">
+        <ul>
+            @foreach (var error in errors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+<EditForm Model="Input" FormName="kayit" OnValidSubmit="RegisterAsync" method="post" Enhance="false">
+    <DataAnnotationsValidator />
+
+    <div class="field">
+        <label for="name">Ad soyad</label>
+        <InputText id="name" @bind-Value="Input.DisplayName" autocomplete="name" autofocus />
+        <ValidationMessage For="() => Input.DisplayName" />
+    </div>
+
+    <div class="field">
+        <label for="office">Büro adı</label>
+        <InputText id="office" @bind-Value="Input.OfficeName" autocomplete="organization" />
+        <ValidationMessage For="() => Input.OfficeName" />
+    </div>
+
+    <div class="field">
+        <label for="email">E-posta</label>
+        <InputText id="email" @bind-Value="Input.Email" autocomplete="username" inputmode="email" />
+        <ValidationMessage For="() => Input.Email" />
+    </div>
+
+    <div class="field">
+        <label for="password">Şifre</label>
+        <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="new-password" aria-describedby="password-hint" />
+        <small id="password-hint" class="hint">En az 10 karakter. Uzun bir cümle de olur.</small>
+        <ValidationMessage For="() => Input.Password" />
+    </div>
+
+    <div class="field">
+        <label for="password2">Şifre (tekrar)</label>
+        <InputText id="password2" type="password" @bind-Value="Input.ConfirmPassword" autocomplete="new-password" />
+        <ValidationMessage For="() => Input.ConfirmPassword" />
+    </div>
+
+    <label class="check">
+        <InputCheckbox @bind-Value="Input.AcceptPrivacy" />
+        Kişisel verilerimin işlenmesine ilişkin aydınlatma metnini okudum.
+    </label>
+    <ValidationMessage For="() => Input.AcceptPrivacy" />
+
+    <button type="submit" class="btn-primary">Hesabı aç</button>
+</EditForm>
+
+<p class="auth-switch">Hesabınız var mı? <a href="@AccountPaths.Login">Giriş yapın</a></p>
+
+@code {
+    private List<string> errors = [];
+
+    [SupplyParameterFromForm]
+    private RegisterInput Input { get; set; } = default!;
+
+    protected override void OnInitialized() => Input ??= new();
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private async Task RegisterAsync()
+    {
+        var result = await Registration.RegisterAsync(
+            Input.DisplayName, Input.Email, Input.Password, Input.OfficeName, HttpContext.RequestAborted);
+        if (!result.Succeeded)
+        {
+            errors = result.Errors.Select(e => e.Description).ToList();
+            Input.Password = Input.ConfirmPassword = "";
+            return;
+        }
+
+        var user = await Users.FindByEmailAsync(Input.Email.Trim());
+        await SignIn.SignInAsync(user!, isPersistent: false);
+        Nav.NavigateTo(AccountPaths.SafeReturnUrl(ReturnUrl), forceLoad: true);
+    }
+
+    private sealed class RegisterInput
+    {
+        [Required(ErrorMessage = "Ad soyad gerekli.")]
+        [MaxLength(AppUser.DisplayNameMax, ErrorMessage = "Ad soyad çok uzun.")]
+        public string DisplayName { get; set; } = "";
+
+        [Required(ErrorMessage = "Büro adı gerekli.")]
+        [MaxLength(Office.NameMax, ErrorMessage = "Büro adı çok uzun.")]
+        public string OfficeName { get; set; } = "";
+
+        [Required(ErrorMessage = "E-posta gerekli.")]
+        [EmailAddress(ErrorMessage = "E-posta adresi geçersiz.")]
+        [MaxLength(256)]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Şifre gerekli.")]
+        [StringLength(200, MinimumLength = 10, ErrorMessage = "Şifre en az 10 karakter olmalı.")]
+        public string Password { get; set; } = "";
+
+        [Compare(nameof(Password), ErrorMessage = "Şifreler aynı değil.")]
+        public string ConfirmPassword { get; set; } = "";
+
+        [Range(typeof(bool), "true", "true", ErrorMessage = "Devam etmek için aydınlatma metnini onaylayın.")]
+        public bool AcceptPrivacy { get; set; }
+    }
+}

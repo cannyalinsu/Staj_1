@@ -1,0 +1,89 @@
+@page "/giris"
+@layout AccountLayout
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(AccountPaths.FormRateLimit)]
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using Mizan.Infrastructure.Identity
+@using Mizan.Web.Account
+@inject SignInManager<AppUser> SignIn
+@inject NavigationManager Nav
+
+<PageTitle>Giriş — Mizan</PageTitle>
+
+<h1>Giriş yap</h1>
+<p class="auth-lead">Büro hesabınızla devam edin.</p>
+
+@if (failed)
+{
+    <div class="alert" role="alert">
+        Giriş yapılamadı. E-posta ve şifreyi kontrol edin. Arka arkaya 5 hatalı denemede hesap 15 dakika kilitlenir.
+    </div>
+}
+
+<EditForm Model="Input" FormName="giris" OnValidSubmit="LoginAsync" method="post" Enhance="false">
+    <DataAnnotationsValidator />
+
+    <div class="field">
+        <label for="email">E-posta</label>
+        <InputText id="email" @bind-Value="Input.Email" autocomplete="username" inputmode="email" autofocus />
+        <ValidationMessage For="() => Input.Email" />
+    </div>
+
+    <div class="field">
+        <label for="password">Şifre</label>
+        <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="current-password" />
+        <ValidationMessage For="() => Input.Password" />
+    </div>
+
+    <label class="check">
+        <InputCheckbox @bind-Value="Input.RememberMe" /> Bu bilgisayarda oturumu açık tut
+    </label>
+
+    <button type="submit" class="btn-primary">Giriş yap</button>
+</EditForm>
+
+<p class="auth-switch">Büronuz için hesap yok mu? <a href="@RegisterHref">Kayıt olun</a></p>
+
+@code {
+    private bool failed;
+
+    [SupplyParameterFromForm]
+    private LoginInput Input { get; set; } = default!;
+
+    protected override void OnInitialized() => Input ??= new();
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    private string RegisterHref => ReturnUrl is null
+        ? AccountPaths.Register
+        : $"{AccountPaths.Register}?ReturnUrl={Uri.EscapeDataString(AccountPaths.SafeReturnUrl(ReturnUrl))}";
+
+    private async Task LoginAsync()
+    {
+        // Kilitli hesap, yanlış şifre ve olmayan e-posta aynı iletiyi verir (hesap varlığı sızmasın).
+        var result = await SignIn.PasswordSignInAsync(
+            Input.Email.Trim(), Input.Password, Input.RememberMe, lockoutOnFailure: true);
+        if (!result.Succeeded)
+        {
+            failed = true;
+            Input.Password = "";
+            return;
+        }
+        Nav.NavigateTo(AccountPaths.SafeReturnUrl(ReturnUrl), forceLoad: true);
+    }
+
+    private sealed class LoginInput
+    {
+        [Required(ErrorMessage = "E-posta gerekli.")]
+        [EmailAddress(ErrorMessage = "E-posta adresi geçersiz.")]
+        [MaxLength(256)]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Şifre gerekli.")]
+        [MaxLength(200)]
+        public string Password { get; set; } = "";
+
+        public bool RememberMe { get; set; }
+    }
+}

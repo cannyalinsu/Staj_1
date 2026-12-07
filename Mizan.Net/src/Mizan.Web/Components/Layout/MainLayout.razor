@@ -1,9 +1,28 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@using Mizan.Web.Account
 
-@Body
+<div class="shell">
+    <header class="topbar">
+        <a class="topbar-brand" href="/">Mizan</a>
+        <AuthorizeView>
+            <Authorized>
+                <div class="topbar-user">
+                    <span>@context.User.Identity?.Name</span>
+                    <form action="@AccountPaths.Logout" method="post">
+                        <AntiforgeryToken />
+                        <button type="submit" class="btn-link">Çıkış</button>
+                    </form>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+    </header>
+    <main class="content">
+        @Body
+    </main>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
+    Beklenmeyen bir hata oluştu.
+    <a href="." class="reload">Yenile</a>
     <span class="dismiss">🗙</span>
 </div>
