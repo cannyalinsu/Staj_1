@@ -1,16 +1,24 @@
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Mizan.Domain.Companies;
+using Mizan.Domain.Offices;
+using Mizan.Infrastructure.Identity;
 
 namespace Mizan.Infrastructure.Persistence;
 
 /// <summary>
-/// Veritabanı oturumu. Tablo eşlemeleri bu derlemedeki
-/// <see cref="IEntityTypeConfiguration{TEntity}"/> sınıflarından okunur.
+/// Veritabanı oturumu. Identity'nin kullanıcı tablolarını içerir (genel rol tabloları yok).
+/// Tablo eşlemeleri bu derlemedeki <see cref="IEntityTypeConfiguration{TEntity}"/> sınıflarından okunur.
 /// </summary>
-public sealed class MizanDbContext(DbContextOptions<MizanDbContext> options) : DbContext(options)
+public sealed class MizanDbContext(DbContextOptions<MizanDbContext> options)
+    : IdentityUserContext<AppUser, Guid>(options)
 {
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    public DbSet<Office> Offices => Set<Office>();
+    public DbSet<Company> Companies => Set<Company>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
     {
-        ArgumentNullException.ThrowIfNull(modelBuilder);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(MizanDbContext).Assembly);
+        base.OnModelCreating(builder);
+        builder.ApplyConfigurationsFromAssembly(typeof(MizanDbContext).Assembly);
     }
 }

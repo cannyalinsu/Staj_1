@@ -1,0 +1,5 @@
+root = true
+
+# EF Core migration dosyaları araçla üretilir; analizörler denetlemez.
+[**/Migrations/*.cs]
+generated_code = true

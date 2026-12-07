@@ -23,7 +23,8 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         await _container.StartAsync();
         await using var db = CreateContext();
-        await db.Database.EnsureCreatedAsync();
+        // Şema migration'larla kurulur: yayında çalışacak SQL'in kendisi test edilir.
+        await db.Database.MigrateAsync();
     }
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
