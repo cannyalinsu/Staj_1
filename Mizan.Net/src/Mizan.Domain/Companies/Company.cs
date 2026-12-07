@@ -61,13 +61,13 @@ public sealed class Company
     public IReadOnlyCollection<CompanyAssignment> Assignments => _assignments;
 
     public static Company Create(Guid? officeId, string name, string taxId, BookType bookType, DateTimeOffset now) =>
-        new(Guid.CreateVersion7(now), officeId, Text.Required(name, NameMax, "Firma adı"), ValidTaxId(taxId), bookType, now);
+        new(Guid.CreateVersion7(now), officeId, Text.Required(name, NameMax, "Firma adı"), ValidTaxId(taxId), ValidBookType(bookType), now);
 
     public void Update(string name, string taxId, BookType bookType, bool hasCar, string? address, string? taxOffice)
     {
         Name = Text.Required(name, NameMax, "Firma adı");
         TaxId = ValidTaxId(taxId);
-        BookType = bookType;
+        BookType = ValidBookType(bookType);
         HasCar = hasCar;
         Address = Text.Optional(address, AddressMax, "Adres");
         TaxOffice = Text.Optional(taxOffice, TaxOfficeMax, "Vergi dairesi");
@@ -106,6 +106,10 @@ public sealed class Company
             ?? throw new DomainException("Firma bu kişiye atanmamış.");
         _assignments.Remove(assignment);
     }
+
+    // Formdan sayı olarak gelen tanımsız değer (ör. 99) sonraki kuralları sessizce bozar.
+    private static BookType ValidBookType(BookType bookType) =>
+        Enum.IsDefined(bookType) ? bookType : throw new DomainException("Defter türü geçersiz.");
 
     // Yer tutucu (1111111111) yalnız karşı taraf için geçerlidir; firmanın kendi numarası gerçek olmalı.
     private static string ValidTaxId(string? taxId)

@@ -1,7 +1,27 @@
 @page "/"
 @attribute [Authorize]
+@inherits AppPage
+@inject CompanyService Companies
 
 <PageTitle>Masa — Mizan</PageTitle>
 
 <h1>Masa</h1>
-<p>Firmalar ve onay kuyruğu burada olacak.</p>
+<p class="muted">Bugünkü işleriniz.</p>
+
+<div class="tiles">
+    <a class="tile" href="/firmalar">
+        <span class="tile-value">@companyCount</span>
+        <span class="tile-label">Firma</span>
+    </a>
+    <div class="tile tile-disabled" title="Belge modülü eklenince">
+        <span class="tile-value">—</span>
+        <span class="tile-label">Onay bekleyen belge</span>
+    </div>
+</div>
+
+@code {
+    private int companyCount;
+
+    protected override async Task OnInitializedAsync() =>
+        companyCount = (await Companies.ListAsync(await UserIdAsync(), null, Aborted)).Count;
+}

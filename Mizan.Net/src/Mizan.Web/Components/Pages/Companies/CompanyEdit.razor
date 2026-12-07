@@ -1,0 +1,63 @@
+@page "/firmalar/{Id:guid}/duzenle"
+@attribute [Authorize]
+@inherits AppPage
+@inject CompanyService Companies
+@inject NavigationManager Nav
+
+@if (company is not null)
+{
+    <PageTitle>@company.Name düzenle — Mizan</PageTitle>
+
+    <nav class="crumbs"><a href="/firmalar">Firmalar</a> / <a href="/firmalar/@company.Id">@company.Name</a> / Düzenle</nav>
+    <h1>Firma bilgilerini düzenle</h1>
+
+    @if (!company.CanEdit)
+    {
+        <div class="empty"><p>Firma bilgilerini yalnız müşavir bürosu değiştirebilir.</p></div>
+    }
+    else
+    {
+        <CompanyForm FormName="firma-duzenle" SubmitText="Kaydet" CancelHref="@($"/firmalar/{company.Id}")"
+                     Initial="initial" Error="@error" OnSubmit="SaveAsync" />
+    }
+}
+
+@code {
+    private CompanyDetail? company;
+    private CompanyForm.CompanyFormModel? initial;
+    private string? error;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        company = await Companies.GetAsync(await UserIdAsync(), Id, Aborted);
+        if (company is null)
+        {
+            Nav.NotFound();
+            return;
+        }
+        initial = new()
+        {
+            Name = company.Name, TaxId = company.TaxId, BookType = company.BookType,
+            HasCar = company.HasCar, Address = company.Address, TaxOffice = company.TaxOffice, Version = company.Version,
+        };
+    }
+
+    private async Task SaveAsync(CompanyForm.CompanyFormModel model)
+    {
+        try
+        {
+            await Companies.UpdateAsync(await UserIdAsync(), Id, model.ToInput(), model.Version, Aborted);
+            Nav.NavigateTo($"/firmalar/{Id}");
+        }
+        catch (CompanyNotFoundException)
+        {
+            Nav.NotFound();
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

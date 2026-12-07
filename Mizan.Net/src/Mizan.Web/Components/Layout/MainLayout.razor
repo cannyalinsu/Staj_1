@@ -1,24 +1,37 @@
 @inherits LayoutComponentBase
 @using Mizan.Web.Account
 
+@* Uygulama kabuğu: solda modül menüsü, üstte kullanıcı çubuğu, ortada çalışma alanı. *@
 <div class="shell">
-    <header class="topbar">
-        <a class="topbar-brand" href="/">Mizan</a>
-        <AuthorizeView>
-            <Authorized>
-                <div class="topbar-user">
-                    <span>@context.User.Identity?.Name</span>
-                    <form action="@AccountPaths.Logout" method="post">
-                        <AntiforgeryToken />
-                        <button type="submit" class="btn-link">Çıkış</button>
-                    </form>
-                </div>
-            </Authorized>
-        </AuthorizeView>
-    </header>
-    <main class="content">
-        @Body
-    </main>
+    <nav class="sidebar" aria-label="Ana menü">
+        <a class="sidebar-brand" href="/">Mizan</a>
+
+        <div class="nav-group">Genel</div>
+        <NavLink class="nav-item" href="/" Match="NavLinkMatch.All">Masa</NavLink>
+
+        <div class="nav-group">Mükellefler</div>
+        <NavLink class="nav-item" href="/firmalar">Firmalar</NavLink>
+    </nav>
+
+    <div class="workspace">
+        <header class="topbar">
+            <AuthorizeView>
+                <Authorized>
+                    <div class="topbar-user">
+                        <span class="avatar" aria-hidden="true">@Initial(context.User.DisplayName())</span>
+                        <span>@context.User.DisplayName()</span>
+                        <form action="@AccountPaths.Logout" method="post">
+                            <AntiforgeryToken />
+                            <button type="submit" class="btn-link">Çıkış</button>
+                        </form>
+                    </div>
+                </Authorized>
+            </AuthorizeView>
+        </header>
+        <main class="content">
+            @Body
+        </main>
+    </div>
 </div>
 
 <div id="blazor-error-ui" data-nosnippet>
@@ -26,3 +39,10 @@
     <a href="." class="reload">Yenile</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+
+    private static string Initial(string name) =>
+        name.Length == 0 ? "?" : char.ToUpper(name[0], Tr).ToString();
+}

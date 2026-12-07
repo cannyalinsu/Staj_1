@@ -52,6 +52,22 @@ public sealed partial class WebAppFixture : IAsyncLifetime
 
     public static string NewEmail() => $"t{Guid.NewGuid():N}@mizan-test.dev";
 
+    /// <summary>Geçerli VKN: her 9 haneli gövdenin tek kontrol hanesi var.</summary>
+    public static string NewVkn()
+    {
+        var body = Random.Shared.NextInt64(100_000_000, 999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Enumerable.Range(0, 10).Select(d => body + (char)('0' + d)).Single(Mizan.Domain.TaxIds.TaxId.IsValidVkn);
+    }
+
+    /// <summary>Yeni büro sahibi açar ve oturumu açık istemciyi döndürür.</summary>
+    public async Task<HttpClient> NewOwnerAsync()
+    {
+        var client = Client(App);
+        using var r = await RegisterAsync(client, NewEmail());
+        Assert.Equal(System.Net.HttpStatusCode.Redirect, r.StatusCode);
+        return client;
+    }
+
     /// <summary>Formu GET ile açar, gizli alanları (_handler, antiforgery) alır, verilen alanlarla POST eder.</summary>
     public static async Task<HttpResponseMessage> SubmitFormAsync(
         HttpClient client, string url, IEnumerable<KeyValuePair<string, string>> fields, string? postUrl = null)
@@ -61,11 +77,11 @@ public sealed partial class WebAppFixture : IAsyncLifetime
         page.EnsureSuccessStatusCode();
         var html = await page.Content.ReadAsStringAsync(ct);
 
-        var form = HiddenInput().Matches(html)
-            .Select(m => KeyValuePair.Create(System.Net.WebUtility.HtmlDecode(m.Groups["name"].Value),
-                                             System.Net.WebUtility.HtmlDecode(m.Groups["value"].Value)))
-            .Concat(fields)
-            .ToList();
+        // Sayfadaki gizli alanlar; aynı adla verilen alan onları ezer (ör. başka formun _handler'ı).
+        var form = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (Match m in HiddenInput().Matches(html))
+            form[System.Net.WebUtility.HtmlDecode(m.Groups["name"].Value)] = System.Net.WebUtility.HtmlDecode(m.Groups["value"].Value);
+        foreach (var (key, value) in fields) form[key] = value;
         using var content = new FormUrlEncodedContent(form);
         return await client.PostAsync(new Uri(postUrl ?? url, UriKind.Relative), content, ct);
     }

@@ -40,8 +40,8 @@ builder.Services.AddIdentityCore<AppUser>(options =>
     .AddEntityFrameworkStores<MizanDbContext>()
     .AddSignInManager()
     .AddErrorDescriber<TurkishIdentityErrors>()
+    .AddClaimsPrincipalFactory<AppClaimsFactory>()
     .AddDefaultTokenProviders();
-builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<OfficeRegistration>();
 
 builder.Services.ConfigureApplicationCookie(options =>

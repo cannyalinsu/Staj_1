@@ -62,7 +62,7 @@ public class AccountTests(WebAppFixture fx)
         // Oturum çerezi ana sayfayı açar.
         using var home = await client.GetAsync(new Uri("/", UriKind.Relative), Ct);
         Assert.Equal(HttpStatusCode.OK, home.StatusCode);
-        Assert.Contains(email, await TextAsync(home), StringComparison.Ordinal);
+        Assert.Contains("Ayşe Yılmaz", await TextAsync(home), StringComparison.Ordinal);
     }
 
     [Fact]

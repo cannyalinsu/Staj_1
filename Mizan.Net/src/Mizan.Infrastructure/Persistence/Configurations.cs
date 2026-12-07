@@ -34,6 +34,8 @@ internal sealed class OfficeConfiguration : IEntityTypeConfiguration<Office>
 
 internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
 {
+    public const string CompanyVersion = "Version";
+
     public void Configure(EntityTypeBuilder<Company> b)
     {
         b.Property(c => c.Name).HasMaxLength(Company.NameMax);
@@ -41,6 +43,9 @@ internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
         b.Property(c => c.BookType).HasConversion<string>().HasMaxLength(20);
         b.Property(c => c.Address).HasMaxLength(Company.AddressMax);
         b.Property(c => c.TaxOffice).HasMaxLength(Company.TaxOfficeMax);
+
+        // Eşzamanlı düzenleme: PostgreSQL'in satır sürümü (xmin). Formdaki sürüm eskiyse kayıt reddedilir.
+        b.Property<uint>(CompanyVersion).IsRowVersion();
 
         // Büro silinmek istenirse önce firmaları taşınmalı/silinmeli: sessizce firma kaybolmaz.
         b.HasOne(c => c.Office).WithMany().HasForeignKey(c => c.OfficeId).OnDelete(DeleteBehavior.Restrict);

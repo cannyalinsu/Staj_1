@@ -1,0 +1,92 @@
+@page "/firmalar"
+@attribute [Authorize]
+@inherits AppPage
+@inject CompanyService Companies
+
+<PageTitle>Firmalar — Mizan</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Firmalar</h1>
+        <p class="muted">@SummaryText</p>
+    </div>
+    @if (canCreate)
+    {
+        <a class="btn-primary btn-inline" href="/firmalar/yeni">Firma ekle</a>
+    }
+</div>
+
+<form method="get" class="toolbar" role="search">
+    <input type="search" name="q" value="@Q" placeholder="Unvan ya da vergi numarası ara" aria-label="Firma ara" />
+    <button type="submit" class="btn-secondary">Ara</button>
+    @if (!string.IsNullOrWhiteSpace(Q))
+    {
+        <a href="/firmalar" class="btn-link-plain">Temizle</a>
+    }
+</form>
+
+@if (rows is null)
+{
+}
+else if (rows.Count == 0)
+{
+    <div class="empty">
+        @if (string.IsNullOrWhiteSpace(Q))
+        {
+            <p>Henüz firma yok.</p>
+            @if (canCreate)
+            {
+                <p><a href="/firmalar/yeni">İlk firmayı ekleyin</a>; mükellefleriniz belgelerini bu firmaya yükleyecek.</p>
+            }
+        }
+        else
+        {
+            <p>"@Q" için sonuç yok.</p>
+        }
+    </div>
+}
+else
+{
+    <table class="grid">
+        <thead>
+            <tr>
+                <th>Unvan</th>
+                <th>VKN / TCKN</th>
+                <th>Defter türü</th>
+                <th>Büro</th>
+                <th>Rolünüz</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in rows)
+            {
+                <tr>
+                    <td><a href="/firmalar/@row.Id">@row.Name</a></td>
+                    <td class="num">@row.TaxId</td>
+                    <td>@Labels.Of(row.BookType)</td>
+                    <td>@(row.OfficeName ?? "—")</td>
+                    <td><span class="badge">@Labels.Of(row.Role)</span></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<CompanyRow>? rows;
+    private bool canCreate;
+
+    [SupplyParameterFromQuery]
+    private string? Q { get; set; }
+
+    private string SummaryText => rows is null ? "" : string.IsNullOrWhiteSpace(Q)
+        ? $"{rows.Count} firma"
+        : $"{rows.Count} sonuç";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var userId = await UserIdAsync();
+        rows = await Companies.ListAsync(userId, Q, Aborted);
+        canCreate = (await Companies.OwnedOfficesAsync(userId, Aborted)).Count > 0;
+    }
+}

@@ -1,0 +1,52 @@
+@page "/firmalar/{Id:guid}"
+@attribute [Authorize]
+@inherits AppPage
+@inject CompanyService Companies
+@inject NavigationManager Nav
+
+@if (company is not null)
+{
+    <PageTitle>@company.Name — Mizan</PageTitle>
+
+    <nav class="crumbs"><a href="/firmalar">Firmalar</a> / @company.Name</nav>
+    <div class="page-head">
+        <div>
+            <h1>@company.Name</h1>
+            <p class="muted">@Labels.Of(company.BookType) · <span class="num">@company.TaxId</span></p>
+        </div>
+        @if (company.CanEdit)
+        {
+            <a class="btn-secondary" href="/firmalar/@company.Id/duzenle">Düzenle</a>
+        }
+    </div>
+
+    <section class="card">
+        <h2>Firma bilgileri</h2>
+        <dl class="facts">
+            <dt>VKN / TCKN</dt><dd class="num">@company.TaxId</dd>
+            <dt>Vergi dairesi</dt><dd>@Or(company.TaxOffice)</dd>
+            <dt>Defter türü</dt><dd>@Labels.Of(company.BookType)</dd>
+            <dt>Binek otomobil</dt><dd>@(company.HasCar ? "Var (gider kısıtlaması uygulanır)" : "Yok")</dd>
+            <dt>Adres</dt><dd>@Or(company.Address)</dd>
+            <dt>Büro</dt><dd>@Or(company.OfficeName)</dd>
+            <dt>Rolünüz</dt><dd>@Labels.Of(company.Role)</dd>
+            <dt>Eklenme</dt><dd>@company.CreatedAt.ToOffset(TurkeyOffset).ToString("d MMMM yyyy", Tr)</dd>
+        </dl>
+    </section>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    private static readonly TimeSpan TurkeyOffset = TimeSpan.FromHours(3);
+    private CompanyDetail? company;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        company = await Companies.GetAsync(await UserIdAsync(), Id, Aborted);
+        if (company is null) Nav.NotFound();
+    }
+
+    private static string Or(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+}

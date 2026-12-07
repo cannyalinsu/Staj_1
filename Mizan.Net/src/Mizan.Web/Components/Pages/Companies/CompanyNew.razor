@@ -1,0 +1,41 @@
+@page "/firmalar/yeni"
+@attribute [Authorize]
+@inherits AppPage
+@inject CompanyService Companies
+@inject NavigationManager Nav
+
+<PageTitle>Firma ekle — Mizan</PageTitle>
+
+<nav class="crumbs"><a href="/firmalar">Firmalar</a> / Yeni</nav>
+<h1>Firma ekle</h1>
+
+@if (offices is { Count: 0 })
+{
+    <div class="empty"><p>Firma eklemek için bir büronun sahibi olmalısınız.</p></div>
+}
+else if (offices is not null)
+{
+    <CompanyForm FormName="firma-yeni" SubmitText="Firmayı ekle" CancelHref="/firmalar"
+                 Offices="offices" Error="@error" OnSubmit="CreateAsync" />
+}
+
+@code {
+    private IReadOnlyList<OfficeChoice>? offices;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() =>
+        offices = await Companies.OwnedOfficesAsync(await UserIdAsync(), Aborted);
+
+    private async Task CreateAsync(CompanyForm.CompanyFormModel model)
+    {
+        try
+        {
+            var id = await Companies.CreateAsync(await UserIdAsync(), model.OfficeId, model.ToInput(), Aborted);
+            Nav.NavigateTo($"/firmalar/{id}");
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

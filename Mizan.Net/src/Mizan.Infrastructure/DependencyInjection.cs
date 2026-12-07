@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Mizan.Infrastructure.Companies;
 using Mizan.Infrastructure.Persistence;
 
 namespace Mizan.Infrastructure;
@@ -24,6 +26,8 @@ public static class DependencyInjection
                     $"ConnectionStrings:{ConnectionName} tanımlı değil (user-secrets ya da ortam değişkeni).");
             options.UseNpgsql(connectionString);
         });
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<CompanyService>();
         return services;
     }
 }

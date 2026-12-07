@@ -1,0 +1,129 @@
+@using System.ComponentModel.DataAnnotations
+@using Mizan.Domain.Companies
+@using Mizan.Infrastructure.Companies
+
+@* Firma ekleme ve düzenleme formu. Alan adları "Input.*": form bu bileşende bağlanır. *@
+@if (Error is not null)
+{
+    <div class="alert" role="alert">@Error</div>
+}
+
+<EditForm Model="Input" FormName="@FormName" OnValidSubmit="SubmitAsync" method="post" Enhance="false" class="form-card">
+    <DataAnnotationsValidator />
+
+    @if (Offices.Count == 1)
+    {
+        <input type="hidden" name="Input.OfficeId" value="@Offices[0].Id" />
+    }
+    else if (Offices.Count > 1)
+    {
+        <div class="field">
+            <label for="office">Büro</label>
+            <InputSelect id="office" @bind-Value="Input.OfficeId">
+                @foreach (var office in Offices)
+                {
+                    <option value="@office.Id">@office.Name</option>
+                }
+            </InputSelect>
+        </div>
+    }
+
+    <input type="hidden" name="Input.Version" value="@Input.Version" />
+
+    <div class="form-grid">
+        <div class="field span-2">
+            <label for="name">Firma adı (unvan)</label>
+            <InputText id="name" @bind-Value="Input.Name" autofocus />
+            <ValidationMessage For="() => Input.Name" />
+        </div>
+
+        <div class="field">
+            <label for="taxId">VKN / T.C. kimlik no</label>
+            <InputText id="taxId" @bind-Value="Input.TaxId" inputmode="numeric" maxlength="11" />
+            <small class="hint">Şirket: 10 haneli VKN. Şahıs firması: 11 haneli TCKN.</small>
+            <ValidationMessage For="() => Input.TaxId" />
+        </div>
+
+        <div class="field">
+            <label for="taxOffice">Vergi dairesi</label>
+            <InputText id="taxOffice" @bind-Value="Input.TaxOffice" />
+            <ValidationMessage For="() => Input.TaxOffice" />
+        </div>
+
+        <div class="field">
+            <label for="bookType">Defter türü</label>
+            <InputSelect id="bookType" @bind-Value="Input.BookType">
+                @foreach (var type in Enum.GetValues<BookType>())
+                {
+                    <option value="@type">@Labels.Of(type)</option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="field">
+            <span class="field-label">Binek otomobil</span>
+            <label class="check">
+                <InputCheckbox @bind-Value="Input.HasCar" /> İşletmeye kayıtlı binek otomobil var
+            </label>
+        </div>
+
+        <div class="field span-2">
+            <label for="address">Adres</label>
+            <InputTextArea id="address" @bind-Value="Input.Address" rows="2" />
+            <ValidationMessage For="() => Input.Address" />
+        </div>
+    </div>
+
+    <div class="form-actions">
+        <a class="btn-secondary" href="@CancelHref">Vazgeç</a>
+        <button type="submit" class="btn-primary btn-inline">@SubmitText</button>
+    </div>
+</EditForm>
+
+@code {
+    [Parameter, EditorRequired] public string FormName { get; set; } = "";
+    [Parameter, EditorRequired] public string SubmitText { get; set; } = "";
+    [Parameter, EditorRequired] public string CancelHref { get; set; } = "";
+    [Parameter, EditorRequired] public EventCallback<CompanyFormModel> OnSubmit { get; set; }
+
+    /// <summary>İlk açılışta (GET) formu doldurur; gönderimde formdan gelen değer geçerlidir.</summary>
+    [Parameter] public CompanyFormModel? Initial { get; set; }
+
+    [Parameter] public IReadOnlyList<OfficeChoice> Offices { get; set; } = [];
+    [Parameter] public string? Error { get; set; }
+
+    [SupplyParameterFromForm]
+    private CompanyFormModel Input { get; set; } = default!;
+
+    protected override void OnParametersSet() => Input ??= Initial ?? new() { OfficeId = Offices.FirstOrDefault()?.Id ?? Guid.Empty };
+
+    private Task SubmitAsync() => OnSubmit.InvokeAsync(Input);
+
+    public sealed class CompanyFormModel
+    {
+        public Guid OfficeId { get; set; }
+
+        [Required(ErrorMessage = "Firma adı gerekli.")]
+        [MaxLength(Company.NameMax, ErrorMessage = "Firma adı çok uzun.")]
+        public string Name { get; set; } = "";
+
+        [Required(ErrorMessage = "Vergi numarası gerekli.")]
+        [RegularExpression(@"^\s*\d{10,11}\s*$", ErrorMessage = "10 ya da 11 haneli numara girin.")]
+        public string TaxId { get; set; } = "";
+
+        [EnumDataType(typeof(BookType), ErrorMessage = "Defter türü geçersiz.")]
+        public BookType BookType { get; set; } = BookType.Balance;
+
+        /// <summary>Düzenleme açıldığındaki kayıt sürümü (eşzamanlı değişikliği yakalamak için).</summary>
+        public uint Version { get; set; }
+        public bool HasCar { get; set; }
+
+        [MaxLength(Company.AddressMax, ErrorMessage = "Adres çok uzun.")]
+        public string? Address { get; set; }
+
+        [MaxLength(Company.TaxOfficeMax, ErrorMessage = "Vergi dairesi adı çok uzun.")]
+        public string? TaxOffice { get; set; }
+
+        public CompanyInput ToInput() => new(Name, TaxId, BookType, HasCar, Address, TaxOffice);
+    }
+}

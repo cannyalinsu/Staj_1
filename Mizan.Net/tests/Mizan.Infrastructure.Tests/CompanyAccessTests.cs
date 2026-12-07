@@ -13,24 +13,6 @@ public class CompanyAccessTests(PostgresFixture postgres)
     private static readonly DateTimeOffset Now = new(2026, 12, 7, 9, 0, 0, TimeSpan.Zero);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    // Geçerli VKN üretir (TaxIdTests'teki gibi her 9 haneli gövdenin tek kontrol hanesi var).
-    private static string NewVkn()
-    {
-        var body = Random.Shared.NextInt64(100_000_000, 999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return Enumerable.Range(0, 10)
-            .Select(d => body + (char)('0' + d))
-            .Single(Mizan.Domain.TaxIds.TaxId.IsValidVkn);
-    }
-
-    private static async Task<Guid> NewUserAsync(MizanDbContext db)
-    {
-        var id = Guid.CreateVersion7();
-        var mail = $"{id:N}@test.local";
-        db.Users.Add(new AppUser { Id = id, UserName = mail, NormalizedUserName = mail.ToUpperInvariant(), Email = mail });
-        await db.SaveChangesAsync(Ct);
-        return id;
-    }
-
     private async Task<List<string>> VisibleNamesAsync(Guid userId)
     {
         await using var db = postgres.CreateContext();
@@ -43,20 +25,20 @@ public class CompanyAccessTests(PostgresFixture postgres)
     private async Task<World> SeedAsync()
     {
         await using var db = postgres.CreateContext();
-        var owner = await NewUserAsync(db);
-        var staff = await NewUserAsync(db);
-        var client = await NewUserAsync(db);
-        var stranger = await NewUserAsync(db);
+        var owner = await TestData.NewUserAsync(db);
+        var staff = await TestData.NewUserAsync(db);
+        var client = await TestData.NewUserAsync(db);
+        var stranger = await TestData.NewUserAsync(db);
 
         var office = Office.Create("Büro", owner, Now);
         office.AddStaff(staff);
-        var a = Company.Create(office.Id, "A", NewVkn(), BookType.Balance, Now);
-        var b = Company.Create(office.Id, "B", NewVkn(), BookType.Balance, Now);
+        var a = Company.Create(office.Id, "A", TestData.NewVkn(), BookType.Balance, Now);
+        var b = Company.Create(office.Id, "B", TestData.NewVkn(), BookType.Balance, Now);
         a.AssignStaff(office, staff);
         b.AddMember(client);
 
         var foreign = Office.Create("Yabancı büro", stranger, Now);
-        var c = Company.Create(foreign.Id, "C", NewVkn(), BookType.Balance, Now);
+        var c = Company.Create(foreign.Id, "C", TestData.NewVkn(), BookType.Balance, Now);
 
         db.Offices.AddRange(office, foreign);
         db.Companies.AddRange(a, b, c);
@@ -124,8 +106,8 @@ public class CompanyAccessTests(PostgresFixture postgres)
     public async Task AyniBurodaAyniVergiNumarasiIkinciKezAcilamaz()
     {
         await using var db = postgres.CreateContext();
-        var office = Office.Create("Büro", await NewUserAsync(db), Now);
-        var vkn = NewVkn();
+        var office = Office.Create("Büro", await TestData.NewUserAsync(db), Now);
+        var vkn = TestData.NewVkn();
         db.Offices.Add(office);
         db.Companies.AddRange(
             Company.Create(office.Id, "Bir", vkn, BookType.Balance, Now),
