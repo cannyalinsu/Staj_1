@@ -1,5 +1,8 @@
+using Mizan.Infrastructure;
+
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddInfrastructure();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 

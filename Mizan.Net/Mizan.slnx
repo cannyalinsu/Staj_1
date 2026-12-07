@@ -9,5 +9,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/Mizan.Api.Tests/Mizan.Api.Tests.csproj" />
     <Project Path="tests/Mizan.Domain.Tests/Mizan.Domain.Tests.csproj" />
+    <Project Path="tests/Mizan.Infrastructure.Tests/Mizan.Infrastructure.Tests.csproj" />
   </Folder>
 </Solution>
