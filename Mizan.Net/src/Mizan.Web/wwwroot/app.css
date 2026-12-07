@@ -184,3 +184,6 @@ h1 .doc-badge { vertical-align: middle; margin-right: .25rem; }
 /* Davet kodu: okunaklı, harf aralıklı; kopyalanırken boşluk eklenmez. */
 .invite { margin-top: 1rem; }
 .invite-code { font-size: 1.75rem; font-weight: 700; letter-spacing: .25em; color: var(--navy); background: #f4f6fb; border: 1px solid var(--line); border-radius: 8px; padding: .5rem 1rem; display: inline-block; margin: .25rem 0 .75rem; user-select: all; }
+
+/* Belge görüntüsü: sütun genişliğinde, tıklayınca tam boy. */
+.doc-image img { display: block; width: 100%; max-height: 420px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: #f4f6fb; }

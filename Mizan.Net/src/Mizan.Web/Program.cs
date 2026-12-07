@@ -1,3 +1,4 @@
+using Mizan.Web.Documents;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -86,6 +87,7 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 app.MapAccountEndpoints();
+app.MapDocumentImages();
 if (app.Environment.IsDevelopment()) app.MapDemoDocuments();
 
 await app.RunAsync().ConfigureAwait(false);

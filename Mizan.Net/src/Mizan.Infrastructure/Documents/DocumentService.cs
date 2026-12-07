@@ -33,7 +33,7 @@ public sealed record DocumentView(
 /// Belge kullanım senaryoları. Her işlem önce firmanın görünürlüğünden (<see cref="CompanyAccess"/>),
 /// karar işlemleri ayrıca müşavir rolünden geçer. Görülemeyen belge "yok" sayılır.
 /// </summary>
-public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
+public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocumentImages images)
 {
     private static readonly TimeSpan TurkeyOffset = TimeSpan.FromHours(3);
 
@@ -212,6 +212,45 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
     private Task<uint> DecideAsync(Guid userId, Guid documentId, uint version, Action<Document, DateTimeOffset> decide, CancellationToken ct) =>
         ChangeAsync(userId, documentId, version, advisorOnly: true, decide, ct);
 
+    /// <summary>
+    /// Fiş görüntüsünü yükler ya da değiştirir (firmayı gören herkes; onaylanmış belgede olmaz). Yalnız JPEG,
+    /// meta veri atılarak saklanır.
+    /// </summary>
+    /// <returns>Yeni sürüm.</returns>
+    /// <exception cref="DocumentNotFoundException">Belge yok ya da görülemiyor.</exception>
+    public async Task<uint> SaveImageAsync(Guid userId, Guid documentId, uint version, byte[] data, CancellationToken ct)
+    {
+        var jpeg = JpegImage.Clean(data) ?? throw new DomainException("Görüntü okunamadı. JPEG olmalı, en çok 2 MB.");
+        var doc = await TrackedAsync(userId, documentId, version, advisorOnly: false, ct).ConfigureAwait(false);
+        var previous = doc.ImageId;
+        var imageId = Guid.CreateVersion7(clock.GetUtcNow());
+        doc.AttachImage(imageId, clock.GetUtcNow());
+        // Her yükleme yeni dosya: kayıt (sürüm denetimi) başarısız olursa yeni dosya silinir, eski kayıt eski
+        // dosyayı gösterir. Arada belge onaylanırsa onaylanan görüntü değişmez.
+        await images.SaveAsync(doc.CompanyId, doc.Id, imageId, jpeg, ct).ConfigureAwait(false);
+        try
+        {
+            await SaveAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            images.Delete(doc.CompanyId, doc.Id, imageId);
+            throw;
+        }
+        if (previous is { } old) images.Delete(doc.CompanyId, doc.Id, old);
+        return db.Entry(doc).Property<uint>(CompanyConfiguration.CompanyVersion).CurrentValue;
+    }
+
+    /// <summary>Görüntü; belge görülemiyorsa ya da görüntüsü yoksa null.</summary>
+    public async Task<byte[]?> ImageAsync(Guid userId, Guid documentId, CancellationToken ct)
+    {
+        var doc = await db.Documents.AsNoTracking().Where(d => d.Id == documentId && d.ImageId != null)
+            .Select(d => new { d.Id, d.CompanyId, d.ImageId }).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+        if (doc is null) return null;
+        var visible = await db.Companies.Where(CompanyAccess.VisibleTo(userId)).AnyAsync(c => c.Id == doc.CompanyId, ct).ConfigureAwait(false);
+        return visible ? await images.ReadAsync(doc.CompanyId, doc.Id, doc.ImageId!.Value, ct).ConfigureAwait(false) : null;
+    }
+
     /// <summary>Taslağı siler (firmayı gören herkes; gönderilmiş belge silinmez).</summary>
     /// <exception cref="DocumentNotFoundException">Belge yok ya da görülemiyor.</exception>
     public async Task DeleteAsync(Guid userId, Guid documentId, uint version, CancellationToken ct)
@@ -220,6 +259,7 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
         doc.EnsureDeletable();
         db.Documents.Remove(doc);
         await SaveAsync(ct).ConfigureAwait(false);
+        if (doc.ImageId is { } image) images.Delete(doc.CompanyId, doc.Id, image);   // KVKK: kayıtla birlikte gider
     }
 
     private async Task<uint> ChangeAsync(Guid userId, Guid documentId, uint version, bool advisorOnly,

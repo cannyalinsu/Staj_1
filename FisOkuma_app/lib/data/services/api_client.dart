@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -178,15 +179,26 @@ class ApiClient {
   }
 
   /// Jetonlu istek. Gövde JSON; cevap çözülmüş JSON (boşsa null).
-  Future<Object?> call(String method, String path, {Object? body}) async {
+  Future<Object?> call(String method, String path, {Object? body}) =>
+      _authed((token) => _send(method, path, body: body, token: token));
+
+  /// Jetonlu JPEG yükleme (gövde ham bayt); cevap çözülmüş JSON.
+  Future<Object?> upload(String method, String path, Uint8List jpeg) =>
+      _authed((token) => _send(method, path, jpeg: jpeg, token: token));
+
+  /// Jetonlu indirme; cevap ham bayt.
+  Future<Uint8List> download(String path) async =>
+      await _authed((token) => _send('GET', path, token: token, binary: true)) as Uint8List;
+
+  Future<Object?> _authed(Future<Object?> Function(String token) send) async {
     var s = _session ?? (throw const SessionLost());
     if (!_now().isBefore(s.expires.subtract(const Duration(seconds: 60)))) s = await _refresh();
     try {
-      return await _send(method, path, body: body, token: s.access);
+      return await send(s.access);
     } on ApiException catch (e) {
       if (e.status != 401) rethrow;
       final fresh = await _refresh();
-      return _send(method, path, body: body, token: fresh.access);
+      return send(fresh.access);
     }
   }
 
@@ -232,14 +244,18 @@ class ApiClient {
     }
   }
 
-  Future<Object?> _send(String method, String path, {Object? body, String? token, bool auth = true}) async {
+  Future<Object?> _send(String method, String path,
+      {Object? body, Uint8List? jpeg, String? token, bool auth = true, bool binary = false}) async {
     final request = http.Request(method, _base.resolve(path))
-      ..headers['Accept'] = 'application/json'
+      ..headers['Accept'] = binary ? 'image/jpeg' : 'application/json'
       ..followRedirects = false;
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     if (body != null) {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
       request.body = jsonEncode(body);
+    } else if (jpeg != null) {
+      request.headers['Content-Type'] = 'image/jpeg';
+      request.bodyBytes = jpeg;
     }
     final http.Response response;
     try {
@@ -249,8 +265,10 @@ class ApiClient {
     } on http.ClientException {
       throw const ApiException('Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.');
     }
-    final text = utf8.decode(response.bodyBytes);
-    if (response.statusCode >= 200 && response.statusCode < 300) return text.isEmpty ? null : jsonDecode(text);
+    final ok = response.statusCode >= 200 && response.statusCode < 300;
+    if (ok && binary) return response.bodyBytes;
+    final text = utf8.decode(response.bodyBytes, allowMalformed: true);
+    if (ok) return text.isEmpty ? null : jsonDecode(text);
     throw ApiException(_problem(response.statusCode, text), status: response.statusCode);
   }
 

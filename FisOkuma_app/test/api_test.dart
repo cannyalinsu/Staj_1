@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:mizan/data/repositories/ledger.dart';
 import 'package:mizan/data/services/api_auth.dart';
 import 'package:mizan/data/services/api_client.dart';
@@ -39,6 +41,16 @@ void main() {
     final ledger = Ledger(local, auth, cloudStore: (u) => ApiStore(api, local, u.uid, poll: const Duration(hours: 1)));
     await ledger.useCloud();
     return ledger;
+  }
+
+  /// EXIF'li (marka, 90° döndürülmüş) küçük fotoğraf dosyası: 4×8 piksel, gerçek yönü 8×4.
+  File jpegFile() {
+    final image = img.Image(width: 4, height: 8);
+    image.exif.imageIfd.make = 'Telefon Marka';
+    image.exif.imageIfd.orientation = 6;
+    final f = File('${Directory.systemTemp.createTempSync('mizan-foto').path}/foto.jpg')..writeAsBytesSync(img.encodeJpg(image));
+    addTearDown(() => f.parent.deleteSync(recursive: true));
+    return f;
   }
 
   Doc receipt({DocStatus status = DocStatus.sent, double total = 1200}) => Doc(
@@ -236,16 +248,67 @@ void main() {
       );
     });
 
-    test('taslak sürümüyle silinir; görüntü yolu yalnız bu telefonda kalır', () async {
+    test('taslak sürümüyle silinir; yüklenmemiş görüntü dosyası da silinir', () async {
       final ledger = await signedIn();
-      final id = await ledger.saveDoc(receipt(status: DocStatus.draft).copyWith(imagePath: () => '/foto/1.jpg'));
-      expect(ledger.doc(id)!.imagePath, '/foto/1.jpg');
+      final photo = jpegFile();
+      server.failImages = true;
+      final id = await ledger.saveDoc(receipt(status: DocStatus.draft).copyWith(imagePath: () => photo.path));
+      // Belge kaydedildi ama görüntü yüklenemedi (sürüm çakışması gibi): kopya telefonda bekler.
       expect(server.docs[id]!.containsKey('imagePath'), isFalse);
+      expect((photo.existsSync(), ledger.doc(id)!.imagePath, server.docs[id]!['hasImage']), (true, photo.path, false));
 
       final version = server.docs[id]!['version'];
       await ledger.deleteDoc(id);
       expect(server.requests.last, 'DELETE api/belgeler/$id?surum=$version');
       expect((server.docs.containsKey(id), ledger.doc(id)), (false, null));
+      expect(photo.existsSync(), isFalse);
+    });
+
+    test('görüntü EXIF atılarak yüklenir; telefondaki kopya silinir, görüntü sunucudan okunur', () async {
+      final ledger = await signedIn();
+      final photo = jpegFile();
+      expect(img.decodeJpg(photo.readAsBytesSync())!.exif.imageIfd.make, 'Telefon Marka');
+
+      final id = await ledger.saveDoc(receipt().copyWith(imagePath: () => photo.path));
+
+      final sent = img.decodeJpg(server.images[id]!)!;
+      expect((sent.exif.isEmpty, sent.width, sent.height), (true, 8, 4)); // yön piksellere işlendi
+      expect(server.requests.where((r) => r.startsWith('PUT')), ['PUT api/belgeler/$id/gorsel?surum=${(server.docs[id]!['version']! as int) - 1}']);
+      expect(photo.existsSync(), isFalse);
+      final d = ledger.doc(id)!;
+      expect((d.imagePath, d.hasImage), (null, true));
+      expect(await ledger.image(d), server.images[id]);
+      expect((await local.settings()).keys.where((k) => k.startsWith('api.img.')), isEmpty);
+    });
+
+    test('görüntü yüklenemezse telefonda kalır, sonraki eşitlemede yüklenir', () async {
+      final ledger = await signedIn();
+      final photo = jpegFile();
+      final id = await ledger.saveDoc(receipt().copyWith(imagePath: () => photo.path));
+      server.images.remove(id);
+      server.docs[id]!['hasImage'] = false;
+      // Bir sonraki yükleme denemesi için bekleyen görüntüyü geri koy; ilk deneme ağsız.
+      final again = jpegFile();
+      await local.setSetting('api.img.$id', again.path);
+      server.offline = true;
+      await _store(ledger).sync();
+      expect(again.existsSync(), isTrue);
+
+      server.offline = false;
+      await _store(ledger).sync();
+      expect((server.images.containsKey(id), again.existsSync()), (true, false));
+    });
+
+    test('onaylanmış belgenin görüntüsü değiştirilmez; kopya telefonda kalır', () async {
+      final ledger = await signedIn();
+      final id = await ledger.saveDoc(receipt());
+      server.docs[id]!['status'] = 'approved';
+      await _store(ledger).sync();
+      final photo = jpegFile();
+      await local.setSetting('api.img.$id', photo.path);
+      await _store(ledger).sync();
+      expect((server.images.containsKey(id), photo.existsSync()), (false, true));
+      expect(server.requests.where((r) => r.startsWith('PUT')), isEmpty);
     });
 
     test('sunucuya giden ve gelen belge aynı (kalemler, satırlar, emin olunmayan alanlar)', () {

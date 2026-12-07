@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<CompanyService>();
         services.AddScoped<DocumentService>();
+        services.TryAddSingleton<IDocumentImages, DiskDocumentImages>();
         services.AddScoped<InviteService>();
         services.AddScoped<Identity.MemberRegistration>();
         services.AddScoped<Identity.RefreshSessions>();

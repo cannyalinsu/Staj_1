@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
 using Mizan.Domain.Documents;
 using Mizan.Infrastructure.Documents;
 
@@ -6,6 +7,9 @@ namespace Mizan.Api.Endpoints;
 
 public static class DocumentApi
 {
+    /// <summary>Görüntü yükleme: kullanıcı başına eşzamanlılık sınırı.</summary>
+    public const string ImageRateLimitPolicy = "gorsel";
+
     public static RouteGroupBuilder MapDocumentApi(this RouteGroupBuilder api)
     {
         // --- Mükellef ve müşavir: firmayı gören herkes ---
@@ -51,6 +55,26 @@ public static class DocumentApi
             return TypedResults.Ok(new VersionResponse(version));
         });
 
+        // Fiş görüntüsü: gövde ham JPEG (image/jpeg), en çok 2 MB; sürüm sorguda.
+        api.MapPut("/belgeler/{id:guid}/gorsel", async (Guid id, uint surum, ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
+        {
+            if (!string.Equals(http.Request.ContentType, "image/jpeg", StringComparison.OrdinalIgnoreCase))
+                return Results.Problem("Görüntü image/jpeg olarak gönderilmeli.", statusCode: StatusCodes.Status415UnsupportedMediaType);
+            var data = await ReadBodyAsync(http, JpegImage.MaxBytes).ConfigureAwait(false);
+            if (data is null)
+                return Results.Problem("Görüntü en çok 2 MB olabilir.", statusCode: StatusCodes.Status413PayloadTooLarge);
+            var version = await docs.SaveImageAsync(user.UserId(), id, surum, data, http.RequestAborted).ConfigureAwait(false);
+            return Results.Ok(new VersionResponse(version));
+        }).WithMetadata(new RequestSizeLimitAttribute(JpegImage.MaxBytes + 1024)).RequireRateLimiting(ImageRateLimitPolicy);
+
+        api.MapGet("/belgeler/{id:guid}/gorsel", async (Guid id, ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
+        {
+            if (await docs.ImageAsync(user.UserId(), id, http.RequestAborted).ConfigureAwait(false) is not { } jpeg) return Results.NotFound();
+            http.Response.Headers.CacheControl = "private, no-store";
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            return Results.File(jpeg, "image/jpeg");
+        });
+
         api.MapDelete("/belgeler/{id:guid}", async (Guid id, uint surum, ClaimsPrincipal user, DocumentService docs, HttpContext http) =>
         {
             await docs.DeleteAsync(user.UserId(), id, surum, http.RequestAborted).ConfigureAwait(false);
@@ -88,5 +112,22 @@ public static class DocumentApi
         });
 
         return api;
+    }
+
+    /// <summary>Gövdeyi en çok <paramref name="max"/> bayt okur (tek tampon); daha büyükse null.</summary>
+    private static async Task<byte[]?> ReadBodyAsync(HttpContext http, int max)
+    {
+        var declared = http.Request.ContentLength;
+        if (declared > max) return null;
+        var buffer = new byte[declared is { } n ? (int)n + 1 : max + 1];
+        var total = 0;
+        int read;
+        while ((read = await http.Request.Body.ReadAsync(buffer.AsMemory(total), http.RequestAborted).ConfigureAwait(false)) > 0)
+        {
+            total += read;
+            if (total > max) return null;
+            if (total == buffer.Length) return null;   // bildirilen uzunluktan fazla gövde
+        }
+        return buffer.AsSpan(0, total).ToArray();
     }
 }

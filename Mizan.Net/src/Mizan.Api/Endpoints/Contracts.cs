@@ -70,14 +70,14 @@ public sealed record DocumentDto(
     string? PartyName, string? PartyTaxId, string? BuyerTaxId, string? Number, string? ZNo, string? Ettn,
     DateOnly? Date, IReadOnlyList<VatLineDto> Lines, decimal? Total, Payment Payment, Category Category,
     string? Note, IReadOnlyList<string> Uncertain, DateTimeOffset CreatedAt, uint Version,
-    IReadOnlyList<InvoiceItemDto> Items, string? PartyAddress, string? PartyTaxOffice,
+    IReadOnlyList<InvoiceItemDto> Items, string? PartyAddress, string? PartyTaxOffice, bool HasImage,
     IReadOnlyList<IssueDto>? Issues = null, IReadOnlyList<EntryDto>? Entries = null)
 {
     public static DocumentDto From(Document d, uint version) => new(
         d.Id, d.CompanyId, d.Direction, d.Type, d.Status, d.Source, d.PartyName, d.PartyTaxId, d.BuyerTaxId,
         d.Number, d.ZNo, d.Ettn, d.Date, [.. d.Lines.Select(l => new VatLineDto(l.Rate, l.Base, l.Vat))],
         d.Total, d.Payment, d.Category, d.Note, [.. d.Uncertain], d.CreatedAt, version,
-        [.. d.Items.Select(i => new InvoiceItemDto(i.Name, i.Qty, i.Unit, i.Price, i.Rate))], d.PartyAddress, d.PartyTaxOffice);
+        [.. d.Items.Select(i => new InvoiceItemDto(i.Name, i.Qty, i.Unit, i.Price, i.Rate))], d.PartyAddress, d.PartyTaxOffice, d.HasImage);
 
     public static DocumentDto From(DocumentView v) => From(v.Document, v.Version) with
     {

@@ -194,6 +194,37 @@ public class InboxPagesTests(WebAppFixture fx)
     }
 
     [Fact]
+    public async Task BelgeGoruntusuYalnizGorenBurodaAcilir()
+    {
+        using var o = await OwnerWithCompanyAsync();
+        var id = await SendAsync(o);
+        await using (var scope = fx.App.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MizanDbContext>();
+            var version = await db.Documents.Where(d => d.Id == id)
+                .Select(d => EF.Property<uint>(d, "Version")).SingleAsync(Ct);
+            await scope.ServiceProvider.GetRequiredService<DocumentService>()
+                .SaveImageAsync(o.UserId, id, version, Mizan.Tests.Shared.TestJpeg.Make(), Ct);
+        }
+
+        using (var page = await GetAsync(o.Client, $"/belgeler/{id}"))
+            Assert.Contains($"/belgeler/{id}/gorsel", await TextAsync(page), StringComparison.Ordinal);
+        using (var r = await GetAsync(o.Client, $"/belgeler/{id}/gorsel"))
+        {
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            Assert.Equal("image/jpeg", r.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("nosniff", r.Headers.GetValues("X-Content-Type-Options").Single());
+        }
+
+        using var stranger = await OwnerWithCompanyAsync();
+        using (var r = await GetAsync(stranger.Client, $"/belgeler/{id}/gorsel"))
+            Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        using var anonymous = Client(fx.App);
+        using (var r = await GetAsync(anonymous, $"/belgeler/{id}/gorsel"))
+            Assert.NotEqual(HttpStatusCode.OK, r.StatusCode);
+    }
+
+    [Fact]
     public async Task OrnekBelgelerYalnizGelistirmedeJetonlaVeKendiFirmasina()
     {
         using var o = await OwnerWithCompanyAsync();

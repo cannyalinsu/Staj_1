@@ -15,7 +15,9 @@ public class DocumentServiceTests(PostgresFixture postgres)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private DocumentService Service() => new(postgres.CreateContext(), new FakeTimeProvider(Now));
+    private readonly MemoryImages _images = new();
+
+    private DocumentService Service() => new(postgres.CreateContext(), new FakeTimeProvider(Now), _images);
 
     private sealed record World(Guid Owner, Guid Staff, Guid Client, Guid Stranger, Guid Company, Guid OtherCompany);
 
@@ -332,5 +334,54 @@ public class DocumentServiceTests(PostgresFixture postgres)
         await Service().DeleteAsync(w.Client, draft, rows[draft], Ct);
 
         Assert.Equal(sent, Assert.Single(await Service().ListAsync(w.Client, w.Company, null, 10, Ct)).Document.Id);
+    }
+
+    [Fact]
+    public async Task GoruntuYuklenirkenBelgeOnaylanirsaOnaylananGoruntuDegismez()
+    {
+        var w = await SeedAsync();
+        var id = await Service().CreateAsync(w.Client, w.Company, DocSource.Ocr, Data(), submit: true, Ct);
+        var v1 = (await Service().GetAsync(w.Client, id, Ct))!.Version;
+        var v2 = await Service().SaveImageAsync(w.Client, id, v1, Mizan.Tests.Shared.TestJpeg.Make(), Ct);
+
+        // Yeni görüntü diske yazıldı, kayıttan önce müşavir v2'yi onayladı.
+        _images.AfterSave = async () => { _images.AfterSave = null; await Service().ApproveOneAsync(w.Owner, id, v2, Ct); };
+        await Assert.ThrowsAsync<DomainException>(() => Service().SaveImageAsync(w.Client, id, v2, Mizan.Tests.Shared.TestJpeg.Progressive(), Ct));
+
+        Assert.Equal(Mizan.Tests.Shared.TestJpeg.Make(withMetadata: false), await Service().ImageAsync(w.Owner, id, Ct));
+        Assert.Single(_images.Files);   // yarım kalan yükleme silindi
+    }
+
+    [Fact]
+    public async Task GoruntuDegisinceEskisiTaslakSilininceGoruntusuSilinir()
+    {
+        var w = await SeedAsync();
+        var id = await Service().CreateAsync(w.Client, w.Company, DocSource.Ocr, Data(), submit: false, Ct);
+        var v = (await Service().GetAsync(w.Client, id, Ct))!.Version;
+        v = await Service().SaveImageAsync(w.Client, id, v, Mizan.Tests.Shared.TestJpeg.Make(), Ct);
+        v = await Service().SaveImageAsync(w.Client, id, v, Mizan.Tests.Shared.TestJpeg.Progressive(), Ct);
+
+        Assert.Equal(Mizan.Tests.Shared.TestJpeg.Progressive(withMetadata: false), Assert.Single(_images.Files).Value);
+
+        await Service().DeleteAsync(w.Client, id, v, Ct);
+        Assert.Empty(_images.Files);
+    }
+
+    [Fact]
+    public async Task GoruntuMetaVeriAtilarakSaklanirSurumDegisirYalnizGorenOkur()
+    {
+        var w = await SeedAsync();
+        var id = await Service().CreateAsync(w.Client, w.Company, DocSource.Ocr, Data(), submit: true, Ct);
+        var v1 = (await Service().GetAsync(w.Client, id, Ct))!.Version;
+
+        var v2 = await Service().SaveImageAsync(w.Client, id, v1, Mizan.Tests.Shared.TestJpeg.Make(), Ct);
+
+        Assert.NotEqual(v1, v2);
+        Assert.Equal(Mizan.Tests.Shared.TestJpeg.Make(withMetadata: false), await Service().ImageAsync(w.Staff, id, Ct));
+        Assert.True((await Service().GetAsync(w.Owner, id, Ct))!.Document.HasImage);
+        Assert.Null(await Service().ImageAsync(w.Stranger, id, Ct));
+        await Assert.ThrowsAsync<DocumentNotFoundException>(() => Service().SaveImageAsync(w.Stranger, id, v2, Mizan.Tests.Shared.TestJpeg.Make(), Ct));
+        await Assert.ThrowsAsync<DomainException>(() => Service().SaveImageAsync(w.Client, id, v2, "<svg/>"u8.ToArray(), Ct));
+        await Assert.ThrowsAsync<DomainException>(() => Service().SaveImageAsync(w.Client, id, v1, Mizan.Tests.Shared.TestJpeg.Make(), Ct)); // eski sürüm
     }
 }

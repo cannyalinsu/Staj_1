@@ -94,6 +94,15 @@
         </section>
 
         <div class="doc-side">
+            @if (view.Document.HasImage)
+            {
+                <section class="card doc-image">
+                    <h2>Görüntü</h2>
+                    <a href="/belgeler/@view.Document.Id/gorsel" target="_blank" rel="noopener">
+                        <img src="/belgeler/@view.Document.Id/gorsel?v=@view.Version" alt="Fiş ya da fatura görüntüsü" loading="lazy" />
+                    </a>
+                </section>
+            }
             <section class="card">
                 <h2>Denetim</h2>
                 @if (view.Issues.Count == 0)

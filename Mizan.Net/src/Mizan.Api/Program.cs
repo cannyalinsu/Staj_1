@@ -16,7 +16,7 @@ builder.Services.AddExceptionHandler<ApiErrors>();
 // Enum'lar metin, camelCase: Flutter sürümündeki adlarla aynı (receipt, eInvoice, sent...).
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new StrictEnumConverter()));
 
-// Görüntü yüklemesi gelene kadar istekler küçük.
+// İstekler küçük; yalnız görüntü yükleme ucu 2 MB'a kadar izin verir (uçtaki RequestSizeLimit).
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 1024 * 1024);
 
 builder.Services.AddAuthentication(IdentityConstants.BearerScheme)
@@ -48,6 +48,10 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy(AccountApi.JoinRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
         http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? ClientKeys.ForAddress(http.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = joinsPerHour, Window = TimeSpan.FromHours(1) }));
+    // Görüntü yükleme: kullanıcı başına aynı anda en çok 2 istek (her biri belleğe 2 MB'a kadar okunur).
+    o.AddPolicy(DocumentApi.ImageRateLimitPolicy, http => RateLimitPartition.GetConcurrencyLimiter(
+        http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? ClientKeys.ForAddress(http.Connection.RemoteIpAddress),
+        _ => new ConcurrencyLimiterOptions { PermitLimit = 2, QueueLimit = 2 }));
 });
 
 var app = builder.Build();

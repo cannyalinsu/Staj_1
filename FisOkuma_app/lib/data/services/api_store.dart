@@ -6,12 +6,16 @@ import '../../domain/models/asset.dart';
 import '../../domain/models/company.dart';
 import '../../domain/models/document.dart';
 import 'api_client.dart';
+import 'image_codec.dart';
 import 'local_files.dart';
 import 'ledger_store.dart';
 import 'sqlite_store.dart';
 
 /// Mizan sunucusundaki firmalar ve belgeler. Firmalar ve belgeler sunucudan gelir; sunucuda karşılığı
 /// henüz olmayan kayıtlar (demirbaş, personel, cari) ve cihaz ayarları bu telefonda kalır.
+///
+/// Fiş görüntüsü küçültülüp EXIF'i atılarak sunucuya yüklenir; telefondaki kopya yalnız sunucu kabul edince
+/// silinir. Yükleme olmazsa (çevrimdışı, sürüm çakışması) kopya kalır, sonraki eşitlemede yeniden denenir.
 ///
 /// Belgenin durum değişikliği (gönder, onayla, soru, ret) sunucudaki ayrı uca gider; sunucu durum geçişini
 /// ve yetkiyi denetler. Her belgenin sürümü tutulur: başka cihazdaki değişikliğin üstüne yazılmaz.
@@ -70,6 +74,9 @@ class ApiStore implements LedgerStore {
         ..clear()
         ..addAll(docs);
       lastError = null;
+      for (final e in local.entries.where((e) => e.key.startsWith('${_prefix}img.')).toList()) {
+        await _pushImage(e.key.substring('${_prefix}img.'.length));
+      }
     } on ApiException catch (e) {
       // Oturum düştüyse ApiClient.onSessionLost uygulamayı yerel kipe döndürür.
       lastError = e.message;
@@ -131,6 +138,11 @@ class ApiStore implements LedgerStore {
     }
     await _setImage(id, d.imagePath);
     await _reload(id);
+    try {
+      await _pushImage(id);
+    } on ApiException catch (e) {
+      lastError = e.message; // belge kaydedildi; görüntü sonraki eşitlemede yeniden denenir
+    }
     return id;
   }
 
@@ -150,7 +162,9 @@ class ApiStore implements LedgerStore {
     final known = _docs[d.id];
     if (known != null) await _api.call('DELETE', 'api/belgeler/${d.id}?surum=${known.$2}');
     _docs.remove(d.id);
+    final pending = (await _local.settings())['${_prefix}img.${d.id}'];
     await _setImage(d.id!, null);
+    if (pending != null) await deleteFile(pending);
   }
 
   /// Müşavir: mükellef davet kodu üretir (10 karakter, 7 gün, tek kullanımlık).
@@ -166,12 +180,29 @@ class ApiStore implements LedgerStore {
     return r['companyId'] as String;
   }
 
-  // Görüntü dosyası yalnız bu telefonda: belge kimliğine göre yol yerel ayarlarda tutulur.
-  // (Sunucuya görüntü yükleme sonraki adım.)
+  // Sunucuya henüz yüklenmemiş görüntünün telefondaki yolu, belge kimliğine göre yerel ayarlarda tutulur.
   Doc _withImage(Doc d, Map<String, String> local) =>
       switch (local['${_prefix}img.${d.id}']) { final path? => d.copyWith(imagePath: () => path), null => d };
 
   Future<void> _setImage(String id, String? path) => _local.setSetting('${_prefix}img.$id', path);
+
+  /// Bekleyen görüntüyü yükler. Onaylanmış belgenin görüntüsü değişmez: kopya telefonda kalır.
+  Future<void> _pushImage(String id) async {
+    final key = '${_prefix}img.$id';
+    final path = (await _local.settings())[key];
+    final known = _docs[id];
+    if (path == null || known == null || known.$1.status.booked) return;
+    if (!fileExists(path)) return _local.setSetting(key, null);
+    final jpeg = await compressForCloud(path);
+    if (jpeg == null) return; // okunamayan dosya: kullanıcının kopyası silinmez
+    final r = await _api.upload('PUT', 'api/belgeler/$id/gorsel?surum=${known.$2}', jpeg) as Map<String, dynamic>;
+    // Yükleme sürerken yeni görüntü seçildiyse yenisi bekler, eskisi silinir.
+    if ((await _local.settings())[key] == path) await _local.setSetting(key, null);
+    await deleteFile(path);
+    final now = _docs[id];
+    if (now != null) _docs[id] = (now.$1.copyWith(imagePath: () => null, hasImage: true), (r['version'] as num).toInt());
+    _emit();
+  }
 
   @override
   Future<List<Asset>> assets() => _local.assets();
@@ -196,7 +227,14 @@ class ApiStore implements LedgerStore {
   Future<void> setSetting(String key, String? value) => _local.setSetting('$_prefix$key', value);
 
   @override
-  Future<Uint8List?> image(Doc d) async => null;
+  Future<Uint8List?> image(Doc d) async {
+    if (!d.hasImage) return null;
+    try {
+      return await _api.download('api/belgeler/${d.id}/gorsel');
+    } on ApiException {
+      return null;
+    }
+  }
 
   /// Çıkışta: bu hesabın telefonda kalan her şeyini siler (ayarlar, fiş görüntüleri, sunucu firmalarına girilmiş
   /// personel/demirbaş/cari). Aynı telefonda giren başka kullanıcı görmez; yerel kipin verisine dokunmaz.
@@ -282,6 +320,7 @@ Doc docFromJson(Map<String, dynamic> m) => Doc(
   ],
   partyAddress: m['partyAddress'] as String? ?? '',
   partyTaxOffice: m['partyTaxOffice'] as String? ?? '',
+  hasImage: m['hasImage'] == true,
   createdAt: DateTime.parse(m['createdAt'] as String).toLocal(),
 );
 

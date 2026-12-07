@@ -48,14 +48,19 @@ public sealed class ApiFixture : IAsyncLifetime
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseSetting("ConnectionStrings:Mizan", _db.GetConnectionString());
+            b.UseSetting("Dosyalar:Klasor", ImageRoot);
             b.UseSetting("Logging:LogLevel:Default", "Warning");
             b.UseSetting("Hesap:DakikadaIstek", accountPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
             b.UseSetting("Hesap:DakikadaYenileme", "10000");
             b.UseSetting("Hesap:SaatteKatilma", joinsPerHour.ToString(System.Globalization.CultureInfo.InvariantCulture));
         });
 
+    /// <summary>Görüntüler test başına geçici klasöre yazılır.</summary>
+    public string ImageRoot { get; } = Path.Combine(Path.GetTempPath(), "mizan-test-" + Guid.NewGuid().ToString("N"));
+
     public async ValueTask DisposeAsync()
     {
+        if (Directory.Exists(ImageRoot)) Directory.Delete(ImageRoot, recursive: true);
         if (App is not null) await App.DisposeAsync();
         await _db.DisposeAsync();
     }

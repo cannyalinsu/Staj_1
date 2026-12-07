@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:mizan/data/repositories/ledger.dart';
 import 'package:mizan/data/services/api_auth.dart';
 import 'package:mizan/data/services/api_client.dart';
@@ -76,11 +77,22 @@ void main() {
     expect(ledger.doc(sale)!.items.single.name, 'Danışmanlık');
     await ledger.deleteDoc(sale);
 
+    // Fiş görüntüsü: EXIF'siz yüklenir, telefondaki kopya silinir, başka cihaz da indirir.
+    final photo = File('${Directory.systemTemp.createTempSync('mizan-canli').path}/foto.jpg');
+    final raw = img.Image(width: 40, height: 20);
+    raw.exif.imageIfd.make = 'Telefon Marka';
+    photo.writeAsBytesSync(img.encodeJpg(raw));
+    await ledger.saveDoc(ledger.doc(id)!.copyWith(imagePath: () => photo.path));
+    expect((ledger.doc(id)!.hasImage, photo.existsSync()), (true, false));
+    final stored = img.decodeJpg((await ledger.image(ledger.doc(id)!))!)!;
+    expect((stored.width, stored.exif.isEmpty), (40, true));
+
     // Başka cihazdan bakan aynı belgeleri görür.
     final second = ApiClient(base, MemorySessionVault());
     await second.login(email, 'uzun-bir-sifre-2');
     final rows = await second.call('GET', 'api/firmalar/$company/belgeler') as List;
     expect(rows.map((r) => (r as Map)['id']), [id]);
+    expect((await second.download('api/belgeler/$id/gorsel')).length, greaterThan(100));
 
     // Çıkış iki cihazı da düşürür.
     expect(await ledger.signOut(), isTrue);

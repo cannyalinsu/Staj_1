@@ -107,6 +107,61 @@ public class DocumentApiTests(ApiFixture api)
         }
     }
 
+    private static async Task<HttpResponseMessage> PutImageAsync(HttpClient client, Guid id, uint version, byte[] data, string type = "image/jpeg")
+    {
+        using var content = new ByteArrayContent(data);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(type);
+        return await client.PutAsync(new Uri($"/api/belgeler/{id}/gorsel?surum={version}", UriKind.Relative), content, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task GoruntuYuklenirMetaVeriAtilirMusavirGorur()
+    {
+        var (owner, member, companyId) = await SeedAsync();
+        using (owner)
+        using (member)
+        {
+            var doc = await PostAsync<CreatedResponse>(member, $"/api/firmalar/{companyId}/belgeler", new CreateDocumentRequest(Fields(), DocSource.Ocr, true));
+            var v = (await GetAsync<DocumentDto>(member, $"/api/belgeler/{doc.Id}")).Version;
+
+            using (var put = await PutImageAsync(member, doc.Id, v, Mizan.Tests.Shared.TestJpeg.Make()))
+                Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+
+            var seen = await GetAsync<DocumentDto>(owner, $"/api/belgeler/{doc.Id}");
+            Assert.True(seen.HasImage);
+            Assert.NotEqual(v, seen.Version);
+            using var image = await owner.GetAsync(new Uri($"/api/belgeler/{doc.Id}/gorsel", UriKind.Relative), TestContext.Current.CancellationToken);
+            Assert.Equal("image/jpeg", image.Content.Headers.ContentType?.MediaType);
+            Assert.Equal(Mizan.Tests.Shared.TestJpeg.Make(withMetadata: false), await image.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
+    public async Task GoruntuTuruBoyutuVeKiraciDenetlenir()
+    {
+        var (owner, member, companyId) = await SeedAsync();
+        var (_, otherMember, _) = await SeedAsync();
+        using (owner)
+        using (member)
+        using (otherMember)
+        {
+            var doc = await PostAsync<CreatedResponse>(member, $"/api/firmalar/{companyId}/belgeler", new CreateDocumentRequest(Fields(), DocSource.Ocr, false));
+            var v = (await GetAsync<DocumentDto>(member, $"/api/belgeler/{doc.Id}")).Version;
+
+            using (var r = await PutImageAsync(member, doc.Id, v, Mizan.Tests.Shared.TestJpeg.Make(), "image/svg+xml"))
+                Assert.Equal(HttpStatusCode.UnsupportedMediaType, r.StatusCode);
+            using (var r = await PutImageAsync(member, doc.Id, v, new byte[Mizan.Domain.Documents.JpegImage.MaxBytes + 1]))
+                Assert.Equal(HttpStatusCode.RequestEntityTooLarge, r.StatusCode);
+            using (var r = await PutImageAsync(member, doc.Id, v, "<svg onload=alert(1)>"u8.ToArray()))
+                Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+            using (var r = await PutImageAsync(otherMember, doc.Id, v, Mizan.Tests.Shared.TestJpeg.Make()))
+                Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+            using (var r = await PutImageAsync(member, doc.Id, v, Mizan.Tests.Shared.TestJpeg.Make()))
+                Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, await SendAsync(otherMember, HttpMethod.Get, $"/api/belgeler/{doc.Id}/gorsel"));
+        }
+    }
+
     [Fact]
     public async Task TopluOnayEskiSurumuAtlar()
     {

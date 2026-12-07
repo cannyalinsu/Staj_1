@@ -23,4 +23,8 @@
     <ProjectReference Include="..\..\src\Mizan.Domain\Mizan.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\TestJpeg.cs" Link="Shared\TestJpeg.cs" />
+  </ItemGroup>
+
 </Project>

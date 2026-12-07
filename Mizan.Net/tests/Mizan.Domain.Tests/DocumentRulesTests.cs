@@ -348,4 +348,15 @@ public class DocumentRulesTests
         var huge = 1_000_000_000_000_000m;
         Assert.Throws<DomainException>(() => Doc(Data() with { Items = [new InvoiceItem("A", huge, "Adet", huge, 20)] }));
     }
+
+    [Fact]
+    public void OnaylanmisBelgeninGoruntusuDegismez()
+    {
+        var doc = Doc();
+        doc.AttachImage(Guid.NewGuid(), Now);
+        Assert.True(doc.HasImage);
+        doc.Submit();
+        doc.Approve(User, Now);
+        Assert.Throws<DomainException>(() => doc.AttachImage(Guid.NewGuid(), Now));
+    }
 }

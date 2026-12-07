@@ -106,6 +106,16 @@ public sealed class Document
     /// </summary>
     public Guid? ClientRequestId { get; private set; }
 
+    /// <summary>Fiş/fatura görüntüsünün son yüklenme zamanı; görüntü yoksa null. Görüntü değişince belgenin
+    /// sürümü de değişir: müşavir gördüğünden farklı bir görüntüyü onaylamaz.</summary>
+    public DateTimeOffset? ImageAt { get; private set; }
+
+    /// <summary>Saklanan görüntü dosyasının kimliği: her yüklemede yeni dosya. Kayıt başarısız olursa yeni
+    /// dosya silinir, eski kayıt eski dosyayı göstermeye devam eder (onaylanan görüntü sonradan değişmez).</summary>
+    public Guid? ImageId { get; private set; }
+
+    public bool HasImage => ImageId is not null;
+
     /// <summary>Son kararı veren müşavir (onay/soru/ret) ve zamanı.</summary>
     public Guid? ReviewedBy { get; private set; }
     public DateTimeOffset? ReviewedAt { get; private set; }
@@ -139,6 +149,15 @@ public sealed class Document
         if (Status == DocStatus.Sent)
             throw new DomainException("Müşavire gönderilmiş belge değiştirilemez; soru ya da ret gelirse düzeltilir.");
         Apply(data);
+    }
+
+    /// <summary>Görüntü eklenir ya da değiştirilir; kayda girmiş belgenin görüntüsü değişmez.</summary>
+    public void AttachImage(Guid imageId, DateTimeOffset now)
+    {
+        if (Status.Booked()) throw new DomainException("Onaylanmış belgenin görüntüsü değiştirilemez.");
+        if (imageId == Guid.Empty) throw new DomainException("Görüntü kimliği boş olamaz.");
+        ImageId = imageId;
+        ImageAt = now;
     }
 
     /// <summary>Yalnız taslak silinir: müşavire gitmiş belge firmanın kaydıdır (VUK saklama yükümlülüğü).</summary>

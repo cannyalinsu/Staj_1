@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -12,6 +13,7 @@ class FakeMizanApi {
   final members = <String, Set<String>>{}; // firma → kullanıcılar
   final docs = <String, Map<String, Object?>>{};
   final invites = <String, String>{}; // kod → firma
+  final images = <String, Uint8List>{}; // belge → JPEG
   final _requests = <String, String>{}; // kullanıcı/istek kimliği → belge
   final requests = <String>[];
 
@@ -22,6 +24,9 @@ class FakeMizanApi {
 
   /// Sunucuya ulaşılamıyor gibi davran.
   bool offline = false;
+
+  /// Görüntü yüklemesini sunucu hatasıyla reddet.
+  bool failImages = false;
 
   /// Verilirse yenileme yanıtı bu tamamlanana kadar bekler (yolda olan yenileme).
   Completer<void>? holdRefresh;
@@ -52,7 +57,8 @@ class FakeMizanApi {
     if (offline) throw http.ClientException('bağlantı yok');
     final path = req.url.path.replaceFirst(RegExp('^/'), '');
     requests.add('${req.method} $path${req.url.hasQuery ? '?${req.url.query}' : ''}');
-    final body = req.body.isEmpty ? <String, dynamic>{} : jsonDecode(req.body) as Map<String, dynamic>;
+    final binary = req.headers['Content-Type'] == 'image/jpeg';
+    final body = binary || req.bodyBytes.isEmpty ? <String, dynamic>{} : jsonDecode(req.body) as Map<String, dynamic>;
 
     switch ((req.method, path)) {
       case ('POST', 'api/hesap/giris'):
@@ -122,6 +128,7 @@ class FakeMizanApi {
           'source': body['source'],
           'status': body['submit'] == true ? 'sent' : 'draft',
           'note': null,
+          'hasImage': false,
           'createdAt': '2026-12-07T09:00:00+00:00',
           'version': ++_version,
         });
@@ -131,12 +138,23 @@ class FakeMizanApi {
     if (segments case ['api', 'belgeler', final id, ...final rest]) {
       final d = docs[id];
       if (d == null || !(members[d['companyId']]?.contains(uid) ?? false)) return _problem(404, null);
-      final version = req.method == 'DELETE' ? int.parse(req.url.queryParameters['surum']!) : body['version'];
+      final version = req.method == 'DELETE' || rest.firstOrNull == 'gorsel'
+          ? int.tryParse(req.url.queryParameters['surum'] ?? '')
+          : body['version'];
       if (req.method != 'GET' && version != d['version']) return _problem(400, 'Belge bu arada başka biri tarafından değiştirildi.');
       final status = d['status'];
       switch ((req.method, rest)) {
         case ('GET', []):
           return _json(200, d);
+        case ('GET', ['gorsel']):
+          final jpeg = images[id];
+          return jpeg == null ? _problem(404, null) : http.Response.bytes(jpeg, 200, headers: {'content-type': 'image/jpeg'});
+        case ('PUT', ['gorsel']):
+          if (failImages) return _problem(503, null);
+          if (!binary) return _problem(415, 'Görüntü image/jpeg olarak gönderilmeli.');
+          if (status == 'approved') return _problem(400, 'Onaylanmış belgenin görüntüsü değiştirilemez.');
+          images[id] = req.bodyBytes;
+          d['hasImage'] = true;
         case ('PUT', []):
           if (status == 'sent' || status == 'approved') return _problem(400, 'Müşavire gönderilmiş belge değiştirilemez.');
           d.addAll(body['document'] as Map<String, dynamic>);
