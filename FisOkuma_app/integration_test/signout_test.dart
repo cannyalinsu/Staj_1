@@ -25,7 +25,7 @@ void main() {
     final rnd = Random.secure();
     final email = 'cikis${DateTime.now().millisecondsSinceEpoch}@mizan-test.dev';
     final password = 'T${List.generate(12, (_) => rnd.nextInt(36).toRadixString(36)).join()}9';
-    final auth = AuthService();
+    final auth = FirebaseAuthService();
     expect(await auth.register('Çıkış Testi', email, password), isNull);
 
     final ledger = Ledger(await SqliteStore.open(), auth);

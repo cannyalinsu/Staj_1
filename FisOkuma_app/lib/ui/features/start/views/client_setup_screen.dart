@@ -54,12 +54,15 @@ class ClientSetupScreen extends StatelessWidget {
             child: Column(
               children: [
                 row('Müşavirimin kodunu gir', 'Firma bilgisi müşavirden gelir.', () => showJoin(context)),
+                // Mizan sunucusunda firmayı müşavir tanımlar.
+                if (!ledger.api) ...[
                 Divider(height: 1, indent: 16, endIndent: 16, color: p.line),
                 row(
                   'Firmamı tanımla',
                   'Ünvan, vergi no, defter türü.',
                   () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CompanyFormScreen(mine: true))),
                 ),
+                ],
               ],
             ),
           ),

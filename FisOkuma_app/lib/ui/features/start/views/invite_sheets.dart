@@ -142,7 +142,11 @@ class _JoinSheetState extends State<_JoinSheet> {
   @override
   Widget build(BuildContext context) {
     final p = MizanPalette.of(context);
-    final advisor = context.read<Ledger>().role == Role.advisor;
+    final ledger = context.read<Ledger>();
+    final advisor = ledger.role == Role.advisor;
+    // Sunucunun kodu 10 karakter ve L harfi içermez; Firebase kodu 8 karakter.
+    final length = ledger.api ? apiInviteLength : inviteLength;
+    final valid = ledger.api ? isApiInviteCode : isInviteCode;
     return Padding(
       padding: EdgeInsets.fromLTRB(28, 0, 28, MediaQuery.viewInsetsOf(context).bottom + 20),
       child: Column(
@@ -155,15 +159,15 @@ class _JoinSheetState extends State<_JoinSheet> {
           LabeledField(
             label: 'DAVET KODU',
             controller: _code,
-            hint: '$inviteLength karakter',
+            hint: '$length karakter',
             error: _error == null ? null : 'OLMADI',
-            formatters: [LengthLimitingTextInputFormatter(inviteLength), _Upper()],
+            formatters: [LengthLimitingTextInputFormatter(length), UpperCaseText()],
             onChanged: (_) => setState(() {}),
           ),
           if (_error != null) Text(_error!, style: AppText.reason.copyWith(color: p.err)),
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: _busy || !isInviteCode(_code.text.trim()) ? null : _join,
+            onPressed: _busy || !valid(_code.text.trim()) ? null : _join,
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: p.accent),
             child: Text(_busy ? 'Bekle…' : 'Katıl', style: AppText.button.copyWith(fontSize: 16)),
           ),
@@ -171,10 +175,4 @@ class _JoinSheetState extends State<_JoinSheet> {
       ),
     );
   }
-}
-
-class _Upper extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) =>
-      newValue.copyWith(text: newValue.text.toUpperCase());
 }

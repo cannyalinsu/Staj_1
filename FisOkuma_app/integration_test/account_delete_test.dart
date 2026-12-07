@@ -23,7 +23,7 @@ void main() {
   testWidgets('firma ve hesap silme canlı kurallarla çalışır, geride veri kalmaz', (t) async {
     await initCloud();
     final fs = FirebaseFirestore.instance;
-    final auth = AuthService();
+    final auth = FirebaseAuthService();
     final rnd = Random.secure();
     String password() => 'T${List.generate(12, (_) => rnd.nextInt(36).toRadixString(36)).join()}9';
     final stamp = DateTime.now().millisecondsSinceEpoch;

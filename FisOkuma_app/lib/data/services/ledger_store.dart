@@ -19,7 +19,8 @@ abstract class LedgerStore {
   /// Firmayı ve altındaki her şeyi siler (belgeler, görseller, demirbaş, personel, cari).
   Future<void> deleteCompany(String id);
   Future<List<Doc>> docs();
-  Future<void> saveDoc(Doc d);
+  /// Kaydeder; kaydın kimliğini döndürür (sunucu yeni belgeye kendi kimliğini verebilir).
+  Future<String> saveDoc(Doc d);
   Future<void> deleteDoc(Doc d);
   Future<List<Asset>> assets();
   Future<void> saveAsset(Asset a);

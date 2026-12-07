@@ -13,6 +13,9 @@ import '../../domain/models/employee.dart';
 import '../../domain/models/move.dart';
 import '../../domain/posting.dart';
 import '../../domain/reminders.dart' as rem;
+import '../services/api_auth.dart';
+import '../services/api_client.dart';
+import '../services/api_store.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_store.dart';
 import '../services/ledger_store.dart';
@@ -24,12 +27,16 @@ import 'demo_data.dart';
 enum Role { client, advisor }
 
 /// Firmalar, belgeler, demirbaşlar ve ayarlar. Tüm ekranlar bunu dinler.
-/// İki kip: bu telefonda (sqlite, deneme) ya da hesapla bulutta (Firestore, iki telefon eşit).
+/// İki kip: bu telefonda (sqlite, deneme) ya da hesapla bulutta. Bulut, [cloudStore] ile seçilir:
+/// Firestore (varsayılan) ya da Mizan sunucusu ([ApiStore]).
 class Ledger extends ChangeNotifier {
-  Ledger(this._local, this._auth) : _store = _local;
+  Ledger(this._local, this._auth, {LedgerStore Function(AccountUser user)? cloudStore})
+    : _store = _local,
+      _cloudStore = cloudStore ?? ((u) => FirestoreStore(u.uid));
 
   final SqliteStore _local;
   final AuthService? _auth;
+  final LedgerStore Function(AccountUser user) _cloudStore;
   LedgerStore _store;
   StreamSubscription<void>? _remote;
   List<Company> _companies = [];
@@ -45,13 +52,19 @@ class Ledger extends ChangeNotifier {
     final mode = (await _local.settings())['mode'];
     final user = _auth?.user;
     if (mode == 'cloud' && user != null) {
-      await _use(FirestoreStore(user.uid));
+      await _use(_cloudStore(user));
     } else {
       await load();
     }
   }
 
-  bool get cloud => _store is FirestoreStore;
+  bool get cloud => _store != _local;
+
+  /// Mizan sunucusuna bağlı (Firestore değil).
+  bool get api => _store is ApiStore;
+
+  @visibleForTesting
+  LedgerStore get storeForTest => _store;
   String? get uid => _auth?.user?.uid;
   String? get email => _auth?.user?.email;
   String? get userName => _auth?.user?.displayName;
@@ -74,7 +87,11 @@ class Ledger extends ChangeNotifier {
   bool get isDemo => _settings['demo'] == '1';
 
   /// Bulutta ilk veriler gelmeden boş ekran yerine bekleme gösterilir.
-  bool get syncing => _store is FirestoreStore && !(_store as FirestoreStore).ready;
+  bool get syncing => switch (_store) {
+    final FirestoreStore s => !s.ready,
+    final ApiStore s => !s.ready,
+    _ => false,
+  };
 
   PostingConfig get posting => PostingConfig(kkegAccount: _settings['kkeg'] ?? '689', cardAccount: _settings['card'] ?? '309');
 
@@ -102,7 +119,13 @@ class Ledger extends ChangeNotifier {
     final user = _auth?.user;
     if (user == null) return;
     await _local.setSetting('mode', 'cloud');
-    await _use(FirestoreStore(user.uid));
+    final s = _cloudStore(user);
+    await _use(s);
+    // Sunucuda yalnız mükellef olan (davet koduyla gelen) kullanıcıya rol sorulmaz.
+    if (s is ApiStore) {
+      await s.firstSync;
+      if (role == null && s.memberOnly) await setRole(Role.client);
+    }
   }
 
   /// Çıkış: bu telefondaki kipe döner; bulut verisi silinmez ama telefondaki önbelleği ve paylaşım
@@ -112,6 +135,8 @@ class Ledger extends ChangeNotifier {
     if (!force && s is FirestoreStore && !await s.flush()) return false;
     await _local.setSetting('mode', null);
     await _use(_local);
+    // Sunucu kipinde bu telefondaki kişisel veri ağ isteğinden önce silinir (uygulama arada kapanırsa kalmasın).
+    if (s is ApiStore) await s.wipe();
     await _auth?.signOut();
     if (s is FirestoreStore) await s.wipe();
     await clearShared();
@@ -124,6 +149,15 @@ class Ledger extends ChangeNotifier {
   /// Başarılıysa null, değilse kullanıcıya gösterilecek metin.
   Future<String?> deleteAccount(String password) async {
     final s = _store, auth = _auth;
+    if (s is ApiStore && auth is ApiAuth) {
+      final err = await auth.deleteAccount(password);
+      if (err != null) return err;
+      await _local.setSetting('mode', null);
+      await _use(_local);
+      await s.wipe();
+      await clearShared();
+      return null;
+    }
     if (s is! FirestoreStore || auth == null) return 'Hesap yalnız hesapla girildiğinde silinebilir.';
     final owned = [
       for (final c in _companies)
@@ -244,10 +278,11 @@ class Ledger extends ChangeNotifier {
   }
 
   Future<String> saveDoc(Doc d) async {
-    final doc = d.id == null ? d.copyWith(id: newId()) : d;
-    await _store.saveDoc(doc);
+    // Sunucu belge kimliği olarak UUID bekler (tekrar denemede belge çoğalmasın diye kimliği telefon verir).
+    final doc = d.id == null ? d.copyWith(id: _store is ApiStore ? uuid4() : newId()) : d;
+    final id = await _store.saveDoc(doc);
     await load();
-    return doc.id!;
+    return id;
   }
 
   /// Toplu durum değişimi (gönder, onayla, soru sor).
@@ -302,13 +337,27 @@ class Ledger extends ChangeNotifier {
 
   /// Davet kodu üretir (yalnız bulut kipinde).
   Future<String?> invite(String companyId, InviteRole role) async {
-    final s = _store;
-    return s is FirestoreStore ? s.createInvite(companyId, role) : null;
+    return switch (_store) {
+      final FirestoreStore s => s.createInvite(companyId, role),
+      // Sunucuda müşavir mükellefi davet eder; mükellefin müşavir bağlaması müşavir panelinden.
+      final ApiStore s when role == InviteRole.member => s.createInvite(companyId),
+      _ => null,
+    };
   }
 
   /// Kodla firmaya katılır; hata metni ya da null.
   Future<String?> join(String code) async {
     final s = _store;
+    if (s is ApiStore) {
+      try {
+        final id = await s.join(code);
+        if (role != Role.advisor) await _store.setSetting('company', id);
+        await load();
+        return null;
+      } on ApiException catch (e) {
+        return e.message;
+      }
+    }
     if (s is! FirestoreStore) return 'Önce hesapla giriş yap.';
     return s.join(code, asAdvisor: role == Role.advisor);
   }

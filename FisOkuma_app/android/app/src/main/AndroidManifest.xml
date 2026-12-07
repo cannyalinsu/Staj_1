@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Hatırlatmalar telefon yeniden açılınca yeniden kurulur. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Mizan sunucusu ve Firebase -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="Mizan"
         android:name="${applicationName}"

@@ -79,7 +79,10 @@ class SqliteStore implements LedgerStore {
   Future<List<Doc>> docs() async => [for (final r in await _db.query('docs')) Doc.fromMap(r['id'] as String, _json(r['data']))];
 
   @override
-  Future<void> saveDoc(Doc d) => _put('docs', d.id!, d.toMap(), companyId: d.companyId);
+  Future<String> saveDoc(Doc d) async {
+    await _put('docs', d.id!, d.toMap(), companyId: d.companyId);
+    return d.id!;
+  }
 
   @override
   Future<void> deleteDoc(Doc d) => _db.delete('docs', where: 'id = ?', whereArgs: [d.id]);

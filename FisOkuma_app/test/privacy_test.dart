@@ -32,8 +32,9 @@ void main() {
   }, skip: 'Şirket unvanı, adres ve başvuru e-postası bekleniyor; avukat onayından sonra açılacak');
 
   testWidgets('hesap açarken aydınlatma metni onaylanmadan devam edilmez', (t) async {
+    final auth = _RecordingAuth();
     await t.pumpWidget(Provider<AuthService?>.value(
-      value: null,
+      value: auth,
       child: MaterialApp(theme: AppTheme.light(), home: const AuthScreen()),
     ));
     await t.tap(find.text('Hesabım yok, aç'));
@@ -41,7 +42,57 @@ void main() {
     await t.enterText(find.byType(TextField).first, 'Ayşe Yılmaz');
     await t.tap(find.text('Hesap aç').last);
     await t.pump();
-    expect(t.takeException(), isNull, reason: 'onaysız istek gönderilmemeli');
+    expect(auth.calls, isEmpty, reason: 'onaysız istek gönderilmemeli');
     expect(find.text('Aydınlatma metnini oku ve onayla.'), findsOneWidget);
   });
+
+  testWidgets('sunucu hesabında davet kodu istenir ve kayda iletilir', (t) async {
+    final auth = _RecordingAuth(needsInvite: true);
+    await t.pumpWidget(Provider<AuthService?>.value(
+      value: auth,
+      child: MaterialApp(theme: AppTheme.light(), home: const AuthScreen()),
+    ));
+    expect(find.text('Şifremi unuttum'), findsNothing);
+    await t.tap(find.text('Hesabım yok, aç'));
+    await t.pump();
+    expect(find.text('DAVET KODU'), findsOneWidget);
+    await t.enterText(find.byType(TextField).at(0), 'Ayşe Yılmaz');
+    await t.enterText(find.byType(TextField).at(3), 'abcdefghjk');
+    await t.tap(find.text('Aydınlatma metnini okudum.'));
+    await t.tap(find.text('Hesap aç').last);
+    await t.pump();
+    expect(auth.calls, ['register Ayşe Yılmaz ABCDEFGHJK']);
+  });
+}
+
+/// Çağrıları kaydeder, her denemeyi reddeder (ekran açık kalır).
+class _RecordingAuth extends AuthService {
+  _RecordingAuth({this.needsInvite = false});
+  final calls = <String>[];
+
+  @override
+  final bool needsInvite;
+  @override
+  bool get canResetPassword => !needsInvite;
+  @override
+  AccountUser? get user => null;
+  @override
+  String get dataNotice => 'not';
+  @override
+  String get passwordHint => 'ipucu';
+  @override
+  String? passwordProblem(String p) => null;
+  @override
+  Future<String?> signIn(String email, String password) async => (calls..add('signIn')).isEmpty ? null : 'olmadı';
+  @override
+  Future<String?> register(String name, String email, String password, {String invite = ''}) async =>
+      (calls..add('register $name $invite')).isEmpty ? null : 'olmadı';
+  @override
+  Future<String?> resetPassword(String email) async => null;
+  @override
+  Future<void> signOut() async {}
+  @override
+  Future<String?> reauthenticate(String password) async => null;
+  @override
+  Future<String?> deleteUser() async => null;
 }

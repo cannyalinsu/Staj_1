@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Yalnız debug: emülatörden bilgisayardaki geliştirme sunucusuna (10.0.2.2) düz HTTP. Yayın derlemesinde yok. -->
+    <application android:networkSecurityConfig="@xml/network_security_config"/>
 </manifest>

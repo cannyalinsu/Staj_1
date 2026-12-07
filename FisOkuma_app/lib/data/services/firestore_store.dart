@@ -154,7 +154,7 @@ class FirestoreStore implements LedgerStore {
   Future<List<Doc>> docs() async => [for (final m in _docMap.values) ...m.values];
 
   @override
-  Future<void> saveDoc(Doc d) async {
+  Future<String> saveDoc(Doc d) async {
     var doc = d;
     final path = d.imagePath;
     if (path != null) _localPaths[d.id!] = path;
@@ -185,6 +185,7 @@ class FirestoreStore implements LedgerStore {
     }
     (_docMap[d.companyId] ??= {})[d.id!] = doc;
     _write(_docsOf(d.companyId).doc(d.id).set(doc.toMap()..remove('imagePath')));
+    return d.id!;
   }
 
   @override

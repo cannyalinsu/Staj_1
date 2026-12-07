@@ -4,13 +4,26 @@ import 'package:flutter/foundation.dart' show kReleaseMode;
 
 import 'package:material_ui/material_ui.dart';
 
+/// Kısa bildirimlerin (SnackBar) gösterildiği yer; MaterialApp'e verilir.
+final messengerKey = GlobalKey<ScaffoldMessengerState>();
+
 /// Uygulama genelinde hata yönetimi; main()'de runApp'ten önce çağrılır.
+/// - [userMessage] hatayı kullanıcıya gösterilecek metne çevirebiliyorsa (ör. sunucunun reddettiği işlem)
+///   ekranın altında kısa bildirim olarak gösterilir, hata sayılmaz.
 /// - Yakalanmayan tüm hatalar [report]'a gelir (ileride hata izleme servisi buraya bağlanır;
 ///   oraya kişisel veri gitmemeli).
 /// - Canlıda çöken bir ekran parçası iç ayrıntı göstermeden Türkçe mesaj gösterir.
 /// - Canlıda debugPrint susar: hata metinlerinde belge, vergi no gibi veriler logcat'e düşmez.
-void installErrorHandlers({bool release = kReleaseMode, void Function(Object error, StackTrace stack)? report}) {
+void installErrorHandlers({
+  bool release = kReleaseMode,
+  void Function(Object error, StackTrace stack)? report,
+  String? Function(Object error)? userMessage,
+}) {
   void send(Object e, StackTrace s) {
+    if (userMessage?.call(e) case final message?) {
+      messengerKey.currentState?.showSnackBar(SnackBar(content: Text(message)));
+      return;
+    }
     if (report != null) {
       report(e, s);
     } else if (!release) {

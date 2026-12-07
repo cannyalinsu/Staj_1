@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/repositories/ledger.dart';
+import 'core/error_handling.dart';
 import 'core/themes/app_theme.dart';
 import 'features/advisor/views/advisor_desk.dart';
 import 'features/advisor/views/advisor_home_screen.dart';
@@ -22,6 +23,7 @@ class MizanApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Mizan',
     debugShowCheckedModeBanner: false,
+    scaffoldMessengerKey: messengerKey,
     theme: AppTheme.light(),
     locale: const Locale('tr'),
     supportedLocales: const [Locale('tr')],

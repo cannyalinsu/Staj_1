@@ -113,3 +113,10 @@ class ChoiceRows<T> extends StatelessWidget {
     );
   }
 }
+
+/// Kodlar büyük harfle yazılır (davet kodu).
+class UpperCaseText extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) =>
+      newValue.copyWith(text: newValue.text.toUpperCase());
+}

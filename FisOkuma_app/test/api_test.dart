@@ -1,0 +1,288 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mizan/data/repositories/ledger.dart';
+import 'package:mizan/data/services/api_auth.dart';
+import 'package:mizan/data/services/api_client.dart';
+import 'package:mizan/data/services/api_store.dart';
+import 'package:mizan/data/services/sqlite_store.dart';
+import 'package:mizan/domain/models/document.dart';
+import 'package:mizan/domain/models/employee.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'support/fake_mizan_api.dart';
+
+// Mizan sunucusuna bağlı kip: jeton yenileme, oturum düşmesi, belge eşitleme ve durum geçişleri.
+void main() {
+  sqfliteFfiInit();
+  databaseFactory = databaseFactoryFfi;
+
+  late FakeMizanApi server;
+  late MemorySessionVault vault;
+  late ApiClient api;
+  late SqliteStore local;
+  late String companyId;
+
+  setUp(() async {
+    server = FakeMizanApi()..addUser('mehmet@ornek.com', 'uzun-bir-sifre');
+    companyId = server.addCompany('Deniz Gıda', hasCar: true);
+    server.members[companyId]!.add('u1');
+    vault = MemorySessionVault();
+    api = ApiClient('https://api.test', vault, client: server.client);
+    local = await SqliteStore.open(path: inMemoryDatabasePath);
+    await local.clear(); // bellekteki veritabanı testler arasında paylaşılır
+  });
+
+  Future<Ledger> signedIn() async {
+    final auth = ApiAuth(api);
+    expect(await auth.signIn('mehmet@ornek.com', 'uzun-bir-sifre'), isNull);
+    final ledger = Ledger(local, auth, cloudStore: (u) => ApiStore(api, local, u.uid, poll: const Duration(hours: 1)));
+    await ledger.useCloud();
+    return ledger;
+  }
+
+  Doc receipt({DocStatus status = DocStatus.sent, double total = 1200}) => Doc(
+    companyId: companyId,
+    status: status,
+    source: DocSource.ocr,
+    partyName: 'Lokanta',
+    partyTaxId: '1234567890',
+    number: '0042',
+    date: DateTime(2026, 12, 3),
+    lines: [VatLine.fromGross(10, total)],
+    total: total,
+    payment: Payment.card,
+    category: Category.food,
+    uncertain: const {'date'},
+    createdAt: DateTime(2026, 12, 7),
+  );
+
+  group('giriş ve jeton', () {
+    test('giriş jetonu ve kullanıcıyı saklar, açılışta geri yükler', () async {
+      await api.login('mehmet@ornek.com', 'uzun-bir-sifre');
+      expect((vault.value!.uid, vault.value!.email, vault.value!.name), ('u1', 'mehmet@ornek.com', 'Mehmet Demir'));
+
+      final again = ApiClient('https://api.test', vault, client: server.client);
+      await again.restore();
+      expect(ApiAuth(again).user?.uid, 'u1');
+    });
+
+    test('yanlış şifrede sunucunun Türkçe iletisi döner', () async {
+      expect(await ApiAuth(api).signIn('mehmet@ornek.com', 'yanlis'), 'E-posta ya da şifre hatalı.');
+      expect(vault.value, isNull);
+    });
+
+    test('süresi dolan erişim jetonu bir kez yenilenir, eski yenileme jetonu bir daha kullanılmaz', () async {
+      await api.login('mehmet@ornek.com', 'uzun-bir-sifre');
+      final first = vault.value!.refresh;
+      server.expireAccess();
+
+      // Aynı anda iki istek: yenileme tek kez yapılır (yenileme jetonu tek kullanımlık).
+      await Future.wait([api.call('GET', 'api/ben'), api.call('GET', 'api/ben')]);
+
+      expect(server.requests.where((r) => r == 'POST api/hesap/yenile'), hasLength(1));
+      expect(vault.value!.refresh, isNot(first));
+    });
+
+    test('oturum başka cihazdan kapatılınca jetonlar silinir, uygulamaya haber verilir', () async {
+      await api.login('mehmet@ornek.com', 'uzun-bir-sifre');
+      var lost = 0;
+      api.onSessionLost = () => lost++;
+      final other = ApiClient('https://api.test', MemorySessionVault(), client: server.client);
+      await other.login('mehmet@ornek.com', 'uzun-bir-sifre');
+      await other.logout(); // sunucu tüm oturumları kapatır
+
+      await expectLater(api.call('GET', 'api/ben'), throwsA(isA<SessionLost>()));
+      expect((vault.value, lost), (null, 1));
+    });
+
+    test('ağ yoksa anlaşılır ileti, oturum silinmez', () async {
+      await api.login('mehmet@ornek.com', 'uzun-bir-sifre');
+      server.offline = true;
+      await expectLater(
+        api.call('GET', 'api/ben'),
+        throwsA(isA<ApiException>().having((e) => e.message, 'message', contains('İnternet bağlantını'))),
+      );
+      expect(vault.value, isNotNull);
+    });
+
+    test('davet koduyla kayıt; kodsuz ya da kısa şifreyle sunucuya gitmez', () async {
+      server.invites['ABCDEFGHJK'] = companyId;
+      final auth = ApiAuth(api);
+      expect(await auth.register('Ali Veli', 'ali@ornek.com', 'uzun-bir-sifre'), contains('davet kodunu'));
+      expect(await auth.register('Ali Veli', 'ali@ornek.com', 'kisa', invite: 'ABCDEFGHJK'), contains('10 karakter'));
+      expect(server.requests, isEmpty);
+
+      expect(await auth.register('Ali Veli', 'ali@ornek.com', 'uzun-bir-sifre', invite: 'ABCDEFGHJK'), isNull);
+      expect(auth.user?.displayName, 'Ali Veli');
+      expect(await auth.register('Ayşe', 'ayse@ornek.com', 'uzun-bir-sifre', invite: 'ABCDEFGHJK'), 'Davet kodu geçersiz ya da süresi dolmuş.');
+    });
+  });
+
+  group('güvenlik', () {
+    test('yayın derlemesi düz HTTP sunucuya bağlanmaz', () {
+      expect(() => ApiClient('http://api.test', vault, release: true), throwsStateError);
+      expect(ApiClient('https://api.test', vault, release: true), isNotNull);
+    });
+
+    test('çıkışta jeton önce silinir; arada biten yenileme jetonu geri yazmaz', () async {
+      await api.login('mehmet@ornek.com', 'uzun-bir-sifre');
+      server.expireAccess();
+      final pending = expectLater(api.call('GET', 'api/ben'), throwsA(isA<SessionLost>()));   // yenileme başladı
+      await api.logout();
+      await pending;
+      expect((vault.value, api.session), (null, null));
+    });
+
+    test('yolda olan yenileme çıkıştan sonra biterse jetonu geri yazmaz', () async {
+      await api.login('mehmet@ornek.com', 'uzun-bir-sifre');
+      server
+        ..expireAccess()
+        ..holdRefresh = Completer<void>();
+      final pending = expectLater(api.call('GET', 'api/ben'), throwsA(isA<SessionLost>()));
+      while (!server.requests.contains('POST api/hesap/yenile')) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      await api.logout();
+      server.holdRefresh!.complete();
+      await pending;
+
+      expect((vault.value, api.session), (null, null));
+    });
+
+    test('çıkışta bu hesabın telefondaki kişisel verisi silinir, yerel kipinki kalır', () async {
+      final ledger = await signedIn();
+      await ledger.saveEmployee(Employee(companyId: companyId, name: 'Ali Veli', tckn: '10000000146', gross: 30000, start: DateTime(2026, 1, 1)));
+      await local.saveRecord('employees', 'yerel',
+          Employee(companyId: 'yerel-firma', name: 'Yerel Kişi', gross: 30000, start: DateTime(2026, 1, 1)).toMap());
+      await ledger.saveDoc(receipt(status: DocStatus.draft).copyWith(imagePath: () => '/yok/foto.jpg'));
+      expect(ledger.employeesOf(companyId), hasLength(1));
+
+      await ledger.signOut();
+
+      final left = await local.records('employees');
+      expect(left.map((r) => r.$1), ['yerel']);
+      expect((await local.settings()).keys.where((k) => k.startsWith('api.')), isEmpty);
+    });
+
+    test('hesap şifreyle silinir; yanlış şifrede hesap kalır', () async {
+      final ledger = await signedIn();
+      expect(await ledger.deleteAccount('yanlis'), 'Şifre yanlış.');
+      expect(ledger.cloud, isTrue);
+
+      expect(await ledger.deleteAccount('uzun-bir-sifre'), isNull);
+      expect((ledger.cloud, vault.value), (false, null));
+      expect(server.users.containsKey('mehmet@ornek.com'), isFalse);
+    });
+  });
+
+  group('belgeler', () {
+    test('girişte mükellef rolü ve firması kendiliğinden seçilir, firma bilgisi sunucudan gelir', () async {
+      final ledger = await signedIn();
+      expect((ledger.api, ledger.role, ledger.myCompany?.id), (true, Role.client, companyId));
+      expect((ledger.myCompany!.name, ledger.myCompany!.hasCar), ('Deniz Gıda', true));
+      expect(ledger.canDeleteCompany(ledger.myCompany!), isFalse); // firma müşavirin
+    });
+
+    test('yeni belge tek istekte gönderilir; kimliği sunucu verir, telefonunki istek kimliği olur', () async {
+      final ledger = await signedIn();
+      final id = await ledger.saveDoc(receipt());
+
+      expect(id, startsWith('d')); // sunucunun kimliği
+      expect(server.requests.where((r) => r.startsWith('POST api/firmalar')), ['POST api/firmalar/$companyId/belgeler']);
+      expect(server.docs[id]!['status'], 'sent');
+      expect(ledger.doc(id)!.status, DocStatus.sent);
+    });
+
+    test('soru gelen belge düzeltilip yeniden gönderilir: önce düzeltme, sonra gönderme, sürümler doğru', () async {
+      final ledger = await signedIn();
+      final id = await ledger.saveDoc(receipt());
+      server.docs[id]!
+        ..['status'] = 'question'
+        ..['note'] = 'Tutar 1.250 olmalı'
+        ..['version'] = 500;
+      await _store(ledger).sync();
+      await ledger.load();
+      expect(ledger.doc(id)!.note, 'Tutar 1.250 olmalı');
+      server.requests.clear();
+
+      final d = ledger.doc(id)!;
+      await ledger.saveDoc(d.copyWith(total: () => 1250, lines: [VatLine.fromGross(10, 1250)]));
+      await ledger.setStatus([id], DocStatus.sent);
+
+      expect(server.requests, ['PUT api/belgeler/$id', 'GET api/belgeler/$id', 'POST api/belgeler/$id/gonder', 'GET api/belgeler/$id']);
+      expect((server.docs[id]!['status'], server.docs[id]!['total']), ('sent', 1250));
+      expect(ledger.doc(id)!.status, DocStatus.sent);
+    });
+
+    test('tek kayıtta hem düzeltme hem gönderme: gönderme düzeltmenin verdiği yeni sürümle yapılır', () async {
+      final ledger = await signedIn();
+      final id = await ledger.saveDoc(receipt(status: DocStatus.draft));
+      server.requests.clear();
+
+      await ledger.saveDoc(ledger.doc(id)!.copyWith(total: () => 1300, status: DocStatus.sent));
+
+      expect(server.requests, ['PUT api/belgeler/$id', 'POST api/belgeler/$id/gonder', 'GET api/belgeler/$id']);
+      expect((server.docs[id]!['status'], server.docs[id]!['total']), ('sent', 1300));
+    });
+
+    test('gönderilmiş belgeyi düzeltme sunucunun iletisiyle reddedilir', () async {
+      final ledger = await signedIn();
+      final id = await ledger.saveDoc(receipt());
+      await expectLater(
+        ledger.saveDoc(ledger.doc(id)!.copyWith(total: () => 5)),
+        throwsA(isA<ApiException>().having((e) => e.message, 'message', contains('gönderilmiş'))),
+      );
+    });
+
+    test('taslak sürümüyle silinir; görüntü yolu yalnız bu telefonda kalır', () async {
+      final ledger = await signedIn();
+      final id = await ledger.saveDoc(receipt(status: DocStatus.draft).copyWith(imagePath: () => '/foto/1.jpg'));
+      expect(ledger.doc(id)!.imagePath, '/foto/1.jpg');
+      expect(server.docs[id]!.containsKey('imagePath'), isFalse);
+
+      final version = server.docs[id]!['version'];
+      await ledger.deleteDoc(id);
+      expect(server.requests.last, 'DELETE api/belgeler/$id?surum=$version');
+      expect((server.docs.containsKey(id), ledger.doc(id)), (false, null));
+    });
+
+    test('sunucuya giden ve gelen belge aynı (kalemler, satırlar, emin olunmayan alanlar)', () {
+      final d = receipt().copyWith(
+        id: 'b1',
+        direction: Direction.sale,
+        items: const [InvoiceItem(name: 'Danışmanlık', qty: 2, price: 500, rate: 20)],
+        partyAddress: 'Moda Cad. 1',
+        partyTaxOffice: 'Kadıköy',
+        note: () => 'not',
+      );
+      final back = docFromJson({
+        ...fieldsJson(d),
+        'id': 'b1',
+        'companyId': companyId,
+        'status': 'sent',
+        'source': 'ocr',
+        'note': 'not',
+        'createdAt': DateTime(2026, 12, 7).toUtc().toIso8601String(),
+        'version': 1,
+      });
+      expect(back.toMap(), d.toMap());
+      expect(fieldsJson(d)['date'], '2026-12-03');
+    });
+
+    test('hesap ayarları yerel kiple karışmaz, çıkışta silinir', () async {
+      await local.setSetting('role', 'advisor'); // yerel kipteki rol
+      final ledger = await signedIn();
+      expect(ledger.role, Role.client);
+
+      await ledger.signOut();
+      expect(ledger.cloud, isFalse);
+      expect(ledger.role, Role.advisor);
+      expect((await local.settings()).keys.where((k) => k.startsWith('api.')), isEmpty);
+      expect(vault.value, isNull);
+    });
+  });
+}
+
+ApiStore _store(Ledger ledger) => ledger.storeForTest as ApiStore;

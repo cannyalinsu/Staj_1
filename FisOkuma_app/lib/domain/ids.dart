@@ -18,6 +18,11 @@ String inviteCode() =>
 final _invitePattern = RegExp('^[$_inviteChars]{$inviteLength}\$');
 bool isInviteCode(String s) => _invitePattern.hasMatch(s);
 
+/// Mizan sunucusunun davet kodu (Mizan.Domain CompanyInvite): 10 karakter, L de yok.
+const apiInviteLength = 10;
+final _apiInvitePattern = RegExp('^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{$apiInviteLength}\$');
+bool isApiInviteCode(String s) => _apiInvitePattern.hasMatch(s);
+
 /// ETTN için rastgele UUID (sürüm 4).
 String uuid4() {
   final b = List<int>.generate(16, (_) => _rnd.nextInt(256));

@@ -20,6 +20,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _invite = TextEditingController();
   bool _register = false;
   bool _consent = false;
   bool _busy = false;
@@ -27,7 +28,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _email, _password]) {
+    for (final c in [_name, _email, _password, _invite]) {
       c.dispose();
     }
     super.dispose();
@@ -48,7 +49,7 @@ class _AuthScreenState extends State<AuthScreen> {
     });
     final auth = context.read<AuthService?>()!;
     final err = _register
-        ? await auth.register(_name.text, _email.text, _password.text)
+        ? await auth.register(_name.text, _email.text, _password.text, invite: _invite.text)
         : await auth.signIn(_email.text, _password.text);
     if (!mounted) return;
     if (err != null) {
@@ -73,6 +74,7 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final p = MizanPalette.of(context);
+    final auth = context.read<AuthService?>()!;
     return Scaffold(
       body: Column(
         children: [
@@ -96,7 +98,14 @@ class _AuthScreenState extends State<AuthScreen> {
                           hint: 'ornek@firma.com',
                           keyboardType: TextInputType.emailAddress,
                         ),
-                        _PasswordField(controller: _password),
+                        _PasswordField(controller: _password, hint: auth.passwordHint),
+                        if (_register && auth.needsInvite)
+                          LabeledField(
+                            label: 'DAVET KODU',
+                            controller: _invite,
+                            hint: 'Müşavirinin verdiği kod',
+                            formatters: [UpperCaseText()],
+                          ),
                       ],
                     ),
                   ),
@@ -141,7 +150,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         style: AppText.body.copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
-                    if (!_register)
+                    if (!_register && auth.canResetPassword)
                       TextButton(
                         onPressed: _reset,
                         style: TextButton.styleFrom(foregroundColor: p.ink2, minimumSize: const Size(48, 48)),
@@ -152,8 +161,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(36, 12, 36, 0),
                   child: Text(
-                    'Belgeler Avrupa\'daki sunucuda tutulur; e-posta adresin giriş için ABD\'de de işlenebilir. '
-                    'Her firmayı yalnız müşaviri ve firmanın kendi kullanıcıları görür.',
+                    auth.dataNotice,
                     textAlign: TextAlign.center,
                     style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500),
                   ),
@@ -169,8 +177,9 @@ class _AuthScreenState extends State<AuthScreen> {
 }
 
 class _PasswordField extends StatefulWidget {
-  const _PasswordField({required this.controller});
+  const _PasswordField({required this.controller, required this.hint});
   final TextEditingController controller;
+  final String hint;
 
   @override
   State<_PasswordField> createState() => _PasswordFieldState();
@@ -196,7 +205,7 @@ class _PasswordFieldState extends State<_PasswordField> {
             style: AppText.row.copyWith(color: p.ink, fontSize: 17),
             decoration: InputDecoration(
               isDense: true,
-              hintText: 'En az 8 karakter, harf ve rakam',
+              hintText: widget.hint,
               hintStyle: AppText.row.copyWith(color: p.badge, fontSize: 17),
               contentPadding: const EdgeInsets.symmetric(vertical: 8),
               border: none,
