@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Mizan.Domain.Documents;
 using Mizan.Domain.Reading;
 using SkiaSharp;
@@ -9,15 +9,33 @@ using ZXing.Common;
 
 namespace Mizan.Infrastructure.Documents;
 
-/// <summary>Yüklenen dosyadan OCR'sız okuma: UBL-TR XML, PDF metin katmanı, GİB karekodu.</summary>
+/// <summary>Yüklenen dosyadan okuma: UBL-TR XML, PDF metin katmanı, GİB karekodu; karekodsuz fotoğrafta OCR.</summary>
 public interface IDocumentReader
 {
-    /// <summary>Okunamazsa null; okuma hatası yüklemeyi hiçbir zaman durdurmaz.</summary>
-    ReadResult? Read(CleanFile file);
+    /// <summary>Okunamazsa null; okuma hatası ya da iptal yüklemeyi hiçbir zaman durdurmaz.</summary>
+    ReadResult? Read(CleanFile file, CancellationToken ct = default);
 }
 
-public sealed partial class DocumentReader(ILogger<DocumentReader> log) : IDocumentReader
+public sealed partial class DocumentReader(ILogger<DocumentReader> log, ITextRecognizer text) : IDocumentReader
 {
+    /// <summary>Bir fotoğrafın OCR'ı için en uzun süre (sıra geldikten sonra); dolarsa belge elle girilir.</summary>
+    internal static readonly TimeSpan OcrTimeout = TimeSpan.FromSeconds(20);
+
+    /// <summary>OCR sırası için en uzun bekleme; dolarsa OCR'sız yüklenir.</summary>
+    internal static readonly TimeSpan OcrWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// OCR'a verilen görüntünün en çok pikseli: algılayıcı zaten uzun kenarı 1024'e indirir, satırlar bu kopyadan
+    /// kesilir. Bellek ve süre sınırı; veri setinde 8 MP doğruluğu değiştirmedi, 4 MP bir toplamı kaçırdı.
+    /// </summary>
+    internal const int OcrPixels = 8_000_000;
+
+    /// <summary>
+    /// OCR aynı anda yalnız bir tane, <see cref="Gate"/>'ten ayrı: uzun süren OCR, XML/PDF/karekod okumalarının
+    /// yerini tutmaz.
+    /// </summary>
+    private static readonly SemaphoreSlim OcrGate = new(1, 1);
+
     /// <summary>Karekod aramak için çözülecek en büyük görüntü (piksel); daha büyüğü küçültülerek çözülür.</summary>
     internal const int MaxPixels = 12_000_000;
 
@@ -30,22 +48,47 @@ public sealed partial class DocumentReader(ILogger<DocumentReader> log) : IDocum
 
     internal static readonly TimeSpan GateWait = TimeSpan.FromSeconds(10);
 
-    public ReadResult? Read(CleanFile file)
+    public ReadResult? Read(CleanFile file, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(file);
-        if (!Gate.Wait(GateWait))
-        {
-            LogBusy(log, file.Kind);
-            return null;
-        }
+        SKBitmap? ocrImage = null;
         try
         {
-            return file.Kind switch
+            var read = Guarded(file.Kind, () =>
             {
-                FileKind.Xml => UblReader.Read(file.Data),
-                FileKind.Pdf => ReadPdf(file.Data),
-                _ => FindQr(file.Data),
-            };
+                if (!Gate.Wait(GateWait, ct))
+                {
+                    LogBusy(log, file.Kind);
+                    return null;
+                }
+                try
+                {
+                    return file.Kind switch
+                    {
+                        FileKind.Xml => UblReader.Read(file.Data),
+                        FileKind.Pdf => ReadPdf(file.Data),
+                        _ => ReadImage(file.Data, out ocrImage),
+                    };
+                }
+                finally
+                {
+                    Gate.Release();
+                }
+            });
+            return read ?? (ocrImage is null ? null : Guarded(file.Kind, () => Recognize(ocrImage, ct)));
+        }
+        finally
+        {
+            ocrImage?.Dispose();
+        }
+    }
+
+    /// <summary>Okuyucu hatası yakalanır: dosya yine yüklenir, elle girilir.</summary>
+    private ReadResult? Guarded(FileKind kind, Func<ReadResult?> read)
+    {
+        try
+        {
+            return read();
         }
 #pragma warning disable CA1031 // Okuyucu kütüphanesi bozuk dosyada her türlü hata atabilir; dosya yine yüklenir, elle girilir.
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -53,12 +96,8 @@ public sealed partial class DocumentReader(ILogger<DocumentReader> log) : IDocum
         {
             // Yalnız hata türü yazılır: kütüphane iletisi belgeden parça (kişisel veri) taşıyabilir.
             var error = e.GetType().Name;
-            LogReadFailed(log, file.Kind, error);
+            LogReadFailed(log, kind, error);
             return null;
-        }
-        finally
-        {
-            Gate.Release();
         }
     }
 
@@ -108,23 +147,85 @@ public sealed partial class DocumentReader(ILogger<DocumentReader> log) : IDocum
         return rows.Select(r => string.Join(' ', r.Words.OrderBy(w => w.BoundingBox.Left).Select(w => w.Text)));
     }
 
+    /// <summary>
+    /// Fotoğraf: önce karekod (kesin). Yoksa OCR için küçültülmüş kopya verilir (<see cref="Recognize"/>); tam
+    /// görüntü hemen bırakılır.
+    /// </summary>
+    private static ReadResult? ReadImage(byte[] data, out SKBitmap? ocrImage)
+    {
+        ocrImage = null;
+        using var bitmap = Decode(data);
+        if (bitmap is null) return null;
+        if (FindQr(bitmap) is { } qr) return qr;
+        ocrImage = Shrink(bitmap, OcrPixels);
+        return null;
+    }
+
+    /// <summary>Yazıdan okuma (alanlar "kontrol et" işaretli gelebilir). Sıra dolu ya da süre biterse null.</summary>
+    private ReadResult? Recognize(SKBitmap image, CancellationToken ct)
+    {
+        if (!OcrGate.Wait(OcrWait, ct))
+        {
+            LogOcrBusy(log);
+            return null;
+        }
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(OcrTimeout);
+            // Yalnız ünvan gibi bir satır okunduysa (fiş değil) okunmamış sayılır.
+            return ReceiptReader.Parse(OcrRows.Join(text.Recognize(image, timeout.Token))) is { IsEmpty: false } read ? read : null;
+        }
+        finally
+        {
+            OcrGate.Release();
+        }
+    }
+
+    /// <summary>En çok <paramref name="pixels"/> piksellik kopya (oran korunur).</summary>
+    private static SKBitmap Shrink(SKBitmap source, int pixels)
+    {
+        var scale = Math.Min(1, Math.Sqrt(pixels / ((double)source.Width * source.Height)));
+        var info = source.Info.WithSize(Math.Max(1, (int)(source.Width * scale)), Math.Max(1, (int)(source.Height * scale)));
+        var copy = new SKBitmap(info);
+        if (source.ScalePixels(copy, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear))) return copy;
+        copy.Dispose();
+        throw new InvalidOperationException("Görüntü küçültülemedi.");
+    }
+
     /// <summary>Görüntüde GİB karekodu; yoksa ya da çözülemezse null.</summary>
     internal static ReadResult? FindQr(byte[] data)
+    {
+        using var bitmap = Decode(data);
+        return bitmap is null ? null : FindQr(bitmap);
+    }
+
+    /// <summary>
+    /// Görüntüyü çözer; büyük JPEG çözülürken küçültülür (kodlayıcı 1/2, 1/4, 1/8 destekler), PNG zaten 10 MB'ı aşamaz.
+    /// Çözülemezse null.
+    /// </summary>
+    private static SKBitmap? Decode(byte[] data)
     {
         using var codec = SKCodec.Create(new SKMemoryStream(data));
         if (codec is null) return null;
         var (w, h) = (codec.Info.Width, codec.Info.Height);
         if (w <= 0 || h <= 0 || w > JpegImage.MaxSide || h > JpegImage.MaxSide) return null;
 
-        // Büyük JPEG çözülürken küçültülür (kodlayıcı 1/2, 1/4, 1/8 destekler); PNG zaten 10 MB'ı aşamaz.
         var scale = Math.Min(1f, MathF.Sqrt(MaxPixels / ((float)w * h)));
         var size = codec.GetScaledDimensions(scale);
-        if ((long)size.Width * size.Height > MaxPixels * 2L) return null;
+        // PNG çözülürken küçültülemez: sınırı aşan görüntü okunmaz (bellek).
+        if ((long)size.Width * size.Height > MaxPixels) return null;
         var info = new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
-        using var bitmap = new SKBitmap(info);
+        var bitmap = new SKBitmap(info);
         var result = codec.GetPixels(info, bitmap.GetPixels());
-        if (result is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) return null;
+        if (result is SKCodecResult.Success or SKCodecResult.IncompleteInput) return bitmap;
+        bitmap.Dispose();
+        return null;
+    }
 
+    private static ReadResult? FindQr(SKBitmap bitmap)
+    {
+        var info = bitmap.Info;
         var source = new RGBLuminanceSource(bitmap.GetPixelSpan().ToArray(), info.Width, info.Height, RGBLuminanceSource.BitmapFormat.RGBA32);
         var reader = new BarcodeReaderGeneric
         {
@@ -141,6 +242,9 @@ public sealed partial class DocumentReader(ILogger<DocumentReader> log) : IDocum
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Belge dosyası okunamadı ({Kind}, {Error}); elle girilecek.")]
     private static partial void LogReadFailed(ILogger logger, FileKind kind, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "OCR meşgul; fotoğraf yazısı okunmadan yüklendi.")]
+    private static partial void LogOcrBusy(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Okuyucu meşgul; {Kind} dosyası okunmadan yüklendi.")]
     private static partial void LogBusy(ILogger logger, FileKind kind);

@@ -8,9 +8,16 @@
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.0" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="RapidOcrNet" Version="4.2.0" GeneratePathProperty="true" ExcludeAssets="build" />
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
+  </ItemGroup>
+
+  <!-- OCR modelleri (PaddleOCR PP-OCRv5 latin, Apache-2.0): paketin kendi kopyalama hedefi yalnız doğrudan başvuran
+       projede çalışır; içerik olarak verilince Web, Api ve testlerin çıktısına da (yayın dahil) models/v5 altına gider. -->
+  <ItemGroup>
+    <None Include="$(PkgRapidOcrNet)\models\v5\*.*" Link="models\v5\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <PropertyGroup>

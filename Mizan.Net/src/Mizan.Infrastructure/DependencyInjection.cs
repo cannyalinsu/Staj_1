@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<CompanyService>();
         services.AddScoped<DocumentService>();
         services.TryAddSingleton<IDocumentImages, DiskDocumentImages>();
+        services.TryAddSingleton<ITextRecognizer, RapidTextRecognizer>();
         services.TryAddSingleton<IDocumentReader, DocumentReader>();
         services.AddScoped<InviteService>();
         services.AddScoped<Records.RecordService>();

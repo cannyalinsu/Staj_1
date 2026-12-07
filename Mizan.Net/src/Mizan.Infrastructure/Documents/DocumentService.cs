@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Mizan.Domain;
 using Mizan.Domain.Companies;
 using Mizan.Domain.Documents;
@@ -292,7 +292,7 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocu
         ArgumentNullException.ThrowIfNull(file);
         var companyTaxId = await db.Companies.Where(CompanyAccess.VisibleTo(userId)).Where(c => c.Id == companyId)
             .Select(c => c.TaxId).SingleOrDefaultAsync(ct).ConfigureAwait(false) ?? throw new CompanyNotFoundException();
-        var data = ReadData(file, direction, companyTaxId, out var source);
+        var data = ReadData(file, direction, companyTaxId, ct, out var source);
         var now = clock.GetUtcNow();
         var doc = Document.Create(companyId, userId, source, data, now);
         doc.AttachFile(Guid.CreateVersion7(now), file.Kind, now);
@@ -305,11 +305,11 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocu
     /// Dosyadan okunan alanlar; okunamazsa boş taslak (elle girilir). Belgeyi firma kestiyse satış, firmaya
     /// kesildiyse alış: okunan vergi no kullanıcının seçtiği yönden önce gelir.
     /// </summary>
-    private ReadResult? ReadFile(CleanFile file) => reader.Read(file) is { IsEmpty: false } read ? read : null;
+    private ReadResult? ReadFile(CleanFile file, CancellationToken ct) => reader.Read(file, ct) is { IsEmpty: false } read ? read : null;
 
-    private DocumentData ReadData(CleanFile file, Direction direction, string companyTaxId, out DocSource source)
+    private DocumentData ReadData(CleanFile file, Direction direction, string companyTaxId, CancellationToken ct, out DocSource source)
     {
-        var read = ReadFile(file);
+        var read = ReadFile(file, ct);
         if (read is null)
         {
             source = DocSource.Manual;

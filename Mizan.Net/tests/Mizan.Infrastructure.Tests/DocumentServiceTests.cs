@@ -18,7 +18,7 @@ public class DocumentServiceTests(PostgresFixture postgres)
 
     private readonly MemoryImages _images = new();
 
-    private DocumentService Service() => new(postgres.CreateContext(), new FakeTimeProvider(Now), _images, new DocumentReader(NullLogger<DocumentReader>.Instance));
+    private DocumentService Service() => new(postgres.CreateContext(), new FakeTimeProvider(Now), _images, new DocumentReader(NullLogger<DocumentReader>.Instance, TestOcr.Recognizer));
 
     private sealed record World(Guid Owner, Guid Staff, Guid Client, Guid Stranger, Guid Company, Guid OtherCompany);
 

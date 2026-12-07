@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Logging.Abstractions;
+﻿using Microsoft.Extensions.Logging.Abstractions;
 using Mizan.Domain.Documents;
 using Mizan.Domain.Reading;
 using Mizan.Infrastructure.Documents;
@@ -16,7 +16,7 @@ namespace Mizan.Infrastructure.Tests;
 /// <summary>Gerçek kütüphanelerle: karekod ZXing ile çizilir, PDF PdfPig ile yazılır, sonra okunur.</summary>
 public sealed class DocumentReaderTests
 {
-    private static readonly DocumentReader Reader = new(NullLogger<DocumentReader>.Instance);
+    private static readonly DocumentReader Reader = new(NullLogger<DocumentReader>.Instance, TestOcr.Recognizer);
 
     private static readonly string Seller = Vkn("681045329");
 
@@ -57,7 +57,7 @@ public sealed class DocumentReaderTests
     public void PngKarekoduOkunur()
     {
         using var b = Picture(600, 800, (GibQr(), 100, 100, 400));
-        var r = Reader.Read(Png(b))!;
+        var r = Reader.Read(Png(b), TestContext.Current.CancellationToken)!;
         Assert.Equal(DocSource.Qr, r.Source);
         Assert.Equal(Seller, r.PartyTaxId);
         Assert.Equal(1200m, r.Total);
@@ -69,22 +69,22 @@ public sealed class DocumentReaderTests
     {
         using var b = Picture(5000, 4000, (GibQr(), 2000, 1500, 900));
         var file = new CleanFile(FileKind.Jpeg, Encode(b, SKEncodedImageFormat.Jpeg));
-        Assert.Equal(1200m, Reader.Read(file)!.Total);
+        Assert.Equal(1200m, Reader.Read(file, TestContext.Current.CancellationToken)!.Total);
     }
 
     [Fact]
     public void BaskaKarekodlarArasindaGibKarekoduBulunur()
     {
         using var b = Picture(1200, 600, ("https://example.com/odeme", 50, 100, 400), (GibQr("1150.00"), 650, 100, 450));
-        Assert.Equal(1150m, Reader.Read(Png(b))!.Total);
+        Assert.Equal(1150m, Reader.Read(Png(b), TestContext.Current.CancellationToken)!.Total);
     }
 
     [Fact]
     public void KarekodsuzGoruntuOkunmaz()
     {
         using var b = Picture(400, 400, ("https://example.com", 50, 50, 300));
-        Assert.Null(Reader.Read(Png(b)));
-        Assert.Null(Reader.Read(new CleanFile(FileKind.Png, TestFiles.Png(withMetadata: false))));
+        Assert.Null(Reader.Read(Png(b), TestContext.Current.CancellationToken));
+        Assert.Null(Reader.Read(new CleanFile(FileKind.Png, TestFiles.Png(withMetadata: false)), TestContext.Current.CancellationToken));
     }
 
     private static byte[] Pdf(IEnumerable<string> lines, byte[]? png = null)
@@ -128,7 +128,7 @@ public sealed class DocumentReaderTests
     public void PdfMetinKatmaniOkunur()
     {
         var file = DocumentFile.Read("fatura.pdf", Pdf(Invoice));
-        var r = Reader.Read(file)!;
+        var r = Reader.Read(file, TestContext.Current.CancellationToken)!;
         Assert.Equal(DocSource.Pdf, r.Source);
         Assert.Equal(DocType.EArchive, r.Type);
         Assert.Equal("AKDENIZ PETROL A.S.", r.PartyName);
@@ -145,7 +145,7 @@ public sealed class DocumentReaderTests
     {
         using var qr = Picture(300, 300, (GibQr("1199.99"), 10, 10, 280));
         var file = DocumentFile.Read("fatura.pdf", Pdf(Invoice, Encode(qr, SKEncodedImageFormat.Png)));
-        var r = Reader.Read(file)!;
+        var r = Reader.Read(file, TestContext.Current.CancellationToken)!;
         Assert.Equal(DocSource.Qr, r.Source);
         Assert.Equal(1199.99m, r.Total);
         Assert.Equal("AKDENIZ PETROL A.S.", r.PartyName);
@@ -156,15 +156,15 @@ public sealed class DocumentReaderTests
     public void TaranmisPdfMetinsizseOkunmaz()
     {
         var file = DocumentFile.Read("tarama.pdf", Pdf([]));
-        Assert.Null(Reader.Read(file));
+        Assert.Null(Reader.Read(file, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public void BozukPdfHataVermez()
     {
         var bad = new CleanFile(FileKind.Pdf, "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 9 0 R >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF"u8.ToArray());
-        Assert.Null(Reader.Read(bad));
-        Assert.Null(Reader.Read(new CleanFile(FileKind.Jpeg, [0xFF, 0xD8, 0xFF, 0xD9])));
+        Assert.Null(Reader.Read(bad, TestContext.Current.CancellationToken));
+        Assert.Null(Reader.Read(new CleanFile(FileKind.Jpeg, [0xFF, 0xD8, 0xFF, 0xD9]), TestContext.Current.CancellationToken));
     }
 
     /// <summary>Okuma sırasında bu iş parçacığında ayrılan bellek.</summary>
@@ -182,7 +182,7 @@ public sealed class DocumentReaderTests
         var pdf = TestFiles.PdfWithContent("/Filter [/FlateDecode /FlateDecode]", TestFiles.Zlib(inner));
         var file = DocumentFile.Read("fatura.pdf", pdf);   // dış katman küçük: yükleme denetiminden geçer
         ReadResult? r = null;
-        Assert.True(Allocated(() => r = Reader.Read(file)) < 48L * 1024 * 1024);
+        Assert.True(Allocated(() => r = Reader.Read(file, TestContext.Current.CancellationToken)) < 48L * 1024 * 1024);
         Assert.Null(r);
     }
 
@@ -192,7 +192,7 @@ public sealed class DocumentReaderTests
         // Yükleme denetimini atlayıp doğrudan okuyucuya: bütçe (64 MB) tek başına da korur.
         var pdf = TestFiles.PdfWithContent("/Filter /FlateDecode", TestFiles.Zlib(new byte[200 * 1024 * 1024], (0x68, 0x05)));
         ReadResult? r = null;
-        Assert.True(Allocated(() => r = Reader.Read(new CleanFile(FileKind.Pdf, pdf))) < 48L * 1024 * 1024);
+        Assert.True(Allocated(() => r = Reader.Read(new CleanFile(FileKind.Pdf, pdf), TestContext.Current.CancellationToken)) < 48L * 1024 * 1024);
         Assert.Null(r);
     }
 
@@ -201,7 +201,7 @@ public sealed class DocumentReaderTests
     [InlineData("/Filter /RunLengthDecode")]
     [InlineData("/Filter [/ASCIIHexDecode /FlateDecode]")]
     public void DesteklenmeyenSikistirmaOkunmaz(string filter) =>
-        Assert.Null(Reader.Read(new CleanFile(FileKind.Pdf, TestFiles.PdfWithContent(filter, "BT ET"u8.ToArray()))));
+        Assert.Null(Reader.Read(new CleanFile(FileKind.Pdf, TestFiles.PdfWithContent(filter, "BT ET"u8.ToArray())), TestContext.Current.CancellationToken));
 
     [Fact]
     public void SikistirilmisPdfMetniOkunur()
@@ -209,7 +209,7 @@ public sealed class DocumentReaderTests
         var text = "BT /F1 10 Tf 40 700 Td (ETTN: 7F1C2D3E-0000-4000-8000-000000000001) Tj ET"u8.ToArray();
         var pdf = TestFiles.PdfWithContent("/Filter /FlateDecode", TestFiles.Zlib(text));
         // Yazı tipi tanımsız: PdfPig sözcük çıkaramayabilir; önemli olan tek katman Flate'in reddedilmemesi.
-        var r = Reader.Read(new CleanFile(FileKind.Pdf, pdf));
+        var r = Reader.Read(new CleanFile(FileKind.Pdf, pdf), TestContext.Current.CancellationToken);
         Assert.True(r is null || r.Ettn == "7f1c2d3e-0000-4000-8000-000000000001");
     }
 }
