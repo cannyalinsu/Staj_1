@@ -120,20 +120,7 @@ public sealed class CompanyService(MizanDbContext db, TimeProvider clock)
         await SaveAsync(ct).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Görülen firmalar ve kullanıcının rolü. Rol sırası: büro sahibi, atanmış çalışan, mükellef
-    /// (aynı kişi hem büroda hem firmada üye olabilir; en geniş yetki geçerli).
-    /// </summary>
-    private IQueryable<CompanyWithRole> VisibleWithRole(Guid userId) =>
-        db.Companies.Where(CompanyAccess.VisibleTo(userId)).Select(c => new CompanyWithRole
-        {
-            Company = c,
-            Role = c.Office != null && c.Office.Members.Any(m => m.UserId == userId && m.Role == OfficeRole.Owner)
-                ? CompanyRole.OfficeOwner
-                : c.Office != null && c.Office.Members.Any(m => m.UserId == userId) && c.Assignments.Any(a => a.UserId == userId)
-                    ? CompanyRole.AssignedStaff
-                    : CompanyRole.Member,
-        });
+    private IQueryable<CompanyWithRole> VisibleWithRole(Guid userId) => db.Companies.VisibleWithRole(userId);
 
     private async Task EnsureTaxIdFreeAsync(Guid officeId, string taxId, Guid? exceptId, CancellationToken ct)
     {
@@ -160,12 +147,6 @@ public sealed class CompanyService(MizanDbContext db, TimeProvider clock)
     }
 
     private static DomainException DuplicateTaxId() => new("Bu vergi numarasıyla büroda zaten bir firma var.");
-
-    private sealed class CompanyWithRole
-    {
-        public required Company Company { get; init; }
-        public required CompanyRole Role { get; init; }
-    }
 }
 
 /// <summary>Firma yok ya da kullanıcı göremiyor; ikisi ayırt edilmez (404).</summary>

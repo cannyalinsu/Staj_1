@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Mizan.Domain.Companies;
+using Mizan.Domain.Documents;
 using Mizan.Domain.Offices;
 using Mizan.Infrastructure.Identity;
 
@@ -70,5 +71,40 @@ internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
             a.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             a.HasIndex(x => x.UserId);
         });
+    }
+}
+
+internal sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
+{
+    public void Configure(EntityTypeBuilder<Document> b)
+    {
+        b.Property(d => d.Direction).HasConversion<string>().HasMaxLength(20);
+        b.Property(d => d.Type).HasConversion<string>().HasMaxLength(20);
+        b.Property(d => d.Status).HasConversion<string>().HasMaxLength(20);
+        b.Property(d => d.Source).HasConversion<string>().HasMaxLength(20);
+        b.Property(d => d.Payment).HasConversion<string>().HasMaxLength(20);
+        b.Property(d => d.Category).HasConversion<string>().HasMaxLength(20);
+        b.Property(d => d.PartyName).HasMaxLength(Document.PartyNameMax);
+        b.Property(d => d.PartyTaxId).HasMaxLength(11);
+        b.Property(d => d.BuyerTaxId).HasMaxLength(11);
+        b.Property(d => d.Number).HasMaxLength(Document.NumberMax);
+        b.Property(d => d.ZNo).HasMaxLength(Document.NumberMax);
+        b.Property(d => d.Ettn).HasMaxLength(Document.EttnMax);
+        b.Property(d => d.Note).HasMaxLength(Document.NoteMax);
+        b.Property(d => d.Total).HasPrecision(18, 2);
+
+        // İki müşavir aynı belgeye aynı anda karar verirse ikincisi reddedilir (xmin).
+        b.Property<uint>(CompanyConfiguration.CompanyVersion).IsRowVersion();
+
+        // KDV satırları belgeyle birlikte okunur/yazılır; ayrı tabloya gerek yok.
+        b.ComplexCollection(d => d.Lines, l => l.ToJson());
+        b.PrimitiveCollection(d => d.Uncertain).HasField("_uncertain");
+
+        // VUK saklama süresi: firma silinmek istenirse belgeler sessizce gitmez.
+        b.HasOne<Company>().WithMany().HasForeignKey(d => d.CompanyId).OnDelete(DeleteBehavior.Restrict);
+
+        // Ekleyen/karar veren kişi silinse de (KVKK) belge kalır: kullanıcıya yabancı anahtar yok.
+        b.HasIndex(d => new { d.CompanyId, d.Status });
+        b.HasIndex(d => new { d.CompanyId, d.Ettn });
     }
 }

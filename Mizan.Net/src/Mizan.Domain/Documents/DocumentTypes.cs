@@ -1,0 +1,96 @@
+namespace Mizan.Domain.Documents;
+
+/// <summary>Belge türü.</summary>
+public enum DocType
+{
+    Receipt,
+    EInvoice,
+    EArchive,
+    Invoice,
+    Freelance,
+    Other,
+}
+
+/// <summary>Alış (gider) mı satış (gelir) mı.</summary>
+public enum Direction
+{
+    Purchase,
+    Sale,
+}
+
+/// <summary>
+/// Belgenin yaşamı: mükellef taslağı gönderir; müşavir onaylar, soru sorar ya da reddeder;
+/// mükellef soruyu yanıtlayıp yeniden gönderir; onaylı belge muhasebe programına aktarılır.
+/// </summary>
+public enum DocStatus
+{
+    Draft,
+    Sent,
+    Approved,
+    Question,
+    Rejected,
+    Exported,
+}
+
+/// <summary>Bilgi nereden okundu.</summary>
+public enum DocSource
+{
+    Qr,
+    Ocr,
+    Manual,
+}
+
+public enum Payment
+{
+    Cash,
+    Card,
+    Bank,
+    Credit,
+}
+
+/// <summary>Gider türü ve varsayılan hesabı (MUHASEBE_BILGI.md §7).</summary>
+public enum Category
+{
+    Fuel,
+    Transport,
+    Food,
+    Market,
+    Office,
+    Utility,
+    Rent,
+    Cargo,
+    Service,
+    Goods,
+    Fixture,
+    Other,
+}
+
+public static class DocumentTypeRules
+{
+    public static bool IsInvoice(this DocType type) => type is DocType.EInvoice or DocType.EArchive or DocType.Invoice;
+
+    /// <summary>Müşavirin kuyruğunda mı.</summary>
+    public static bool InQueue(this DocStatus status) => status == DocStatus.Sent;
+
+    /// <summary>Kayda girmiş sayılır (rapor ve beyan hesapları).</summary>
+    public static bool Booked(this DocStatus status) => status is DocStatus.Approved or DocStatus.Exported;
+
+    /// <summary>Varsayılan gider hesabı.</summary>
+    public static string Account(this Category category) => category switch
+    {
+        Category.Cargo => "760",
+        Category.Goods => "153",
+        Category.Fixture => "255",
+        _ => "770",
+    };
+
+    /// <summary>Binek araçla ilgili gider (%70 kuralı adayı).</summary>
+    public static bool IsCarExpense(this Category category) => category is Category.Fuel or Category.Transport;
+
+    public static string Label(this DocSource source) => source switch
+    {
+        DocSource.Qr => "Karekoddan okundu",
+        DocSource.Ocr => "Yazıdan okundu",
+        _ => "Elle girildi",
+    };
+}

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Mizan.Domain.Companies;
+using Mizan.Domain.Documents;
 using Mizan.Domain.Offices;
 using Mizan.Infrastructure.Identity;
 
@@ -15,6 +16,7 @@ public sealed class MizanDbContext(DbContextOptions<MizanDbContext> options)
 {
     public DbSet<Office> Offices => Set<Office>();
     public DbSet<Company> Companies => Set<Company>();
+    public DbSet<Document> Documents => Set<Document>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

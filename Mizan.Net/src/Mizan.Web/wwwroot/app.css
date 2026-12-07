@@ -137,5 +137,46 @@ a.tile:hover { border-color: var(--blue); }
 .tile-label { color: var(--muted); }
 .tile-disabled { opacity: .6; }
 
+/* --- Kuyruk ve belge --- */
+.right { text-align: right !important; }
+.spacer { flex: 1; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.check-col { width: 36px; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; word-break: break-all; }
+.section-title { font-size: 1.05rem; margin: 2rem 0 .75rem; }
+.notice { background: #eef4ff; color: var(--navy); border: 1px solid #cfdcff; border-radius: 8px; padding: .75rem 1rem; margin-bottom: 1rem; }
+.doc-badge { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: #eef2fb; color: var(--navy); font-weight: 700; font-size: .85rem; }
+h1 .doc-badge { vertical-align: middle; margin-right: .25rem; }
+.issue { display: inline-block; font-size: .9rem; padding: .1rem .5rem; border-radius: 6px; }
+.lv-error { background: #fef3f2; color: #b42318; }
+.lv-warn { background: #fffaeb; color: #93370d; }
+.lv-info { background: #f2f4f7; color: #475467; }
+.lv-ok { background: #ecfdf3; color: #067647; }
+.issues { list-style: none; padding: 0; margin: 0; display: grid; gap: .4rem; }
+.issues .issue { display: block; }
+.status { font-size: .85rem; font-weight: 600; padding: .25rem .7rem; border-radius: 999px; background: #f2f4f7; color: #344054; white-space: nowrap; }
+.status-sent { background: #eef4ff; color: #2349b0; }
+.status-approved, .status-exported { background: #ecfdf3; color: #067647; }
+.status-question { background: #fffaeb; color: #93370d; }
+.status-rejected { background: #fef3f2; color: #b42318; }
+.doc-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.doc-side { display: grid; gap: 1rem; }
+.card h2.sub { margin-top: 1.5rem; }
+.grid.compact th, .grid.compact td { padding: .45rem .75rem; }
+.grid tfoot td { font-weight: 600; background: #f8f9fb; border-top: 1px solid var(--line); }
+.decide form { margin: 0 0 1rem; }
+.note-form { display: grid; gap: .4rem; }
+.note-form label { font-weight: 600; font-size: .95rem; }
+.note-form textarea { font: inherit; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+.note-form button { justify-self: start; }
+.btn-danger { font: inherit; font-weight: 600; padding: .55rem 1rem; border: 1px solid #fecdca; border-radius: 8px; background: #fff; color: #b42318; cursor: pointer; }
+.btn-danger:hover { background: #fef3f2; }
+.actions { display: flex; gap: .5rem; }
+.dev-box { margin-top: 1.5rem; display: flex; align-items: center; gap: 1rem; padding: .75rem 1rem; border: 1px dashed #d0a700; border-radius: 8px; background: #fffbea; font-size: .9rem; }
+
+@media (max-width: 960px) {
+    .doc-layout { grid-template-columns: 1fr; }
+}
+
 .blazor-error-boundary { background: var(--danger); padding: 1rem; color: #fff; }
 .blazor-error-boundary::after { content: "Bir hata oluştu."; }

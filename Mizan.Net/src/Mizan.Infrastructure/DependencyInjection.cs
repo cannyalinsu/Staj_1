@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Mizan.Infrastructure.Companies;
+using Mizan.Infrastructure.Documents;
 using Mizan.Infrastructure.Persistence;
 
 namespace Mizan.Infrastructure;
@@ -28,6 +29,7 @@ public static class DependencyInjection
         });
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<CompanyService>();
+        services.AddScoped<DocumentService>();
         return services;
     }
 }

@@ -1,0 +1,225 @@
+using Microsoft.EntityFrameworkCore;
+using Mizan.Domain;
+using Mizan.Domain.Companies;
+using Mizan.Domain.Documents;
+using Mizan.Infrastructure.Companies;
+using Mizan.Infrastructure.Persistence;
+
+namespace Mizan.Infrastructure.Documents;
+
+public sealed record QueueSummary(Guid CompanyId, string CompanyName, int Waiting, int Questions);
+
+public sealed record QueueRow(
+    Guid Id, DocType Type, Direction Direction, DocStatus Status, DateOnly? Date, string Title,
+    decimal? Total, Issue Headline, bool Ready, string? Note, uint Version);
+
+/// <summary>Toplu onay sonucu: atlananlar arada değişmiş ya da artık kuyrukta olmayan belgeler.</summary>
+public sealed record BulkApproval(int Approved, int Skipped);
+
+public sealed record CompanyInbox(Guid CompanyId, string CompanyName, IReadOnlyList<QueueRow> Waiting, IReadOnlyList<QueueRow> Questions);
+
+public sealed record DocumentView(
+    Document Document, Guid CompanyId, string CompanyName, CompanyRole Role,
+    IReadOnlyList<Issue> Issues, IReadOnlyList<Entry> Entries, uint Version)
+{
+    /// <summary>Karar (onay/soru/ret) yalnız müşavir tarafında ve belge müşavirdeyken.</summary>
+    public bool CanReview => Role.IsAdvisor() && Document.Status is DocStatus.Sent or DocStatus.Question;
+}
+
+/// <summary>
+/// Belge kullanım senaryoları. Her işlem önce firmanın görünürlüğünden (<see cref="CompanyAccess"/>),
+/// karar işlemleri ayrıca müşavir rolünden geçer. Görülemeyen belge "yok" sayılır.
+/// </summary>
+public sealed class DocumentService(MizanDbContext db, TimeProvider clock)
+{
+    private static readonly TimeSpan TurkeyOffset = TimeSpan.FromHours(3);
+
+    /// <summary>Kuyrukta bir seferde gösterilen en çok belge.</summary>
+    public const int QueueLimit = 300;
+
+    /// <summary>"Bugün" Türkiye saatine göre (sunucu UTC'de çalışsa da gece yarısı kayması olmaz).</summary>
+    private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TurkeyOffset).DateTime);
+
+    /// <summary>Müşavirin gördüğü firmalarda bekleyen ve soru sorulan belge sayıları (yalnız işi olanlar).</summary>
+    public async Task<IReadOnlyList<QueueSummary>> SummaryAsync(Guid userId, CancellationToken ct)
+    {
+        var companies = db.Companies.VisibleWithRole(userId)
+            .Where(x => x.Role == CompanyRole.OfficeOwner || x.Role == CompanyRole.AssignedStaff)
+            .Select(x => x.Company);
+
+        var rows = await companies
+            .Select(c => new
+            {
+                c.Id,
+                c.Name,
+                Waiting = db.Documents.Count(d => d.CompanyId == c.Id && d.Status == DocStatus.Sent),
+                Questions = db.Documents.Count(d => d.CompanyId == c.Id && d.Status == DocStatus.Question),
+            })
+            .Where(x => x.Waiting > 0 || x.Questions > 0)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        return [.. rows.OrderByDescending(r => r.Waiting).ThenBy(r => r.Name, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), true))
+            .Select(r => new QueueSummary(r.Id, r.Name, r.Waiting, r.Questions))];
+    }
+
+    /// <summary>Firmanın kuyruğu; firma görünmüyor ya da kullanıcı müşavir değilse null.</summary>
+    public async Task<CompanyInbox?> QueueAsync(Guid userId, Guid companyId, CancellationToken ct)
+    {
+        var found = await AdvisorCompanyAsync(userId, companyId, ct).ConfigureAwait(false);
+        if (found is null) return null;
+
+        // Bir ekranda en çok QueueLimit belge (form alanı sınırı); kalanlar onaylandıkça gelir.
+        var loaded = await db.Documents.AsNoTracking()
+            .Where(d => d.CompanyId == companyId && (d.Status == DocStatus.Sent || d.Status == DocStatus.Question))
+            .OrderBy(d => d.Date).ThenBy(d => d.CreatedAt)
+            .Take(QueueLimit)
+            .Select(d => new { Doc = d, Version = EF.Property<uint>(d, CompanyConfiguration.CompanyVersion) })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var docs = loaded.Select(x => x.Doc).ToList();
+        var others = await DuplicateCandidatesAsync(companyId, docs, ct).ConfigureAwait(false);
+
+        QueueRow Row(Document d, uint version)
+        {
+            var issues = DocumentChecks.Check(d, found.Company, others, Today);
+            return new QueueRow(d.Id, d.Type, d.Direction, d.Status, d.Date, d.Title, d.Total,
+                DocumentChecks.Headline(d, issues), DocumentChecks.IsReady(issues), d.Note, version);
+        }
+
+        return new CompanyInbox(companyId, found.Company.Name,
+            [.. loaded.Where(x => x.Doc.Status == DocStatus.Sent).Select(x => Row(x.Doc, x.Version))],
+            [.. loaded.Where(x => x.Doc.Status == DocStatus.Question).Select(x => Row(x.Doc, x.Version))]);
+    }
+
+    /// <summary>Belge, denetimler ve önerilen yevmiye. Görülemiyorsa null.</summary>
+    public async Task<DocumentView?> GetAsync(Guid userId, Guid documentId, CancellationToken ct)
+    {
+        // Belge ve sürümü tek sorguda: sayfa gösterdiği içeriğin sürümünü taşır.
+        var loaded = await db.Documents.AsNoTracking().Where(d => d.Id == documentId)
+            .Select(d => new { Doc = d, Version = EF.Property<uint>(d, CompanyConfiguration.CompanyVersion) })
+            .SingleOrDefaultAsync(ct).ConfigureAwait(false);
+        if (loaded is null) return null;
+        var doc = loaded.Doc;
+        var found = await db.Companies.VisibleWithRole(userId).AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Company.Id == doc.CompanyId, ct).ConfigureAwait(false);
+        if (found is null) return null;
+
+        var others = await DuplicateCandidatesAsync(doc.CompanyId, [doc], ct).ConfigureAwait(false);
+        var issues = DocumentChecks.Check(doc, found.Company, others, Today);
+        return new DocumentView(doc, found.Company.Id, found.Company.Name, found.Role, issues,
+            Posting.Suggest(doc, found.Company), loaded.Version);
+    }
+
+    /// <summary>
+    /// Seçilen belgeleri, ekranda görülen sürümleriyle onaylar. Yalnız bu firmanın gönderilmiş ve
+    /// o andan beri değişmemiş belgeleri onaylanır; arada soru sorulan/düzenlenen ya da başka firmanın
+    /// belgesi atlanır (sayısı bildirilir). Soru sorulmuş belge toplu onaylanmaz: tek tek açılıp karar verilir.
+    /// </summary>
+    public async Task<BulkApproval> ApproveAsync(Guid userId, Guid companyId,
+        IReadOnlyCollection<(Guid Id, uint Version)> picks, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(picks);
+        if (await AdvisorCompanyAsync(userId, companyId, ct).ConfigureAwait(false) is null) throw new DocumentNotFoundException();
+        var wanted = picks.Take(QueueLimit).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Version);
+        if (wanted.Count == 0) return new BulkApproval(0, 0);
+
+        var ids = wanted.Keys.ToList();
+        var docs = await db.Documents
+            .Where(d => d.CompanyId == companyId && ids.Contains(d.Id) && d.Status == DocStatus.Sent)
+            .ToListAsync(ct).ConfigureAwait(false);
+        var now = clock.GetUtcNow();
+        var approved = 0;
+        foreach (var d in docs)
+        {
+            var version = db.Entry(d).Property<uint>(CompanyConfiguration.CompanyVersion);
+            if (version.CurrentValue != wanted[d.Id]) continue;
+            d.Approve(userId, now);
+            approved++;
+        }
+        await SaveAsync(ct).ConfigureAwait(false);
+        return new BulkApproval(approved, wanted.Count - approved);
+    }
+
+    /// <exception cref="DocumentNotFoundException">Belge yok, görülemiyor ya da kullanıcı müşavir değil.</exception>
+    public Task AskAsync(Guid userId, Guid documentId, string note, uint version, CancellationToken ct) =>
+        DecideAsync(userId, documentId, version, (d, now) => d.Ask(userId, note, now), ct);
+
+    /// <exception cref="DocumentNotFoundException">Belge yok, görülemiyor ya da kullanıcı müşavir değil.</exception>
+    public Task RejectAsync(Guid userId, Guid documentId, string note, uint version, CancellationToken ct) =>
+        DecideAsync(userId, documentId, version, (d, now) => d.Reject(userId, note, now), ct);
+
+    /// <exception cref="DocumentNotFoundException">Belge yok, görülemiyor ya da kullanıcı müşavir değil.</exception>
+    public Task ApproveOneAsync(Guid userId, Guid documentId, uint version, CancellationToken ct) =>
+        DecideAsync(userId, documentId, version, (d, now) => d.Approve(userId, now), ct);
+
+    /// <summary>
+    /// Firmaya belge ekler (mükellef ya da müşavir; mobil API ve örnek veri). <paramref name="submit"/> ise
+    /// doğrudan müşavir kuyruğuna girer.
+    /// </summary>
+    /// <exception cref="CompanyNotFoundException">Firma görülemiyor.</exception>
+    public async Task<Guid> CreateAsync(Guid userId, Guid companyId, DocSource source, DocumentData data, bool submit, CancellationToken ct)
+    {
+        var visible = await db.Companies.Where(CompanyAccess.VisibleTo(userId)).AnyAsync(c => c.Id == companyId, ct).ConfigureAwait(false);
+        if (!visible) throw new CompanyNotFoundException();
+
+        var doc = Document.Create(companyId, userId, source, data, clock.GetUtcNow());
+        if (submit) doc.Submit();
+        db.Documents.Add(doc);
+        await SaveAsync(ct).ConfigureAwait(false);
+        return doc.Id;
+    }
+
+    private async Task DecideAsync(Guid userId, Guid documentId, uint version, Action<Document, DateTimeOffset> decide, CancellationToken ct)
+    {
+        var doc = await db.Documents.SingleOrDefaultAsync(d => d.Id == documentId, ct).ConfigureAwait(false)
+            ?? throw new DocumentNotFoundException();
+        if (await AdvisorCompanyAsync(userId, doc.CompanyId, ct).ConfigureAwait(false) is null) throw new DocumentNotFoundException();
+
+        // Kullanıcı eski sayfaya bakarak karar veriyorsa (arada başkası karar verdi) önce bunu söyle;
+        // okuma ile yazma arasındaki yarışı da xmin yakalar.
+        var stored = db.Entry(doc).Property<uint>(CompanyConfiguration.CompanyVersion);
+        if (stored.CurrentValue != version) throw Changed();
+        stored.OriginalValue = version;
+        decide(doc, clock.GetUtcNow());
+        await SaveAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Kullanıcının müşavir olarak gördüğü firma; değilse null.</summary>
+    private Task<CompanyWithRole?> AdvisorCompanyAsync(Guid userId, Guid companyId, CancellationToken ct) =>
+        db.Companies.VisibleWithRole(userId).AsNoTracking()
+            .Where(x => x.Company.Id == companyId && (x.Role == CompanyRole.OfficeOwner || x.Role == CompanyRole.AssignedStaff))
+            .SingleOrDefaultAsync(ct);
+
+    /// <summary>
+    /// Mükerrer denetimi için firmadaki diğer belgeler: yalnız aynı ETTN'li ya da aynı tarihli olanlar
+    /// (mükerrer anahtarı bunlardan oluşur; yıllarca birikmiş belgenin hepsi yüklenmez). Reddedilenler sayılmaz.
+    /// </summary>
+    private async Task<List<Document>> DuplicateCandidatesAsync(Guid companyId, IReadOnlyCollection<Document> docs, CancellationToken ct)
+    {
+        var ettns = docs.Where(d => !string.IsNullOrEmpty(d.Ettn)).Select(d => d.Ettn!).Distinct().ToList();
+        var dates = docs.Where(d => d.Date is not null).Select(d => d.Date!.Value).Distinct().ToList();
+        if (ettns.Count == 0 && dates.Count == 0) return [];
+
+        return await db.Documents.AsNoTracking()
+            .Where(d => d.CompanyId == companyId && d.Status != DocStatus.Rejected
+                && ((d.Ettn != null && ettns.Contains(d.Ettn)) || (d.Date != null && dates.Contains(d.Date.Value))))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task SaveAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw Changed();
+        }
+    }
+
+    private static DomainException Changed() =>
+        new("Belge bu arada başka biri tarafından değiştirildi. Sayfayı yenileyip tekrar deneyin.");
+}
+
+/// <summary>Belge yok, görülemiyor ya da işlem yetkisi yok; ayırt edilmez (404).</summary>
+public sealed class DocumentNotFoundException() : Exception("Belge bulunamadı.");

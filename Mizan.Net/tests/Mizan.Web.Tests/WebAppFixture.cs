@@ -78,10 +78,12 @@ public sealed partial class WebAppFixture : IAsyncLifetime
         var html = await page.Content.ReadAsStringAsync(ct);
 
         // Sayfadaki gizli alanlar; aynı adla verilen alan onları ezer (ör. başka formun _handler'ı).
-        var form = new Dictionary<string, string>(StringComparer.Ordinal);
+        // Verilen alanlar sırasıyla eklenir: aynı ad birden çok kez olabilir (çoklu onay kutusu).
+        var given = fields.ToList();
+        var hidden = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (Match m in HiddenInput().Matches(html))
-            form[System.Net.WebUtility.HtmlDecode(m.Groups["name"].Value)] = System.Net.WebUtility.HtmlDecode(m.Groups["value"].Value);
-        foreach (var (key, value) in fields) form[key] = value;
+            hidden[System.Net.WebUtility.HtmlDecode(m.Groups["name"].Value)] = System.Net.WebUtility.HtmlDecode(m.Groups["value"].Value);
+        var form = hidden.Where(h => given.All(g => g.Key != h.Key)).Concat(given).ToList();
         using var content = new FormUrlEncodedContent(form);
         return await client.PostAsync(new Uri(postUrl ?? url, UriKind.Relative), content, ct);
     }

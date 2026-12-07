@@ -1,0 +1,44 @@
+@page "/kuyruk"
+@attribute [Authorize]
+@inherits AppPage
+@inject DocumentService Documents
+@using Mizan.Infrastructure.Documents
+
+<PageTitle>Onay kuyruğu — Mizan</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Onay kuyruğu</h1>
+        <p class="muted">Mükelleflerin gönderdiği, kararınızı bekleyen belgeler.</p>
+    </div>
+</div>
+
+@if (rows is { Count: 0 })
+{
+    <div class="empty"><p>Bekleyen belge yok.</p></div>
+}
+else if (rows is not null)
+{
+    <table class="grid">
+        <thead>
+            <tr><th>Firma</th><th class="right">Onay bekleyen</th><th class="right">Yanıt beklenen soru</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var row in rows)
+            {
+                <tr>
+                    <td><a href="/firmalar/@row.CompanyId/kuyruk">@row.CompanyName</a></td>
+                    <td class="right num">@row.Waiting</td>
+                    <td class="right num">@row.Questions</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<QueueSummary>? rows;
+
+    protected override async Task OnInitializedAsync() =>
+        rows = await Documents.SummaryAsync(await UserIdAsync(), Aborted);
+}

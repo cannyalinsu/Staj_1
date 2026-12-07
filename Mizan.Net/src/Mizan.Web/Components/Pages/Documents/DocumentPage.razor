@@ -1,0 +1,224 @@
+@page "/belgeler/{Id:guid}"
+@attribute [Authorize]
+@inherits AppPage
+@inject DocumentService Documents
+@inject NavigationManager Nav
+@using Mizan.Domain.Documents
+@using Mizan.Infrastructure.Documents
+
+@if (view is not null)
+{
+    var d = view.Document;
+    <PageTitle>@d.Title — Mizan</PageTitle>
+
+    <nav class="crumbs">
+        @if (view.Role.IsAdvisor())
+        {
+            <a href="/kuyruk">Onay kuyruğu</a> <text>/</text> <a href="/firmalar/@view.CompanyId/kuyruk">@view.CompanyName</a>
+        }
+        else
+        {
+            <a href="/firmalar/@view.CompanyId">@view.CompanyName</a>
+        }
+        / Belge
+    </nav>
+    <div class="page-head">
+        <div>
+            <h1><span class="doc-badge">@Labels.Badge(d.Type)</span> @d.Title</h1>
+            <p class="muted">@Labels.Of(d.Type) · @Labels.Of(d.Direction) · @Labels.Date(d.Date) · <strong>@Labels.Amount(d.Total)</strong></p>
+        </div>
+        <span class="status status-@d.Status.ToString().ToLowerInvariant()">@Labels.Of(d.Status)</span>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="alert" role="alert">@error</div>
+    }
+    @if (d.Note is not null)
+    {
+        <div class="@(d.Status == DocStatus.Rejected ? "alert" : "notice")">
+            <strong>@(d.Status == DocStatus.Rejected ? "Ret nedeni" : "Müşavirin sorusu"):</strong> @d.Note
+        </div>
+    }
+
+    <div class="doc-layout">
+        <section class="card">
+            <h2>Belge bilgileri</h2>
+            <dl class="facts">
+                <dt>Karşı taraf</dt><dd>@Or(d.PartyName)</dd>
+                <dt>Vergi no</dt><dd class="num">@Or(d.PartyTaxId)</dd>
+                @if (!d.IsSale) { <dt>Alıcı vergi no</dt><dd class="num">@Or(d.BuyerTaxId)</dd> }
+                <dt>Belge no</dt><dd class="num">@Or(d.Number)</dd>
+                @if (d.ZNo is not null) { <dt>Z no</dt><dd class="num">@d.ZNo</dd> }
+                @if (d.Ettn is not null) { <dt>ETTN</dt><dd class="num mono">@d.Ettn</dd> }
+                <dt>Ödeme</dt><dd>@Labels.Of(d.Payment)</dd>
+                @if (!d.IsSale) { <dt>Gider türü</dt><dd>@Labels.Of(d.Category)</dd> }
+                <dt>Kaynak</dt><dd>@d.Source.Label()</dd>
+                @if (d.Uncertain.Count > 0)
+                {
+                    <dt>Emin olunmayan</dt><dd>@string.Join(", ", d.Uncertain.Select(Labels.Field))</dd>
+                }
+                <dt>Eklenme</dt><dd>@Labels.LongDate(d.CreatedAt)</dd>
+            </dl>
+
+            <h2 class="sub">KDV ayrımı</h2>
+            @if (d.Lines.Count == 0)
+            {
+                <p class="muted">Belgede KDV ayrımı yok.</p>
+            }
+            else
+            {
+                <table class="grid compact">
+                    <thead><tr><th>Oran</th><th class="right">Matrah</th><th class="right">KDV</th><th class="right">Toplam</th></tr></thead>
+                    <tbody>
+                        @foreach (var line in d.Lines)
+                        {
+                            <tr>
+                                <td class="num">%@line.Rate</td>
+                                <td class="right num">@Labels.Amount(line.Base)</td>
+                                <td class="right num">@Labels.Amount(line.Vat)</td>
+                                <td class="right num">@Labels.Amount(line.Gross)</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td>Toplam</td>
+                            <td class="right num">@Labels.Amount(d.BaseTotal)</td>
+                            <td class="right num">@Labels.Amount(d.VatTotal)</td>
+                            <td class="right num">@Labels.Amount(d.BaseTotal + d.VatTotal)</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            }
+        </section>
+
+        <div class="doc-side">
+            <section class="card">
+                <h2>Denetim</h2>
+                @if (view.Issues.Count == 0)
+                {
+                    <p class="issue lv-ok">Sorun bulunmadı.</p>
+                }
+                else
+                {
+                    <ul class="issues">
+                        @foreach (var issue in view.Issues)
+                        {
+                            <li class="issue @Labels.Css(issue.Level)">@issue.Text</li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            <section class="card">
+                <h2>Önerilen yevmiye kaydı</h2>
+                @if (view.Entries.Count == 0)
+                {
+                    <p class="muted">KDV ayrımı olmadan kayıt önerilemez.</p>
+                }
+                else
+                {
+                    <table class="grid compact">
+                        <thead><tr><th>Hesap</th><th class="right">Borç</th><th class="right">Alacak</th></tr></thead>
+                        <tbody>
+                            @foreach (var e in view.Entries)
+                            {
+                                <tr>
+                                    <td><span class="num">@e.Account</span> @e.Name @if (e.Note is not null) { <span class="muted">(@e.Note)</span> }</td>
+                                    <td class="right num">@(e.Debit > 0 ? Labels.Amount(e.Debit) : "")</td>
+                                    <td class="right num">@(e.Credit > 0 ? Labels.Amount(e.Credit) : "")</td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td>Toplam</td>
+                                <td class="right num">@Labels.Amount(view.Entries.Sum(x => x.Debit))</td>
+                                <td class="right num">@Labels.Amount(view.Entries.Sum(x => x.Credit))</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                }
+            </section>
+
+            @if (view.CanReview)
+            {
+                <section class="card decide">
+                    <h2>Karar</h2>
+                    <form method="post" @formname="onayla" @onsubmit="ApproveAsync">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="ApproveVersion" value="@view.Version" />
+                        <button type="submit" class="btn-primary">Onayla</button>
+                    </form>
+
+                    @if (d.Status == DocStatus.Sent)
+                    {
+                        <form method="post" @formname="soru" @onsubmit="AskAsync" class="note-form">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="AskVersion" value="@view.Version" />
+                            <label for="ask">Mükellefe soru sor</label>
+                            <textarea id="ask" name="AskNote" rows="2" maxlength="@Document.NoteMax" placeholder="Örn. Bu yakıt hangi araca ait?"></textarea>
+                            <button type="submit" class="btn-secondary">Soru gönder</button>
+                        </form>
+                    }
+
+                    <form method="post" @formname="ret" @onsubmit="RejectAsync" class="note-form">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="RejectVersion" value="@view.Version" />
+                        <label for="reject">Reddet</label>
+                        <textarea id="reject" name="RejectNote" rows="2" maxlength="@Document.NoteMax" placeholder="Ret nedeni (mükellef görecek)"></textarea>
+                        <button type="submit" class="btn-danger">Reddet</button>
+                    </form>
+                </section>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private DocumentView? view;
+    private string? error;
+
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "onayla")] private uint? ApproveVersion { get; set; }
+    [SupplyParameterFromForm(FormName = "soru")] private uint? AskVersion { get; set; }
+    [SupplyParameterFromForm(FormName = "soru")] private string? AskNote { get; set; }
+    [SupplyParameterFromForm(FormName = "ret")] private uint? RejectVersion { get; set; }
+    [SupplyParameterFromForm(FormName = "ret")] private string? RejectNote { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        view = await Documents.GetAsync(await UserIdAsync(), Id, Aborted);
+        if (view is null) Nav.NotFound();
+    }
+
+    private Task ApproveAsync() => DecideAsync((user, ct) => Documents.ApproveOneAsync(user, Id, ApproveVersion ?? 0, ct));
+
+    private Task AskAsync() => DecideAsync((user, ct) => Documents.AskAsync(user, Id, AskNote ?? "", AskVersion ?? 0, ct));
+
+    private Task RejectAsync() => DecideAsync((user, ct) => Documents.RejectAsync(user, Id, RejectNote ?? "", RejectVersion ?? 0, ct));
+
+    /// <summary>Karardan sonra firmanın kuyruğuna dönülür (sıradaki belge oradan açılır).</summary>
+    private async Task DecideAsync(Func<Guid, CancellationToken, Task> decide)
+    {
+        if (view is null) return;
+        try
+        {
+            await decide(await UserIdAsync(), Aborted);
+            Nav.NavigateTo($"/firmalar/{view.CompanyId}/kuyruk");
+        }
+        catch (DocumentNotFoundException)
+        {
+            Nav.NotFound();
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+            view = await Documents.GetAsync(await UserIdAsync(), Id, Aborted);
+        }
+    }
+
+    private static string Or(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+}

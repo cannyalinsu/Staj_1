@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits AppPage
 @inject CompanyService Companies
+@inject Mizan.Infrastructure.Documents.DocumentService Documents
 
 <PageTitle>Masa — Mizan</PageTitle>
 
@@ -13,15 +14,27 @@
         <span class="tile-value">@companyCount</span>
         <span class="tile-label">Firma</span>
     </a>
-    <div class="tile tile-disabled" title="Belge modülü eklenince">
-        <span class="tile-value">—</span>
+    <a class="tile" href="/kuyruk">
+        <span class="tile-value">@waiting</span>
         <span class="tile-label">Onay bekleyen belge</span>
-    </div>
+    </a>
+    <a class="tile" href="/kuyruk">
+        <span class="tile-value">@questions</span>
+        <span class="tile-label">Yanıt beklenen soru</span>
+    </a>
 </div>
 
 @code {
     private int companyCount;
+    private int waiting;
+    private int questions;
 
-    protected override async Task OnInitializedAsync() =>
-        companyCount = (await Companies.ListAsync(await UserIdAsync(), null, Aborted)).Count;
+    protected override async Task OnInitializedAsync()
+    {
+        var userId = await UserIdAsync();
+        companyCount = (await Companies.ListAsync(userId, null, Aborted)).Count;
+        var summary = await Documents.SummaryAsync(userId, Aborted);
+        waiting = summary.Sum(s => s.Waiting);
+        questions = summary.Sum(s => s.Questions);
+    }
 }

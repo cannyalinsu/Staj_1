@@ -6,6 +6,7 @@ using Mizan.Infrastructure.Identity;
 using Mizan.Infrastructure.Persistence;
 using Mizan.Web.Account;
 using Mizan.Web.Components;
+using Mizan.Web.Development;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -24,19 +25,7 @@ builder.Services.AddAuthentication(options =>
 }).AddIdentityCookies();
 builder.Services.AddAuthorization();
 
-builder.Services.AddIdentityCore<AppUser>(options =>
-{
-    options.User.RequireUniqueEmail = true;
-    // Uzunluk karmaşıklıktan önemli (NIST 800-63B); zorunlu karakter sınıfı yok.
-    options.Password.RequiredLength = 10;
-    options.Password.RequireDigit = false;
-    options.Password.RequireLowercase = false;
-    options.Password.RequireUppercase = false;
-    options.Password.RequireNonAlphanumeric = false;
-    options.Lockout.MaxFailedAccessAttempts = 5;
-    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-    options.Lockout.AllowedForNewUsers = true;
-})
+builder.Services.AddIdentityCore<AppUser>(IdentityRules.Configure)
     .AddEntityFrameworkStores<MizanDbContext>()
     .AddSignInManager()
     .AddErrorDescriber<TurkishIdentityErrors>()
@@ -97,6 +86,7 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 app.MapAccountEndpoints();
+if (app.Environment.IsDevelopment()) app.MapDemoDocuments();
 
 await app.RunAsync().ConfigureAwait(false);
 

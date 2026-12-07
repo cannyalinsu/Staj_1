@@ -1,0 +1,153 @@
+@page "/firmalar/{Id:guid}/kuyruk"
+@attribute [Authorize]
+@inherits AppPage
+@inject DocumentService Documents
+@inject NavigationManager Nav
+@using Mizan.Domain.Documents
+@using Mizan.Infrastructure.Documents
+
+@if (inbox is not null)
+{
+    <PageTitle>@inbox.CompanyName kuyruğu — Mizan</PageTitle>
+
+    <nav class="crumbs"><a href="/kuyruk">Onay kuyruğu</a> / @inbox.CompanyName</nav>
+    <div class="page-head">
+        <div>
+            <h1>@inbox.CompanyName</h1>
+            <p class="muted">@inbox.Waiting.Count belge onay bekliyor · @inbox.Questions.Count soru yanıt bekliyor</p>
+        </div>
+        <a class="btn-secondary" href="/firmalar/@Id">Firma bilgileri</a>
+    </div>
+
+    @if (Approved is not null)
+    {
+        <div class="notice" role="status">
+            @Approved belge onaylandı.
+            @if (Skipped is > 0)
+            {
+                <text> @Skipped belge siz bakarken değiştiği ya da kuyruktan çıktığı için onaylanmadı; listeyi kontrol edin.</text>
+            }
+        </div>
+    }
+    @if (error is not null)
+    {
+        <div class="alert" role="alert">@error</div>
+    }
+
+    @if (inbox.Waiting.Count == 0)
+    {
+        <div class="empty"><p>Onay bekleyen belge yok.</p></div>
+    }
+    else
+    {
+        <form method="post" @formname="toplu-onay" @onsubmit="ApproveAsync">
+            <AntiforgeryToken />
+            <div class="toolbar">
+                <span class="muted">Sorunsuz belgeler seçili geldi. Uyarılı olanları açıp inceleyin.</span>
+                <span class="spacer"></span>
+                <button type="submit" class="btn-primary btn-inline">Seçilenleri onayla</button>
+            </div>
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th class="check-col"><span class="sr-only">Seç</span></th>
+                        <th></th><th>Tarih</th><th>Karşı taraf</th><th class="right">Toplam</th><th>Denetim</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in inbox.Waiting)
+                    {
+                        <tr>
+                            <td class="check-col">
+                                <input type="checkbox" name="Selected" value="@($"{row.Id}:{row.Version}")" checked="@row.Ready" aria-label="@($"{row.Title} seç")" />
+                            </td>
+                            <td><span class="doc-badge" title="@Labels.Of(row.Type)">@Labels.Badge(row.Type)</span></td>
+                            <td class="num">@Labels.Date(row.Date)</td>
+                            <td>
+                                <a href="/belgeler/@row.Id">@row.Title</a>
+                                @if (row.Direction == Direction.Sale) { <span class="badge">Satış</span> }
+                            </td>
+                            <td class="right num">@Labels.Amount(row.Total)</td>
+                            <td><span class="issue @Labels.Css(row.Headline.Level)">@row.Headline.Text</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </form>
+    }
+
+    @if (inbox.Questions.Count > 0)
+    {
+        <h2 class="section-title">Mükellefin yanıtı beklenen sorular</h2>
+        <table class="grid">
+            <thead><tr><th></th><th>Tarih</th><th>Karşı taraf</th><th class="right">Toplam</th><th>Soru</th></tr></thead>
+            <tbody>
+                @foreach (var row in inbox.Questions)
+                {
+                    <tr>
+                        <td><span class="doc-badge">@Labels.Badge(row.Type)</span></td>
+                        <td class="num">@Labels.Date(row.Date)</td>
+                        <td><a href="/belgeler/@row.Id">@row.Title</a></td>
+                        <td class="right num">@Labels.Amount(row.Total)</td>
+                        <td class="muted">@row.Note</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private CompanyInbox? inbox;
+    private string? error;
+
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "onaylanan")]
+    private int? Approved { get; set; }
+
+    [SupplyParameterFromQuery(Name = "atlanan")]
+    private int? Skipped { get; set; }
+
+    /// <summary>"kimlik:sürüm" çiftleri: onay, ekranda görülen sürüme verilir.</summary>
+    [SupplyParameterFromForm(FormName = "toplu-onay")]
+    private string[]? Selected { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        inbox = await Documents.QueueAsync(await UserIdAsync(), Id, Aborted);
+        if (inbox is null) Nav.NotFound();
+    }
+
+    private static (Guid, uint)? Parse(string value)
+    {
+        var parts = value.Split(':');
+        return parts.Length == 2
+            && Guid.TryParse(parts[0], System.Globalization.CultureInfo.InvariantCulture, out var id)
+            && uint.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var version)
+            ? (id, version) : null;
+    }
+
+    private async Task ApproveAsync()
+    {
+        if (Selected is not { Length: > 0 })
+        {
+            error = "Onaylanacak belge seçilmedi.";
+            return;
+        }
+        try
+        {
+            var picks = Selected.Select(Parse).OfType<(Guid, uint)>().ToList();
+            var result = await Documents.ApproveAsync(await UserIdAsync(), Id, picks, Aborted);
+            Nav.NavigateTo($"/firmalar/{Id}/kuyruk?onaylanan={result.Approved}&atlanan={result.Skipped}");
+        }
+        catch (DocumentNotFoundException)
+        {
+            Nav.NotFound();
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

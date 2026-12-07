@@ -1,0 +1,221 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
+using Mizan.Domain;
+using Mizan.Domain.Companies;
+using Mizan.Domain.Documents;
+using Mizan.Domain.Offices;
+using Mizan.Infrastructure.Companies;
+using Mizan.Infrastructure.Documents;
+using static Mizan.Infrastructure.Tests.TestData;
+
+namespace Mizan.Infrastructure.Tests;
+
+// Onay kuyruğu: kim görür, kim karar verir; gerçek PostgreSQL (jsonb satırlar, xmin sürümü).
+public class DocumentServiceTests(PostgresFixture postgres)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private DocumentService Service() => new(postgres.CreateContext(), new FakeTimeProvider(Now));
+
+    private sealed record World(Guid Owner, Guid Staff, Guid Client, Guid Stranger, Guid Company, Guid OtherCompany);
+
+    /// <summary>Büro: sahip, "Firma"ya atanmış çalışan, "Firma"nın mükellefi; aynı büroda atanmamış "Diğer"; büro dışı biri.</summary>
+    private async Task<World> SeedAsync()
+    {
+        await using var db = postgres.CreateContext();
+        var owner = await NewUserAsync(db);
+        var staff = await NewUserAsync(db);
+        var client = await NewUserAsync(db);
+        var stranger = await NewUserAsync(db);
+        var office = Office.Create("Büro", owner, Now);
+        office.AddStaff(staff);
+        var company = Company.Create(office.Id, "Firma", NewVkn(), BookType.Balance, Now);
+        var other = Company.Create(office.Id, "Diğer", NewVkn(), BookType.Balance, Now);
+        company.AssignStaff(office, staff);
+        company.AddMember(client);
+        db.Offices.Add(office);
+        db.Companies.AddRange(company, other);
+        await db.SaveChangesAsync(Ct);
+        return new World(owner, staff, client, stranger, company.Id, other.Id);
+    }
+
+    private static DocumentData Data(decimal total = 1200m, string? number = null, Category category = Category.Food) =>
+        new(Direction.Purchase, DocType.Receipt, "Lokanta", "1234567890", null, number ?? Guid.NewGuid().ToString("N")[..8], null, null,
+            new DateOnly(2026, 12, 3), [new VatLine(10, Money.R2(total / 1.1m), Money.R2(total - total / 1.1m))], total, Payment.Card, category);
+
+    private Task<Guid> SendAsync(World w, Guid companyId, DocumentData? data = null) =>
+        Service().CreateAsync(w.Client == Guid.Empty ? w.Owner : w.Owner, companyId, DocSource.Ocr, data ?? Data(), submit: true, Ct);
+
+    [Fact]
+    public async Task MukellefinGonderdigiBelgeKuyrugaDuserSatirlarSaklanir()
+    {
+        var w = await SeedAsync();
+        var id = await Service().CreateAsync(w.Client, w.Company, DocSource.Qr,
+            Data() with { Lines = [new VatLine(1, 100m, 1m), new VatLine(20, 1000m, 200m)], Total = 1301m }, submit: true, Ct);
+
+        var inbox = await Service().QueueAsync(w.Staff, w.Company, Ct);
+        var row = Assert.Single(inbox!.Waiting);
+        Assert.Equal(id, row.Id);
+        Assert.Equal("İki KDV oranı ayrıldı", row.Headline.Text);
+        Assert.True(row.Ready);
+
+        var view = await Service().GetAsync(w.Owner, id, Ct);
+        Assert.Equal([new VatLine(1, 100m, 1m), new VatLine(20, 1000m, 200m)], view!.Document.Lines);
+        Assert.Equal(view.Entries.Sum(e => e.Debit), view.Entries.Sum(e => e.Credit));
+        Assert.True(view.CanReview);
+    }
+
+    [Fact]
+    public async Task KuyruguYalnizFirmanınMusaviriGorur()
+    {
+        var w = await SeedAsync();
+        await SendAsync(w, w.Company);
+
+        Assert.NotNull(await Service().QueueAsync(w.Owner, w.Company, Ct));
+        Assert.NotNull(await Service().QueueAsync(w.Staff, w.Company, Ct));
+        Assert.Null(await Service().QueueAsync(w.Client, w.Company, Ct));        // mükellef karar vermez
+        Assert.Null(await Service().QueueAsync(w.Stranger, w.Company, Ct));
+        Assert.Null(await Service().QueueAsync(w.Staff, w.OtherCompany, Ct));    // atanmamış
+
+        Assert.Contains(await Service().SummaryAsync(w.Staff, Ct), s => s.CompanyId == w.Company && s.Waiting == 1);
+        Assert.Empty(await Service().SummaryAsync(w.Client, Ct));
+        Assert.Empty(await Service().SummaryAsync(w.Stranger, Ct));
+    }
+
+    [Fact]
+    public async Task GorulemeyenBelgeYokSayilir()
+    {
+        var w = await SeedAsync();
+        var id = await SendAsync(w, w.Company);
+
+        Assert.Null(await Service().GetAsync(w.Stranger, id, Ct));
+        Assert.Null(await Service().GetAsync(w.Owner, Guid.CreateVersion7(), Ct));
+        var client = await Service().GetAsync(w.Client, id, Ct);   // mükellef kendi belgesini görür ama karar veremez
+        Assert.False(client!.CanReview);
+
+        await Assert.ThrowsAsync<DocumentNotFoundException>(() => Service().AskAsync(w.Stranger, id, "?", client.Version, Ct));
+        await Assert.ThrowsAsync<DocumentNotFoundException>(() => Service().ApproveOneAsync(w.Client, id, client.Version, Ct));
+        await Assert.ThrowsAsync<CompanyNotFoundException>(() =>
+            Service().CreateAsync(w.Stranger, w.Company, DocSource.Manual, Data(), submit: true, Ct));
+    }
+
+    [Fact]
+    public async Task TopluOnayBaskaFirmaninBelgesineDokunmaz()
+    {
+        var w = await SeedAsync();
+        var mine = await SendAsync(w, w.Company);
+        var draft = await Service().CreateAsync(w.Owner, w.Company, DocSource.Manual, Data(), submit: false, Ct);
+        var foreign = await SendAsync(w, w.OtherCompany);
+
+        var picks = new List<(Guid, uint)> { (mine, await VersionAsync(w, mine)), (draft, 0), (foreign, 0), (Guid.CreateVersion7(), 0) };
+        var result = await Service().ApproveAsync(w.Staff, w.Company, picks, Ct);
+
+        Assert.Equal(1, result.Approved);
+        await using var db = postgres.CreateContext();
+        var statuses = await db.Documents.Where(d => d.Id == mine || d.Id == draft || d.Id == foreign)
+            .ToDictionaryAsync(d => d.Id, d => d.Status, Ct);
+        Assert.Equal(DocStatus.Approved, statuses[mine]);
+        Assert.Equal(DocStatus.Draft, statuses[draft]);
+        Assert.Equal(DocStatus.Sent, statuses[foreign]);
+
+        // Atanmamış firmada toplu onay: firma yokmuş gibi.
+        await Assert.ThrowsAsync<DocumentNotFoundException>(() => Service().ApproveAsync(w.Staff, w.OtherCompany, [(foreign, 0u)], Ct));
+    }
+
+    private async Task<uint> VersionAsync(World w, Guid id) => (await Service().GetAsync(w.Owner, id, Ct))!.Version;
+
+    [Fact]
+    public async Task TopluOnayAradakiSoruyuEzmez()
+    {
+        var w = await SeedAsync();
+        var id = await SendAsync(w, w.Company);
+        var inbox = await Service().QueueAsync(w.Owner, w.Company, Ct);   // A kuyruğu açtı
+        var row = Assert.Single(inbox!.Waiting);
+
+        await Service().AskAsync(w.Staff, id, "Hangi araca ait?", row.Version, Ct);   // B soru sordu
+        var result = await Service().ApproveAsync(w.Owner, w.Company, [(id, row.Version)], Ct);
+
+        Assert.Equal(0, result.Approved);
+        Assert.Equal(1, result.Skipped);
+        var now = await Service().GetAsync(w.Owner, id, Ct);
+        Assert.Equal(DocStatus.Question, now!.Document.Status);
+        Assert.Equal("Hangi araca ait?", now.Document.Note);
+    }
+
+    [Fact]
+    public async Task TopluOnayYalnizGonderilmisBelgeyi()
+    {
+        var w = await SeedAsync();
+        var id = await SendAsync(w, w.Company);
+        var v = await VersionAsync(w, id);
+        await Service().AskAsync(w.Owner, id, "Fatura var mı?", v, Ct);
+        var asked = await VersionAsync(w, id);
+
+        var result = await Service().ApproveAsync(w.Owner, w.Company, [(id, asked)], Ct);   // güncel sürümle bile
+
+        Assert.Equal(0, result.Approved);
+        Assert.Equal(DocStatus.Question, (await Service().GetAsync(w.Owner, id, Ct))!.Document.Status);
+    }
+
+    [Fact]
+    public async Task SoruSorulanBelgeAyriListedeNotuyla()
+    {
+        var w = await SeedAsync();
+        var id = await SendAsync(w, w.Company);
+        var view = await Service().GetAsync(w.Owner, id, Ct);
+
+        await Assert.ThrowsAsync<DomainException>(() => Service().AskAsync(w.Owner, id, "   ", view!.Version, Ct));
+        await Service().AskAsync(w.Owner, id, "Bu yemek kimle yendi?", view!.Version, Ct);
+
+        var inbox = await Service().QueueAsync(w.Owner, w.Company, Ct);
+        Assert.Empty(inbox!.Waiting);
+        Assert.Equal("Bu yemek kimle yendi?", Assert.Single(inbox.Questions).Note);
+    }
+
+    [Fact]
+    public async Task IkiMusavirAyniAndaKararVeremez()
+    {
+        var w = await SeedAsync();
+        var id = await SendAsync(w, w.Company);
+        var opened = await Service().GetAsync(w.Owner, id, Ct);   // ikisi de aynı sürümü açtı
+
+        await Service().ApproveOneAsync(w.Staff, id, opened!.Version, Ct);
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            Service().RejectAsync(w.Owner, id, "Okunmuyor", opened.Version, Ct));
+
+        Assert.StartsWith("Belge bu arada başka biri tarafından değiştirildi.", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(DocStatus.Approved, (await Service().GetAsync(w.Owner, id, Ct))!.Document.Status);
+    }
+
+    [Fact]
+    public async Task EskiSayfadanVerilenKararAradakiSoruyuEzmez()
+    {
+        var w = await SeedAsync();
+        var id = await SendAsync(w, w.Company);
+        var opened = await Service().GetAsync(w.Owner, id, Ct);
+
+        await Service().AskAsync(w.Staff, id, "Fatura var mı?", opened!.Version, Ct);
+        // Soru → ret geçişi kurala uygun; yalnız sürüm denetimi durdurur.
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            Service().RejectAsync(w.Owner, id, "Okunmuyor", opened.Version, Ct));
+
+        Assert.StartsWith("Belge bu arada", ex.Message, StringComparison.Ordinal);
+        var now = await Service().GetAsync(w.Owner, id, Ct);
+        Assert.Equal(DocStatus.Question, now!.Document.Status);
+        Assert.Equal("Fatura var mı?", now.Document.Note);
+    }
+
+    [Fact]
+    public async Task MukerrerBelgeKuyruktaHataVerir()
+    {
+        var w = await SeedAsync();
+        var data = Data(number: "0042");
+        await SendAsync(w, w.Company, data);
+        await SendAsync(w, w.Company, data);
+
+        var inbox = await Service().QueueAsync(w.Owner, w.Company, Ct);
+
+        Assert.All(inbox!.Waiting, r => Assert.Equal(new Issue(Level.Error, "Mükerrer olabilir"), r.Headline));
+        Assert.All(inbox.Waiting, r => Assert.False(r.Ready));
+    }
+}

@@ -1,10 +1,10 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Identity;
 
-namespace Mizan.Web.Account;
+namespace Mizan.Infrastructure.Identity;
 
 /// <summary>Identity hata iletileri Türkçe. Kullanıcı adı e-postadır; ikisi aynı iletiyi verir.</summary>
-internal sealed class TurkishIdentityErrors : IdentityErrorDescriber
+public sealed class TurkishIdentityErrors : IdentityErrorDescriber
 {
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
 

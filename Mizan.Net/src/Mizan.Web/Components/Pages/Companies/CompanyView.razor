@@ -3,6 +3,7 @@
 @inherits AppPage
 @inject CompanyService Companies
 @inject NavigationManager Nav
+@inject IWebHostEnvironment Env
 
 @if (company is not null)
 {
@@ -14,10 +15,13 @@
             <h1>@company.Name</h1>
             <p class="muted">@Labels.Of(company.BookType) · <span class="num">@company.TaxId</span></p>
         </div>
-        @if (company.CanEdit)
-        {
-            <a class="btn-secondary" href="/firmalar/@company.Id/duzenle">Düzenle</a>
-        }
+        <div class="actions">
+            @if (company.CanEdit)
+            {
+                <a class="btn-primary btn-inline" href="/firmalar/@company.Id/kuyruk">Onay kuyruğu</a>
+                <a class="btn-secondary" href="/firmalar/@company.Id/duzenle">Düzenle</a>
+            }
+        </div>
     </div>
 
     <section class="card">
@@ -33,6 +37,15 @@
             <dt>Eklenme</dt><dd>@company.CreatedAt.ToOffset(TurkeyOffset).ToString("d MMMM yyyy", Tr)</dd>
         </dl>
     </section>
+
+    @if (Env.IsDevelopment())
+    {
+        <form method="post" action="@DemoPath" class="dev-box">
+            <AntiforgeryToken />
+            <span>Geliştirme ortamı: mobil uygulama bağlanana kadar kuyruğu denemek için</span>
+            <button type="submit" class="btn-secondary">Örnek belgeler gönder</button>
+        </form>
+    }
 }
 
 @code {
@@ -47,6 +60,8 @@
         company = await Companies.GetAsync(await UserIdAsync(), Id, Aborted);
         if (company is null) Nav.NotFound();
     }
+
+    private string DemoPath => Mizan.Web.Development.DemoDocuments.Path.Replace("{companyId:guid}", Id.ToString(), StringComparison.Ordinal);
 
     private static string Or(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
 }
