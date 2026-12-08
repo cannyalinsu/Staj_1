@@ -2,13 +2,18 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kDebugMode, kIsWeb, kReleaseMode;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 /// Mizan sunucusunun adresi derlemede verilir: `--dart-define=MIZAN_API=https://api.ornek.com`.
-/// Boşsa uygulama Firebase ile çalışır.
-const apiBaseUrl = String.fromEnvironment('MIZAN_API');
+/// Verilmezse hata ayıklama derlemesinde Android emülatörü bilgisayardaki sunucuya bağlanır (10.0.2.2 =
+/// bilgisayarın localhost'u, `Mizan.Api` http profili). Adres yoksa uygulama yalnız hesapsız (bu telefonda) açılır.
+final String apiBaseUrl = _definedApi.isNotEmpty
+    ? _definedApi
+    : (kDebugMode && !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? 'http://10.0.2.2:5255' : '');
+
+const _definedApi = String.fromEnvironment('MIZAN_API');
 
 /// Sunucunun reddettiği ya da ulaşılamayan istek; [message] kullanıcıya gösterilir.
 class ApiException implements Exception {

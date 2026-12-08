@@ -1,6 +1,4 @@
-import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mizan/data/services/firestore_store.dart';
 import 'package:mizan/data/services/ledger_store.dart';
 import 'package:mizan/data/services/sqlite_store.dart';
 import 'package:mizan/domain/models/asset.dart';
@@ -44,41 +42,6 @@ void main() {
     await fill(s);
     await s.deleteCompany('c1');
     expect(await left(s), unorderedEquals(['firma c2', 'belge c2', 'demirbaş c2', 'employees c2', 'moves c2']));
-    await s.close();
-  });
-
-  test('bulut: firma silinince alt koleksiyonlar ve görseller de silinir', () async {
-    final db = FakeFirebaseFirestore();
-    final s = FirestoreStore('u1', db: db);
-    await fill(s);
-    await db.doc('companies/c1/docs/doc-c1/files/image').set({'data': 'x'});
-    await pumpEventQueue();
-    await s.deleteCompany('c1');
-    await pumpEventQueue();
-
-    Future<int> count(String path) async => (await db.collection(path).get()).size;
-    expect((await db.doc('companies/c1').get()).exists, isFalse);
-    for (final sub in ['docs', 'assets', 'employees', 'moves', 'docs/doc-c1/files']) {
-      expect(await count('companies/c1/$sub'), 0, reason: 'companies/c1/$sub kalmamalı');
-      if (!sub.contains('/')) expect(await count('companies/c2/$sub'), 1, reason: 'öbür firmaya dokunulmamalı');
-    }
-    expect(await left(s), unorderedEquals(['firma c2', 'belge c2', 'demirbaş c2', 'employees c2', 'moves c2']));
-    await s.close();
-  });
-
-  test('bulut: sunucu silmeyi reddederse hata verir (çağıran telefondaki dosyaları silmez)', () async {
-    const rules = '''
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{u} { allow read, write: if true; }
-    match /companies/{c} { allow read, update: if true; }
-    match /companies/{c}/{sub}/{id} { allow read, write: if true; }
-  }
-}''';
-    final s = FirestoreStore('u1', db: FakeFirebaseFirestore(securityRules: rules, authObject: Stream.value({'uid': 'u1'})));
-    await fill(s);
-    await pumpEventQueue();
-    await expectLater(s.deleteCompany('c1'), throwsA(anything));
     await s.close();
   });
 }

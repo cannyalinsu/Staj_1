@@ -8,7 +8,6 @@ import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/doc_list.dart';
 import '../../../core/widgets/parts.dart';
 import '../../doc/views/doc_screen.dart';
-import '../../../../data/services/firestore_store.dart';
 import '../../books/views/books_screen.dart';
 import '../../start/views/company_form_screen.dart';
 import '../../start/views/invite_sheets.dart';

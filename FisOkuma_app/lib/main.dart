@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import 'data/repositories/ledger.dart';
@@ -8,13 +7,11 @@ import 'data/services/api_auth.dart';
 import 'data/services/api_client.dart';
 import 'data/services/api_store.dart';
 import 'data/services/auth_service.dart';
-import 'data/services/cloud_init.dart';
 import 'data/services/db_setup.dart';
 import 'data/services/pdf_service.dart' show clearShared;
 import 'data/services/reminder_service.dart';
 import 'data/services/scan_service.dart';
 import 'data/services/sqlite_store.dart';
-import 'data/services/update_check.dart';
 import 'ui/app.dart';
 import 'ui/core/error_handling.dart';
 
@@ -22,11 +19,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   installErrorHandlers(userMessage: (e) => e is ApiException ? e.message : null);
   setupDatabase();
-  // MIZAN_API verildiyse hesaplar Mizan sunucusunda; verilmediyse Firebase.
+  // Hesaplar Mizan sunucusunda (MIZAN_API); adres yoksa yalnız hesapsız kip.
   // Web'de jeton kalıcı saklanmaz (tarayıcı deposu betiklere açık): her açılışta giriş istenir.
   final api = apiBaseUrl.isEmpty ? null : ApiClient(apiBaseUrl, kIsWeb ? MemorySessionVault() : SecureSessionVault());
   await api?.restore();
-  final auth = api != null ? ApiAuth(api) : await tryCloud<AuthService>(initCloud, FirebaseAuthService.new);
+  final AuthService? auth = api != null ? ApiAuth(api) : null;
   final local = await SqliteStore.open();
   final ledger = Ledger(local, auth, cloudStore: api == null ? null : (u) => ApiStore(api, local, u.uid));
   // Oturum başka cihazdan kapatıldıysa (çıkış, şifre değişikliği) bu cihaz da yerel kipe döner.
@@ -52,14 +49,8 @@ Future<void> main() async {
   // Kayda bağlanmamış görüntüleri temizle (yalnız yerel kipte). Bulut kipinde görsel, sunucu kabul edince
   // telefondan silinir; kalan dosya buluta ulaşmamış olabilir, silinmez.
   if (!ledger.cloud) scan.sweep(ledger.keptImages);
-  // Zorunlu güncelleme denetimi açılışı bekletmez; sonuç gelince gerekiyorsa ekran değişir.
+  // Zorunlu güncelleme ekranı: sunucuda sürüm denetimi eklenince doldurulacak (eski denetim Firebase'deydi).
   final update = ValueNotifier(false);
-  // Web her açılışta son sürümü yükler.
-  if (auth is FirebaseAuthService && !kIsWeb) {
-    PackageInfo.fromPlatform()
-        .then((i) => checkUpdate(int.tryParse(i.buildNumber) ?? 0))
-        .then((v) => update.value = v, onError: (Object _) {});
-  }
   runApp(
     MultiProvider(
       providers: [

@@ -1,7 +1,7 @@
 /// KVKK 10. madde aydınlatma metni (taslak). Köşeli parantezli alanlar yayından önce doldurulmalı ve
 /// metin bir hukukçuya onaylatılmalı; test/privacy_test.dart'taki "yayın kapısı" testi o zaman açılır.
 /// Aynı metin Play Store için gizlilik politikası adresinde de yayımlanmalı.
-const privacySections = <(String, String)>[
+const _base = <(String, String)>[
   (
     'Veri sorumlusu',
     'Mizan uygulamasını sunan [Şirket unvanı], [adres] ("biz"), 6698 sayılı Kişisel Verilerin Korunması Kanunu '
@@ -31,12 +31,7 @@ const privacySections = <(String, String)>[
   ),
   (
     'Kimlere aktarılır',
-    'Hesapla kullanımda veriler, hizmet sağlayıcımız Google\'ın Firebase altyapısında saklanır. Belgeler '
-        'Avrupa Birliği\'ndeki veri merkezlerinde (eur3) tutulur; giriş bilgileri (e-posta) Google tarafından ABD dahil '
-        'yurt dışında işlenebilir. Bu yurt dışı aktarım KVKK 9. madde uyarınca standart sözleşmeyle yapılır. '
-        'Firma kayıtlarını yalnız firmanın kullanıcıları ve bağladığı müşavir görür. Dışa aktarılan dosyalar '
-        '(CSV, PDF, XML) yalnız senin seçtiğin kişi ve uygulamalarla paylaşılır. Veriler reklam ya da yapay zekâ '
-        'eğitimi için kullanılmaz, satılmaz.',
+    '', // sunucu metni aşağıda
   ),
   (
     'Saklama süresi',
@@ -55,10 +50,10 @@ const privacySections = <(String, String)>[
   ),
 ];
 
-/// Mizan sunucusuna bağlı kipte (`MIZAN_API`) metin: veriler Firebase'de değil müşavirin kullandığı Mizan
-/// sunucusunda. Barındırma yeri yayından önce doldurulmalı (yurt dışındaysa 9. madde paragrafı eklenir).
-final serverPrivacySections = <(String, String)>[
-  for (final (title, body) in privacySections)
+/// Metin: hesaplı kullanımda veriler müşavirin kullandığı Mizan sunucusunda. Barındırma yeri yayından önce
+/// doldurulmalı (yurt dışındaysa 9. madde paragrafı eklenir).
+final privacySections = <(String, String)>[
+  for (final (title, body) in _base)
     switch (title) {
       'Hangi verileri işliyoruz' => (
         title,
@@ -89,6 +84,3 @@ final serverPrivacySections = <(String, String)>[
       _ => (title, body),
     },
 ];
-
-/// Uygulamanın çalıştığı kipe göre metin.
-List<(String, String)> privacySectionsFor({required bool server}) => server ? serverPrivacySections : privacySections;

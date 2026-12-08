@@ -7,15 +7,12 @@ kullanılacak kontrol listesi: [../GUVENLIK_VE_TEST_REHBERI.md](../GUVENLIK_VE_T
 
 | Ne | Komut |
 |---|---|
-| Birim ve widget testleri (167 test, 1 bilerek atlanıyor) | `flutter test` |
+| Birim ve widget testleri (1 bilerek atlanıyor) | `flutter test` |
+| Emülatörde .NET sunucusuyla | `Mizan.Net`'te `docker compose up -d` ve `dotnet run --project src/Mizan.Api --launch-profile http`, sonra `flutter run` (debug derlemesi emülatörde `http://10.0.2.2:5255`'e bağlanır; başka adres için `--dart-define=MIZAN_API=...`) |
 | Fiş/fatura okuma, cihazda (6 belge × 3) | `python tool/make_fixtures.py <geçici klasör>` (Pillow, qrcode gerekir), sonra `flutter test integration_test/scan_test.dart -d <cihaz>` |
 | Gerçek fiş fotoğrafları, cihazda (Commons, 2 belge × 3) | `python tool/real_fixtures.py`, sonra `flutter test integration_test/real_scan_test.dart -d <cihaz>` |
 | İnternet veri seti, 30 fiş/fatura (Commons + CORD) | `python tool/receipts_dataset.py download`, `embed`, cihaz testi `integration_test/dataset_ocr_test.dart`, `collect`, sonra `flutter test test/dataset_test.dart` (ayrıntı betiğin başında) |
-| Web müşavir masası (örnek verilerle) | `flutter build web`, `build/web` klasörünü yerelde sun (ör. `python -m http.server`); bulut için derlemeye `--dart-define=FIREBASE_WEB_APP_ID=... --dart-define=FIREBASE_WEB_API_KEY=...` |
-| Çıkışta önbellek ve dosya temizliği, cihazda gerçek Firebase | `flutter test integration_test/signout_test.dart -d <cihaz>` |
-| Firma ve hesap silme, canlı kurallarla | `flutter test integration_test/account_delete_test.dart -d <cihaz>` |
-| Kural saldırı denemesi (58 durum) | `MIZAN_TEST_PASSWORD=... node tool/rules_attack.mjs android/app/google-services.json` |
-| Kuralları yükleme | `firebase deploy --only firestore:rules` |
+| Web müşavir masası (örnek verilerle) | `flutter build web`, `build/web` klasörünü yerelde sun (ör. `python -m http.server`) |
 
 Notlar:
 - `integration_test/fixtures.g.dart` ve `real.g.dart` üretilen dosyalardır, git dışındadır (gerçek fotoğraflar CC BY-SA 4.0).
@@ -84,23 +81,14 @@ Bilerek bırakılan riskler:
 - Önbellek silinemezse yalnız loga yazılıyor.
 - App Check açılamazsa yalnız loga yazılıyor.
 - OCR'da ondalık birleştirme nadiren yanlış birleştirme yapabilir.
-- Kurallar için emülatör test takımı yok; yerine canlı saldırı betiği var.
 - OCR aynı fişin farklı kodlanmış kopyasında rakam değiştirebiliyor (10.09 → 19.09). Fiş iki kez okunuyor (ikincisi 1,5 kat büyütülmüş kopya), farklı çıkan alan "kontrol et" oluyor; okuma süresi yaklaşık iki katı. Çok büyük fotoğraflarda ikinci kopya küçültülüyor, bu dal veri setinde ölçülmedi.
 
 ## Açık işler (yayından önce)
 
-- **Firebase konsolu:**
-  - App Check'i zorunlu yap (önce debug jetonu).
-  - API anahtarını SHA-1 imzasıyla sınırla.
-  - E-posta numaralandırma korumasını aç.
-  - Blaze plan, bütçe uyarısı ve PITR yedeğini kur.
 - **Hukuk:**
   - `lib/domain/privacy_text.dart` dosyasındaki köşeli parantezli alanları doldur.
   - Metni avukata onaylat, sonra `test/privacy_test.dart` içindeki yayın kapısı testini aç.
-  - Yurt dışı aktarım için standart sözleşme ve Kurul'a bildirim.
 - **Play:** gizlilik politikası ve hesap silme web adresleri, kademeli yayın.
 - **Doğruluk:** müşavirin elle hesapladığı gerçek bordro, KDV-1 ve yevmiye örnekleri test olarak eklenecek. Mevcut testler yanlış oranı yakalamaz.
 - **Aktarım şablonu:** "Fiş aktarımı" biçimi yaygın bir muhasebe programının Excel Veri Aktarımı yardım sayfasından tahmin edildi (alanlar, `;` ayraç, Fiş No + Fiş Tarihi gruplama, dosya başına 50 fiş, fiş başına 400 satır, Windows-1254). Gerçek programda "Şablon indir" ile alınan dosyayla karşılaştırılmalı; farklıysa müşavir "Dosya biçimi" ekranından düzeltir (`test/export_test.dart`, `test/export_layout_screen_test.dart`).
 - **Hatırlatmalar:** telefonda kurulur (sunucu yok), sayılar uygulamanın son açıldığı andaki durumdur; 7 günden uzak hatırlatmada sayı yazılmaz. Android pil tasarrufu için bildirim 10.00–11.00 arasında düşer. Resmî tatil kaymaları hesaba katılmaz (`test/reminders_test.dart`).
-- **Web paneli:** Firebase konsolunda projeye web uygulaması eklenmeli, verdiği `appId` ve `apiKey` derlemeye verilmeli (bkz. `lib/data/services/cloud_init.dart`). Yayın adresi Authentication > Yetkili alan adlarına eklenmeli. App Check zorunlu yapılmadan önce web için reCAPTCHA anahtarı eklenmeli, yoksa web bloklanır. Web'de fiş tarama yok; yalnız müşavir rolü açılır.
-- **Temizlik:** ilk kırmızı canlı denemelerden kalan geçici test hesapları ve firmalar (mizan-test.dev) konsoldan silinmeli.

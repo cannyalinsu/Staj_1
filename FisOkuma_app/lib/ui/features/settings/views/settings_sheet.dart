@@ -9,7 +9,6 @@ import '../../../core/themes/app_theme.dart';
 import '../../start/views/company_form_screen.dart';
 import '../../start/views/invite_sheets.dart';
 import '../../start/views/welcome_screen.dart' show LeftoverPanel;
-import '../../../../data/services/firestore_store.dart';
 import 'privacy_screen.dart';
 
 Future<void> showSettings(BuildContext context) =>

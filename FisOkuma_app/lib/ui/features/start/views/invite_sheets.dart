@@ -5,7 +5,6 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../../domain/ids.dart';
 import '../../../../data/repositories/ledger.dart';
-import '../../../../data/services/firestore_store.dart';
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/fields.dart';
 
