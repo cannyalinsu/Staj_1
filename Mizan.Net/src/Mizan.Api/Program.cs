@@ -99,6 +99,7 @@ var secured = api.MapGroup("").RequireAuthorization().AddEndpointFilter(async (c
         : await next(ctx).ConfigureAwait(false);
 });
 secured.MapMeApi();
+secured.MapOfficeApi();
 secured.MapDocumentApi();
 secured.MapRecordApi();
 

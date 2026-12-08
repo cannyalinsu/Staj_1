@@ -16,7 +16,7 @@ public static class MeApi
             if (user is null) return Results.Unauthorized();
             var rows = await companies.ListAsync(user.Id, null, http.RequestAborted).ConfigureAwait(false);
             return Results.Ok(new MeResponse(user.Id, user.DisplayName, user.Email ?? "",
-                [.. rows.Select(r => new CompanyDto(r.Id, r.Name, r.TaxId, r.BookType, r.Role, r.HasCar, r.Address, r.TaxOffice, r.OfficeName))]));
+                [.. rows.Select(r => new CompanyDto(r.Id, r.Name, r.TaxId, r.BookType, r.Role, r.HasCar, r.Address, r.TaxOffice, r.OfficeName, r.Version))]));
         });
 
         // Mükellef kodu firmaya, çalışan kodu büroya katar (web /katil ile aynı).
@@ -45,14 +45,21 @@ public static class MeApi
             return TypedResults.Ok(new CompanyCreated(id));
         }).RequireRateLimiting(RecordApi.RateLimitPolicy);
 
-        // Firma düzenleme: büro sahibi ve atanmış çalışan (VKN'yi yalnız sahip). Mobil sürüm tutmaz; son yazan kazanır.
+        // Firma düzenleme: büro sahibi ve atanmış çalışan (VKN'yi yalnız sahip). Sürüm zorunlu: başkasının
+        // arada yaptığı değişikliğin üstüne yazılmaz.
         api.MapPut("/firmalar/{companyId:guid}", async (Guid companyId, CompanyRequest request, ClaimsPrincipal principal,
             CompanyService companies, HttpContext http) =>
         {
-            var userId = principal.UserId();
-            var current = await companies.GetAsync(userId, companyId, http.RequestAborted).ConfigureAwait(false)
-                ?? throw new CompanyNotFoundException();
-            await companies.UpdateAsync(userId, companyId, Input(request), current.Version, http.RequestAborted).ConfigureAwait(false);
+            var version = request.Version ?? throw new DomainException("Firmanın sürümü eksik; listeyi yenileyip tekrar deneyin.");
+            await companies.UpdateAsync(principal.UserId(), companyId, Input(request), version, http.RequestAborted).ConfigureAwait(false);
+            return TypedResults.NoContent();
+        }).RequireRateLimiting(RecordApi.RateLimitPolicy);
+
+        // Firma silme: yalnız büro sahibi, yalnız belgesiz ve kayıtsız firma (CompanyService denetler).
+        api.MapDelete("/firmalar/{companyId:guid}", async (Guid companyId, uint surum, ClaimsPrincipal principal,
+            CompanyService companies, HttpContext http) =>
+        {
+            await companies.DeleteAsync(principal.UserId(), companyId, surum, http.RequestAborted).ConfigureAwait(false);
             return TypedResults.NoContent();
         }).RequireRateLimiting(RecordApi.RateLimitPolicy);
 

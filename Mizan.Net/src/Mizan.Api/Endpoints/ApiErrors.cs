@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Mizan.Domain;
 using Mizan.Infrastructure.Companies;
 using Mizan.Infrastructure.Documents;
+using Mizan.Infrastructure.Offices;
 
 namespace Mizan.Api.Endpoints;
 
@@ -16,7 +17,7 @@ internal sealed class ApiErrors(IProblemDetailsService problems) : IExceptionHan
         var (status, title, detail) = exception switch
         {
             DomainException ex => (StatusCodes.Status400BadRequest, "İşlem yapılamadı", ex.Message),
-            CompanyNotFoundException or DocumentNotFoundException => (StatusCodes.Status404NotFound, "Bulunamadı", null),
+            CompanyNotFoundException or DocumentNotFoundException or OfficeNotFoundException => (StatusCodes.Status404NotFound, "Bulunamadı", null),
             _ => (0, null, null),
         };
         if (status == 0) return false;

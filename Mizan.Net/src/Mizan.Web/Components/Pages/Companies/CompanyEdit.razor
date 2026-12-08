@@ -20,12 +20,33 @@
         <CompanyForm FormName="firma-duzenle" SubmitText="Kaydet" CancelHref="@($"/firmalar/{company.Id}")"
                      Initial="initial" Error="@error" OnSubmit="SaveAsync" />
     }
+
+    @if (company.Role == CompanyRole.OfficeOwner)
+    {
+        <form method="post" @formname="firma-sil" @onsubmit="DeleteAsync" class="card">
+            <AntiforgeryToken />
+            <h2>Firmayı sil</h2>
+            <p class="muted">Yalnız belgesi, kaydı (demirbaş, personel, cari) ve bağlı mükellefi olmayan firma silinir; örneğin yanlış açılan firma.
+                Çalışan atamaları ve kullanılmamış davet kodları da gider.</p>
+            @if (deleteError is not null)
+            {
+                <div class="alert" role="alert">@deleteError</div>
+            }
+            <input type="hidden" name="DeleteVersion" value="@company.Version" />
+            <label><input type="checkbox" name="DeleteConfirm" value="true" required /> Silmek istediğimi onaylıyorum</label>
+            <div class="danger-zone"><button type="submit" class="btn-danger">Firmayı sil</button></div>
+        </form>
+    }
 }
 
 @code {
     private CompanyDetail? company;
     private CompanyForm.CompanyFormModel? initial;
     private string? error;
+    private string? deleteError;
+
+    [SupplyParameterFromForm(FormName = "firma-sil")] private uint? DeleteVersion { get; set; }
+    [SupplyParameterFromForm(FormName = "firma-sil")] private bool DeleteConfirm { get; set; }
 
     [Parameter] public Guid Id { get; set; }
 
@@ -58,6 +79,28 @@
         catch (DomainException ex)
         {
             error = ex.Message;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (!DeleteConfirm || DeleteVersion is not { } version)
+        {
+            deleteError = "Silmek için onay kutusunu işaretleyin.";
+            return;
+        }
+        try
+        {
+            await Companies.DeleteAsync(await UserIdAsync(), Id, version, Aborted);
+            Nav.NavigateTo("/firmalar?silindi=1");
+        }
+        catch (CompanyNotFoundException)
+        {
+            Nav.NotFound();
+        }
+        catch (DomainException ex)
+        {
+            deleteError = ex.Message;
         }
     }
 }

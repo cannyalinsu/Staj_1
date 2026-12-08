@@ -13,6 +13,7 @@ import '../../start/views/company_form_screen.dart';
 import '../../start/views/invite_sheets.dart';
 import '../view_models/queue_view_model.dart';
 import 'export_screen.dart';
+import 'team_screen.dart';
 
 /// Müşavirin bir mükellef için kontrol kuyruğu.
 class QueueScreen extends StatefulWidget {
@@ -66,12 +67,14 @@ class _QueueScreenState extends State<QueueScreen> {
                       0 => _push(BooksScreen(companyId: widget.companyId)),
                       1 => _push(ExportScreen(companyId: widget.companyId)),
                       2 => showInvite(context, widget.companyId, InviteRole.member),
+                      4 => showCompanyStaff(context, widget.companyId),
                       _ => _push(CompanyFormScreen(company: _vm.company)),
                     },
                     itemBuilder: (_) => [
                       const PopupMenuItem(value: 0, child: Text('Defter ve beyanlar')),
                       const PopupMenuItem(value: 1, child: Text('Onaylılar ve aktarım')),
                       if (context.read<Ledger>().cloud) const PopupMenuItem(value: 2, child: Text('Mükellefi davet et')),
+                      if (context.read<Ledger>().isOfficeOwner(widget.companyId)) const PopupMenuItem(value: 4, child: Text('Çalışan ata')),
                       const PopupMenuItem(value: 3, child: Text('Firma bilgisi')),
                     ],
                   ),
@@ -83,7 +86,9 @@ class _QueueScreenState extends State<QueueScreen> {
                     padding: const EdgeInsets.fromLTRB(28, 0, 16, 4),
                     child: Row(
                       children: [
-                        Expanded(child: Text('${queue.length} BELGE', style: AppText.label.copyWith(color: p.muted, fontSize: 13))),
+                        Expanded(
+                          child: Text('${queue.length} BELGE', style: AppText.label.copyWith(color: p.muted, fontSize: 13)),
+                        ),
                         if (ready > 0)
                           TextButton(
                             onPressed: _vm.selectReady,
@@ -121,15 +126,23 @@ class _QueueScreenState extends State<QueueScreen> {
                     onPressed: _approve,
                     top: Row(
                       children: [
-                        Expanded(child: Text('Seçilen toplam', style: AppText.body.copyWith(color: p.ink2))),
+                        Expanded(
+                          child: Text('Seçilen toplam', style: AppText.body.copyWith(color: p.ink2)),
+                        ),
                         Text(tl(_vm.selectedTotal), style: AppText.amount.copyWith(color: p.ink)),
                       ],
                     ),
                   )
                 else if (queue.isEmpty)
-                  BottomBar(label: 'Aktarıma geç', onPressed: () => _push(ExportScreen(companyId: widget.companyId)))
+                  BottomBar(
+                    label: 'Aktarıma geç',
+                    onPressed: () => _push(ExportScreen(companyId: widget.companyId)),
+                  )
                 else
-                  BottomBar(label: 'İlk belgeden başla', onPressed: () => _push(DocScreen(doc: queue.first))),
+                  BottomBar(
+                    label: 'İlk belgeden başla',
+                    onPressed: () => _push(DocScreen(doc: queue.first)),
+                  ),
               ],
             ),
           ),
@@ -138,4 +151,3 @@ class _QueueScreenState extends State<QueueScreen> {
     );
   }
 }
-

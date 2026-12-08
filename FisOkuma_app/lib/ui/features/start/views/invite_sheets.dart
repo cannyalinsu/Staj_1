@@ -5,21 +5,19 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../../domain/ids.dart';
 import '../../../../data/repositories/ledger.dart';
+import '../../../../data/services/api_client.dart' show ApiException;
 import '../../../core/themes/app_theme.dart';
 import '../../../core/widgets/fields.dart';
 
-/// Davet kodu üretip gösterir. [role] kodu kimin kullanacağı.
+/// Davet kodu üretip gösterir. [role] kodu kimin kullanacağı; [InviteRole.staff] için [companyId] büronun kimliği.
 Future<void> showInvite(BuildContext context, String companyId, InviteRole role) => showModalBottomSheet<void>(
   context: context,
   builder: (_) => _InviteSheet(companyId: companyId, role: role),
 );
 
 /// Kod girip firmaya katılır. Başarılıysa true.
-Future<bool?> showJoin(BuildContext context) => showModalBottomSheet<bool>(
-  context: context,
-  isScrollControlled: true,
-  builder: (_) => const _JoinSheet(),
-);
+Future<bool?> showJoin(BuildContext context) =>
+    showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (_) => const _JoinSheet());
 
 class _InviteSheet extends StatefulWidget {
   const _InviteSheet({required this.companyId, required this.role});
@@ -36,7 +34,14 @@ class _InviteSheetState extends State<_InviteSheet> {
   @override
   Widget build(BuildContext context) {
     final p = MizanPalette.of(context);
-    final forAdvisor = widget.role == InviteRole.advisor;
+    final (title, text) = switch (widget.role) {
+      InviteRole.advisor => ('Müşavirini bağla', 'Bu kodu müşavirine ver. Mizan\'da "Mükellefin kodunu gir" ile firmanı üstlenir.'),
+      InviteRole.member => ('Mükellefi davet et', 'Bu kodu mükellefe ver. Mizan\'da hesap açıp "Müşavirimin kodunu gir" ile katılır.'),
+      InviteRole.staff => (
+        'Çalışan davet et',
+        'Bu kodu çalışanına ver. Mizan\'da bu kodla hesap açar (hesabı varsa kodu girer) ve büroya katılır.',
+      ),
+    };
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(28, 0, 28, 20),
@@ -48,28 +53,42 @@ class _InviteSheetState extends State<_InviteSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(forAdvisor ? 'Müşavirini bağla' : 'Mükellefi davet et',
-                    textAlign: TextAlign.center, style: AppText.title.copyWith(color: p.ink, fontSize: 19)),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: AppText.title.copyWith(color: p.ink, fontSize: 19),
+                ),
                 const SizedBox(height: 8),
                 Text(
-                  forAdvisor
-                      ? 'Bu kodu müşavirine ver. Mizan\'da "Mükellefin kodunu gir" ile firmanı üstlenir.'
-                      : 'Bu kodu mükellefe ver. Mizan\'da hesap açıp "Müşavirimin kodunu gir" ile katılır.',
+                  text,
                   textAlign: TextAlign.center,
                   style: AppText.body.copyWith(color: p.ink2),
                 ),
                 const SizedBox(height: 18),
                 if (s.hasError)
-                  Text('Kod üretilemedi. İnternet bağlantısını kontrol et.', textAlign: TextAlign.center, style: AppText.body.copyWith(color: p.err))
+                  Text(
+                    switch (s.error) {
+                      final ApiException e => e.message,
+                      _ => 'Kod üretilemedi. İnternet bağlantısını kontrol et.',
+                    },
+                    textAlign: TextAlign.center,
+                    style: AppText.body.copyWith(color: p.err),
+                  )
                 else if (code == null)
-                  Center(child: SizedBox.square(dimension: 28, child: CircularProgressIndicator(strokeWidth: 3, color: p.accent)))
+                  Center(
+                    child: SizedBox.square(dimension: 28, child: CircularProgressIndicator(strokeWidth: 3, color: p.accent)),
+                  )
                 else ...[
                   SelectableText(
                     code,
                     textAlign: TextAlign.center,
                     style: AppText.big.copyWith(color: p.ink, fontSize: 38, letterSpacing: 6),
                   ),
-                  Text('7 gün geçerli', textAlign: TextAlign.center, style: AppText.reason.copyWith(color: p.muted)),
+                  Text(
+                    '7 gün geçerli',
+                    textAlign: TextAlign.center,
+                    style: AppText.reason.copyWith(color: p.muted),
+                  ),
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -152,8 +171,11 @@ class _JoinSheetState extends State<_JoinSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(advisor ? 'Mükellefin kodunu gir' : 'Müşavirinin kodunu gir',
-              textAlign: TextAlign.center, style: AppText.title.copyWith(color: p.ink, fontSize: 19)),
+          Text(
+            advisor ? 'Mükellefin kodunu gir' : 'Müşavirinin kodunu gir',
+            textAlign: TextAlign.center,
+            style: AppText.title.copyWith(color: p.ink, fontSize: 19),
+          ),
           const SizedBox(height: 8),
           LabeledField(
             label: 'DAVET KODU',

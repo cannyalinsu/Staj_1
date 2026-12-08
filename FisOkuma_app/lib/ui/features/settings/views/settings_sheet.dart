@@ -6,6 +6,7 @@ import '../../../../domain/calendar.dart' show monthNames;
 import '../../../../domain/posting.dart';
 import '../../../../domain/tax_rules.dart';
 import '../../../core/themes/app_theme.dart';
+import '../../advisor/views/team_screen.dart';
 import '../../start/views/company_form_screen.dart';
 import '../../start/views/invite_sheets.dart';
 import '../../start/views/welcome_screen.dart' show LeftoverPanel;
@@ -23,11 +24,13 @@ class _SettingsSheet extends StatelessWidget {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Her şey silinsin mi?'),
-        content: Text([
-          'Firmalar, belgeler ve ayarlar silinir.',
-          if (ledger.leftover case final left?) 'Hesabının gönderilmemiş ${left.count} değişikliği de silinir.',
-          'Bu işlem geri alınamaz.',
-        ].join(' ')),
+        content: Text(
+          [
+            'Firmalar, belgeler ve ayarlar silinir.',
+            if (ledger.leftover case final left?) 'Hesabının gönderilmemiş ${left.count} değişikliği de silinir.',
+            'Bu işlem geri alınamaz.',
+          ].join(' '),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sil')),
@@ -103,10 +106,7 @@ class _SettingsSheet extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             // Demo ya da hesapsız kip açıkken oturum düşerse hoş geldin ekranı görünmez; bekleyenler burada.
-            if (ledger.leftover case final left?) ...[
-              LeftoverPanel(email: left.email, count: left.count),
-              const SizedBox(height: 8),
-            ],
+            if (ledger.leftover case final left?) ...[LeftoverPanel(email: left.email, count: left.count), const SizedBox(height: 8)],
             if (!advisor && ledger.myCompany != null)
               row('Firma bilgisi', '${ledger.myCompany!.name} · ${ledger.myCompany!.bookType.label}', () {
                 Navigator.pop(context);
@@ -122,6 +122,11 @@ class _SettingsSheet extends StatelessWidget {
                 '309',
               ], (v) => PostingConfig(kkegAccount: cfg.kkegAccount, cardAccount: v)),
             ],
+            if (advisor && ledger.api)
+              row('Büro ekibi', 'Çalışan davet et, bürodan çıkar', () {
+                Navigator.pop(context);
+                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const TeamScreen()));
+              }),
             if (ledger.cloud && !advisor && ledger.myCompany != null)
               ledger.myCompany!.advisorUid == null
                   ? row('Müşavirimi bağla', 'Kod üret, müşavirine ver', () {

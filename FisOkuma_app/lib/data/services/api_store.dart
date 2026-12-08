@@ -42,6 +42,9 @@ class ApiStore implements LedgerStore {
 
   List<Company> _companies = [];
   final Map<String, String> _roles = {};
+
+  /// Firmaların sunucudaki sürümü: düzenleme ve silmede gönderilir (başkasının değişikliğinin üstüne yazılmaz).
+  final Map<String, int> _companyVersions = {};
   final Map<String, (Doc, int)> _docs = {};
   bool ready = false;
 
@@ -68,7 +71,10 @@ class ApiStore implements LedgerStore {
   /// Gönderilmemiş değişiklik sayısı: sıradaki belgeler, gönderilecek yan kayıtlar ve yüklenmemiş fiş görüntüleri
   /// (sıradaki belgenin görüntüsü belgeyle birlikte sayılır).
   static int pendingIn(Map<String, String> settings) {
-    final queued = {for (final k in settings.keys) if (k.startsWith(_queued)) k.substring(_queued.length)};
+    final queued = {
+      for (final k in settings.keys)
+        if (k.startsWith(_queued)) k.substring(_queued.length),
+    };
     var n = queued.length;
     for (final MapEntry(:key, :value) in settings.entries) {
       if (key.startsWith(_dirty) && !value.startsWith('red:')) n++;
@@ -81,7 +87,10 @@ class ApiStore implements LedgerStore {
   static ({String email, int count})? leftoverIn(Map<String, String> settings) {
     final count = pendingIn(settings);
     if (count == 0) return null;
-    final owner = switch (settings[_owner]) { final String raw => jsonDecode(raw), null => null };
+    final owner = switch (settings[_owner]) {
+      final String raw => jsonDecode(raw),
+      null => null,
+    };
     return (email: owner is Map && owner['email'] is String ? owner['email'] as String : '', count: count);
   }
 
@@ -96,6 +105,9 @@ class ApiStore implements LedgerStore {
 
   /// İlk eşitleme bitince tamamlanır (başarısız olsa da).
   Future<void> get firstSync => _first;
+
+  /// Kullanıcının bu firmadaki rolü: `officeOwner`, `assignedStaff` ya da `member`.
+  String? roleOf(String companyId) => _roles[companyId];
 
   /// Kullanıcı her firmada mükellef (müşavir değil).
   bool get memberOnly => _roles.isNotEmpty && _roles.values.every((r) => r == 'member');
@@ -180,7 +192,10 @@ class ApiStore implements LedgerStore {
   /// Sahibi belli olmayan bekleyen değişiklik de yabancı sayılır, gönderilmeden silinir.
   Future<void> _adopt() async {
     final local = await _local.settings();
-    final owner = switch (local[_owner]) { final String raw => (jsonDecode(raw) as Map)['uid'], null => null };
+    final owner = switch (local[_owner]) {
+      final String raw => (jsonDecode(raw) as Map)['uid'],
+      null => null,
+    };
     if (owner != uid && (owner != null || pendingIn(local) > 0)) await wipeLocal(_local);
     await _local.setSetting(_owner, jsonEncode({'uid': uid, 'email': _api.session?.email ?? ''}));
   }
@@ -194,6 +209,9 @@ class ApiStore implements LedgerStore {
         _roles
           ..clear()
           ..addAll({for (final c in companies) c['id'] as String: c['role'] as String});
+        _companyVersions
+          ..clear()
+          ..addAll({for (final c in companies) c['id'] as String: (c['version'] as num?)?.toInt() ?? 0});
       }
       _docs.clear();
       if (_cached(local, _cacheDocs, 'rows') case final List rows) {
@@ -221,12 +239,11 @@ class ApiStore implements LedgerStore {
       final q = jsonDecode(queued[key]!) as Map<String, dynamic>;
       final String id;
       try {
-        final created = await _api.call('POST', 'api/firmalar/${q['companyId']}/belgeler', body: {
-          'requestId': requestId,
-          'document': q['document'],
-          'source': q['source'],
-          'submit': q['status'] == DocStatus.sent.name,
-        }) as Map<String, dynamic>;
+        final created = await _api.call(
+          'POST',
+          'api/firmalar/${q['companyId']}/belgeler',
+          body: {'requestId': requestId, 'document': q['document'], 'source': q['source'], 'submit': q['status'] == DocStatus.sent.name},
+        ) as Map<String, dynamic>;
         id = created['id'] as String;
         _sentAs[requestId] = id;
         await _settle(id, requestId, q);
@@ -285,16 +302,24 @@ class ApiStore implements LedgerStore {
   /// Yeni belgeyi (ya da sıradakinin düzeltilmiş hâlini) sıraya koyar.
   Future<void> _enqueue(String requestId, Doc d) async {
     _open();
-    await _local.setSetting('$_queued$requestId', jsonEncode({
-      'companyId': d.companyId,
-      'document': fieldsJson(d),
-      'source': d.source.name,
-      'status': d.status.name,
-      'createdAt': d.createdAt.toUtc().toIso8601String(),
-    }));
+    await _local.setSetting(
+      '$_queued$requestId',
+      jsonEncode({
+        'companyId': d.companyId,
+        'document': fieldsJson(d),
+        'source': d.source.name,
+        'status': d.status.name,
+        'createdAt': d.createdAt.toUtc().toIso8601String(),
+      }),
+    );
     await _setImage(requestId, d.imagePath);
-    _docs[requestId] = (_withImage(_queuedDoc(requestId, jsonDecode((await _local.settings())['$_queued$requestId']!) as Map<String, dynamic>),
-        await _local.settings()), _pending);
+    _docs[requestId] = (
+      _withImage(
+        _queuedDoc(requestId, jsonDecode((await _local.settings())['$_queued$requestId']!) as Map<String, dynamic>),
+        await _local.settings(),
+      ),
+      _pending,
+    );
     _emit();
   }
 
@@ -328,7 +353,7 @@ class ApiStore implements LedgerStore {
     final known = c.id != null && _companies.any((x) => x.id == c.id);
     final String id;
     if (known) {
-      await _api.call('PUT', 'api/firmalar/${c.id}', body: body);
+      await _api.call('PUT', 'api/firmalar/${c.id}', body: {...body, 'version': _companyVersions[c.id] ?? 0});
       id = c.id!;
     } else {
       final r = await _api.call('POST', 'api/firmalar', body: body) as Map<String, dynamic>;
@@ -338,8 +363,49 @@ class ApiStore implements LedgerStore {
     return id;
   }
 
+  /// Yalnız büro sahibi, yalnız belgesi ve yan kaydı olmayan firmayı siler (sunucu denetler, iletisi gösterilir).
   @override
-  Future<void> deleteCompany(String id) => throw const ApiException('Firma müşavirin panelinden silinir.');
+  Future<void> deleteCompany(String id) async {
+    await _api.call('DELETE', 'api/firmalar/$id?surum=${_companyVersions[id] ?? 0}');
+    await _syncAfterWrite();
+  }
+
+  /// Sahibi olunan bürolar ve çalışanları (sahip değilse boş).
+  Future<List<OfficeTeam>> teams() async => [
+    for (final o in (await _api.call('GET', 'api/burolar') as List).cast<Map<String, dynamic>>())
+      OfficeTeam(
+        id: o['id'] as String,
+        name: o['name'] as String,
+        activeInvites: (o['activeInvites'] as num).toInt(),
+        staff: [
+          for (final s in (o['staff'] as List).cast<Map<String, dynamic>>())
+            StaffMember(
+              id: s['id'] as String,
+              name: s['displayName'] as String,
+              email: s['email'] as String,
+              companies: (s['companies'] as num).toInt(),
+            ),
+        ],
+      ),
+  ];
+
+  /// Büro sahibi: çalışan davet kodu üretir (çalışan kodla kayıt olur ya da katılır).
+  Future<String> createStaffInvite(String officeId) async {
+    final r = await _api.call('POST', 'api/burolar/$officeId/davet', body: const <String, Object>{}) as Map<String, dynamic>;
+    return r['code'] as String;
+  }
+
+  /// Çalışanı bürodan çıkarır; firma atamaları da kalkar.
+  Future<void> removeStaff(String officeId, String staffId) => _api.call('DELETE', 'api/burolar/$officeId/calisanlar/$staffId');
+
+  /// Firmanın bürosundaki çalışanlar ve firmaya atanıp atanmadıkları.
+  Future<List<StaffMember>> companyStaff(String companyId) async => [
+    for (final s in (await _api.call('GET', 'api/firmalar/$companyId/calisanlar') as List).cast<Map<String, dynamic>>())
+      StaffMember(id: s['id'] as String, name: s['displayName'] as String, email: s['email'] as String, assigned: s['assigned'] as bool),
+  ];
+
+  Future<void> setAssignment(String companyId, String staffId, {required bool assigned}) =>
+      _api.call('PUT', 'api/firmalar/$companyId/calisanlar/$staffId', body: {'assigned': assigned});
 
   @override
   Future<List<Doc>> docs() async => [for (final (d, _) in _docs.values) d];
@@ -359,12 +425,11 @@ class ApiStore implements LedgerStore {
       }
       // Telefonun verdiği kimlik istek kimliği olur (yanıt kaybolursa aynı istek çoğalmaz); belge kimliğini sunucu verir.
       try {
-        final created = await _api.call('POST', 'api/firmalar/${d.companyId}/belgeler', body: {
-          'requestId': id,
-          'document': fieldsJson(d),
-          'source': d.source.name,
-          'submit': d.status == DocStatus.sent,
-        }) as Map<String, dynamic>;
+        final created = await _api.call(
+          'POST',
+          'api/firmalar/${d.companyId}/belgeler',
+          body: {'requestId': id, 'document': fieldsJson(d), 'source': d.source.name, 'submit': d.status == DocStatus.sent},
+        ) as Map<String, dynamic>;
         id = created['id'] as String;
       } on ApiException catch (e) {
         if (e.status != null) rethrow; // sunucu reddetti: kullanıcı düzeltsin
@@ -441,8 +506,10 @@ class ApiStore implements LedgerStore {
   }
 
   // Sunucuya henüz yüklenmemiş görüntünün telefondaki yolu, belge kimliğine göre yerel ayarlarda tutulur.
-  Doc _withImage(Doc d, Map<String, String> local) =>
-      switch (local['${_prefix}img.${d.id}']) { final path? => d.copyWith(imagePath: () => path), null => d };
+  Doc _withImage(Doc d, Map<String, String> local) => switch (local['${_prefix}img.${d.id}']) {
+    final path? => d.copyWith(imagePath: () => path),
+    null => d,
+  };
 
   Future<void> _setImage(String id, String? path) async {
     _open();
@@ -688,10 +755,14 @@ class ApiStore implements LedgerStore {
 
   /// Telefonda verisi olabilecek sunucu firmaları: görülenler, önbellekteki son liste ve [extra].
   static Set<String> _companiesIn(Map<String, String> settings, Iterable<String> extra) {
-    final cachedMe = switch (settings[_cacheMe]) { final String raw => (jsonDecode(raw) as Map)['me'], null => null };
+    final cachedMe = switch (settings[_cacheMe]) {
+      final String raw => (jsonDecode(raw) as Map)['me'],
+      null => null,
+    };
     return {
       ...?settings[_seenCompanies]?.split(','),
-      if (cachedMe is Map) for (final c in (cachedMe['companies'] as List).cast<Map<String, dynamic>>()) c['id'] as String,
+      if (cachedMe is Map)
+        for (final c in (cachedMe['companies'] as List).cast<Map<String, dynamic>>()) c['id'] as String,
       ...extra,
     }..remove('');
   }
@@ -735,18 +806,21 @@ Map<String, Object?> fieldsJson(Doc d) => {
   'zNo': d.zNo,
   'ettn': d.ettn,
   'date': d.date == null ? null : _day(d.date!),
-  'lines': [for (final l in d.lines) {'rate': l.rate, 'base': l.base, 'vat': l.vat}],
+  'lines': [
+    for (final l in d.lines) {'rate': l.rate, 'base': l.base, 'vat': l.vat},
+  ],
   'total': d.total,
   'payment': d.payment.name,
   'category': d.category.name,
   'uncertain': d.uncertain.toList()..sort(),
-  'items': [for (final i in d.items) {'name': i.name, 'qty': i.qty, 'unit': i.unit, 'price': i.price, 'rate': i.rate}],
+  'items': [
+    for (final i in d.items) {'name': i.name, 'qty': i.qty, 'unit': i.unit, 'price': i.price, 'rate': i.rate},
+  ],
   'partyAddress': d.partyAddress.isEmpty ? null : d.partyAddress,
   'partyTaxOffice': d.partyTaxOffice.isEmpty ? null : d.partyTaxOffice,
 };
 
-String _day(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+String _day(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 T _pick<T extends Enum>(List<T> values, Object? name) =>
     values.where((v) => v.name == name).firstOrNull ?? (throw FormatException('Bilinmeyen değer: $name'));
@@ -767,7 +841,10 @@ Doc docFromJson(Map<String, dynamic> m) => Doc(
   number: m['number'] as String?,
   zNo: m['zNo'] as String?,
   ettn: m['ettn'] as String?,
-  date: switch (m['date']) { final String s => DateTime.parse(s), _ => null },
+  date: switch (m['date']) {
+    final String s => DateTime.parse(s),
+    _ => null,
+  },
   lines: [
     for (final l in (m['lines'] as List? ?? const []).cast<Map<String, dynamic>>())
       VatLine(rate: (l['rate'] as num).toInt(), base: _num(l['base']), vat: _num(l['vat'])),
@@ -779,7 +856,13 @@ Doc docFromJson(Map<String, dynamic> m) => Doc(
   uncertain: {...(m['uncertain'] as List? ?? const []).cast<String>()},
   items: [
     for (final i in (m['items'] as List? ?? const []).cast<Map<String, dynamic>>())
-      InvoiceItem(name: i['name'] as String, qty: _num(i['qty']), unit: i['unit'] as String? ?? 'Adet', price: _num(i['price']), rate: (i['rate'] as num).toInt()),
+      InvoiceItem(
+        name: i['name'] as String,
+        qty: _num(i['qty']),
+        unit: i['unit'] as String? ?? 'Adet',
+        price: _num(i['price']),
+        rate: (i['rate'] as num).toInt(),
+      ),
   ],
   partyAddress: m['partyAddress'] as String? ?? '',
   partyTaxOffice: m['partyTaxOffice'] as String? ?? '',
@@ -800,3 +883,24 @@ Company companyFromJson(Map<String, dynamic> m, String uid) => Company(
   advisorUid: 'buro',
   memberUids: m['role'] == 'member' ? [uid] : const [],
 );
+
+/// Büro sahibinin bürosu.
+class OfficeTeam {
+  const OfficeTeam({required this.id, required this.name, required this.staff, required this.activeInvites});
+  final String id;
+  final String name;
+  final List<StaffMember> staff;
+
+  /// Kullanılmamış, süresi dolmamış çalışan davet kodu sayısı.
+  final int activeInvites;
+}
+
+/// Büro çalışanı. [companies] büroda atandığı firma sayısı, [assigned] bakılan firmaya atanmış mı.
+class StaffMember {
+  const StaffMember({required this.id, required this.name, required this.email, this.companies = 0, this.assigned = false});
+  final String id;
+  final String name;
+  final String email;
+  final int companies;
+  final bool assigned;
+}

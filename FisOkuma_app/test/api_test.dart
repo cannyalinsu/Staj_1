@@ -77,7 +77,9 @@ void main() {
     test('büro sahibi telefondan firma ekler ve düzenler; kimliği sunucu verir', () async {
       server.owners.add('u1');
       final ledger = await signedIn();
-      final id = await ledger.saveCompany(const Company(name: 'Mavi Kırtasiye', taxId: '1111111111', bookType: BookType.business, hasCar: true));
+      final id = await ledger.saveCompany(
+        const Company(name: 'Mavi Kırtasiye', taxId: '1111111111', bookType: BookType.business, hasCar: true),
+      );
       expect(id, 'c2', reason: 'sunucunun verdiği kimlik');
       expect(server.companies[id], containsPair('bookType', 'business'));
       expect(ledger.company(id).name, 'Mavi Kırtasiye');
@@ -103,6 +105,79 @@ void main() {
       expect(await ledger.join('ABCDEFGHJK'), isNull);
       expect(ledger.role, Role.advisor);
       expect(server.staff, contains('u1'));
+    });
+
+    test('düzenleme sürümle gider; arada başkası değiştirdiyse üstüne yazmaz', () async {
+      server.owners.add('u1');
+      final ledger = await signedIn();
+      await ledger.setRole(Role.advisor);
+      await ledger.saveCompany(ledger.company(companyId).copyWith(name: 'Deniz Gıda AŞ'));
+      expect(server.companies[companyId]!['name'], 'Deniz Gıda AŞ');
+
+      server.companies[companyId]!.addAll({'name': 'Web\'de değişti', 'version': 999}); // başka cihaz
+      await expectLater(
+        ledger.saveCompany(ledger.company(companyId).copyWith(name: 'Eski form')),
+        throwsA(isA<ApiException>().having((e) => e.message, 'message', contains('bu arada'))),
+      );
+      expect(server.companies[companyId]!['name'], 'Web\'de değişti');
+    });
+
+    test('büro sahibi boş firmayı siler; belgeli firma silinmez, sunucunun iletisi gösterilir', () async {
+      server.owners.add('u1');
+      final ledger = await signedIn();
+      await ledger.setRole(Role.advisor);
+      final empty = await ledger.saveCompany(const Company(name: 'Yanlış Firma', taxId: '1111111111', bookType: BookType.business));
+      expect(ledger.canDeleteCompany(ledger.company(empty)), isTrue);
+      expect(await ledger.deleteCompany(empty), isNull);
+      expect(server.companies.containsKey(empty), isFalse);
+      expect(ledger.companies.map((c) => c.id), isNot(contains(empty)));
+
+      await ledger.saveDoc(receipt());
+      expect(await ledger.deleteCompany(companyId), contains('silinemez'));
+      expect(server.companies.containsKey(companyId), isTrue);
+
+      // Gönderilmemiş (kuyruktaki) belgesi olan firma sunucuya sorulmadan reddedilir: belge kaybolmaz.
+      final other = await ledger.saveCompany(const Company(name: 'Kuyruklu Firma', taxId: '2222222222', bookType: BookType.business));
+      server.offline = true;
+      final queued = await ledger.saveDoc(receipt().copyWith(companyId: other));
+      expect(ledger.queued(queued), isTrue);
+      server.offline = false;
+      expect(await ledger.deleteCompany(other), contains('Gönderilmeyi bekleyen'));
+      expect(server.companies.containsKey(other), isTrue);
+    });
+
+    test('büro sahibi çalışan kodu üretir, firmaya atar, bürodan çıkarır', () async {
+      server.owners.add('u1');
+      final ledger = await signedIn();
+      await ledger.setRole(Role.advisor);
+      expect(ledger.isOfficeOwner(companyId), isTrue);
+
+      final teams = await ledger.teams();
+      final code = await ledger.invite(teams.single.id, InviteRole.staff);
+      expect(server.staffInvites, contains(code));
+
+      server.addUser('elif@ornek.com', 'uzun-bir-sifre', name: 'Elif Kaya');
+      final elif = server.users['elif@ornek.com']!.uid;
+      server.staff.add(elif);
+      expect((await ledger.teams()).single.staff.single.name, 'Elif Kaya');
+
+      expect((await ledger.companyStaff(companyId)).single.assigned, isFalse);
+      expect(await ledger.setAssignment(companyId, elif, assigned: true), isNull);
+      expect(server.assignments[companyId], {elif});
+      expect((await ledger.companyStaff(companyId)).single.assigned, isTrue);
+
+      expect(await ledger.removeStaff(teams.single.id, elif), isNull);
+      expect(server.staff, isEmpty);
+      expect(server.assignments[companyId], isEmpty);
+    });
+
+    test('mükellef büro ekibini yönetemez, firmayı silemez', () async {
+      final ledger = await signedIn();
+      expect((ledger.isOfficeOwner(companyId), ledger.canDeleteCompany(ledger.company(companyId))), (false, false));
+      expect(await ledger.teams(), isEmpty);
+      expect(await ledger.setAssignment(companyId, 'u9', assigned: true), isNotNull);
+      expect(await ledger.deleteCompany(companyId), isNotNull);
+      expect(server.companies.containsKey(companyId), isTrue);
     });
   });
 
@@ -164,7 +239,10 @@ void main() {
 
       expect(await auth.register('Ali Veli', 'ali@ornek.com', 'uzun-bir-sifre', invite: 'ABCDEFGHJK'), isNull);
       expect(auth.user?.displayName, 'Ali Veli');
-      expect(await auth.register('Ayşe', 'ayse@ornek.com', 'uzun-bir-sifre', invite: 'ABCDEFGHJK'), 'Davet kodu geçersiz ya da süresi dolmuş.');
+      expect(
+        await auth.register('Ayşe', 'ayse@ornek.com', 'uzun-bir-sifre', invite: 'ABCDEFGHJK'),
+        'Davet kodu geçersiz ya da süresi dolmuş.',
+      );
     });
   });
 
@@ -248,7 +326,9 @@ void main() {
       final ledger = await signedIn();
       final photo = await addPending(ledger);
 
-      await ledger.saveEmployee(Employee(companyId: companyId, name: 'Ali Veli', tckn: '10000000146', gross: 40000, start: DateTime(2026, 1, 1)));
+      await ledger.saveEmployee(
+        Employee(companyId: companyId, name: 'Ali Veli', tckn: '10000000146', gross: 40000, start: DateTime(2026, 1, 1)),
+      );
       server.records.clear(); // sunucudan inmiş, gönderilmiş kayıt gibi dursun
       expect(await loseSession(ledger), 2);
       expect((ledger.cloud, ledger.leftover), (false, (email: 'mehmet@ornek.com', count: 2)));
@@ -290,17 +370,23 @@ void main() {
       final store = _store(ledger);
       expect(await loseSession(ledger), 0);
       server.offline = true;
-      await expectLater(store.saveDoc(receipt(status: DocStatus.draft).copyWith(id: '11111111-1111-4111-8111-111111111111')), throwsA(isA<SessionLost>()));
+      await expectLater(
+        store.saveDoc(receipt(status: DocStatus.draft).copyWith(id: '11111111-1111-4111-8111-111111111111')),
+        throwsA(isA<SessionLost>()),
+      );
       expect(ApiStore.pendingIn(await local.settings()), 0);
 
       // Eski bir yarıştan kalmış, sahipsiz sıra kaydı: yeni giren hesap adına gitmemeli.
-      await local.setSetting('api.sira.${'0' * 8}-0000-4000-8000-${'0' * 12}', jsonEncode({
-        'companyId': companyId,
-        'document': fieldsJson(receipt()),
-        'source': 'ocr',
-        'status': 'draft',
-        'createdAt': DateTime.utc(2026, 12, 7).toIso8601String(),
-      }));
+      await local.setSetting(
+        'api.sira.${'0' * 8}-0000-4000-8000-${'0' * 12}',
+        jsonEncode({
+          'companyId': companyId,
+          'document': fieldsJson(receipt()),
+          'source': 'ocr',
+          'status': 'draft',
+          'createdAt': DateTime.utc(2026, 12, 7).toIso8601String(),
+        }),
+      );
       server.offline = false;
       server.requests.clear();
       expect(await ApiAuth(api).signIn('mehmet@ornek.com', 'uzun-bir-sifre'), isNull);
@@ -396,7 +482,13 @@ void main() {
 
       server.records['$companyId/personel']![id]!['gross'] = 35000;
       server.records['$companyId/cari'] = {
-        '0b7e2f6a-1c2d-4e5f-8a9b-0c1d2e3f4a5b': Move(companyId: companyId, kind: MoveKind.collection, partyName: 'Müşteri', date: DateTime(2026, 12, 1), amount: 500).toMap(),
+        '0b7e2f6a-1c2d-4e5f-8a9b-0c1d2e3f4a5b': Move(
+          companyId: companyId,
+          kind: MoveKind.collection,
+          partyName: 'Müşteri',
+          date: DateTime(2026, 12, 1),
+          amount: 500,
+        ).toMap(),
       };
       await _store(ledger).sync();
       await ledger.load();
@@ -520,7 +612,7 @@ void main() {
     test('çıkışta jeton önce silinir; arada biten yenileme jetonu geri yazmaz', () async {
       await api.login('mehmet@ornek.com', 'uzun-bir-sifre');
       server.expireAccess();
-      final pending = expectLater(api.call('GET', 'api/ben'), throwsA(isA<SessionLost>()));   // yenileme başladı
+      final pending = expectLater(api.call('GET', 'api/ben'), throwsA(isA<SessionLost>())); // yenileme başladı
       await api.logout();
       await pending;
       expect((vault.value, api.session), (null, null));
@@ -545,9 +637,14 @@ void main() {
 
     test('çıkışta bu hesabın telefondaki kişisel verisi silinir, yerel kipinki kalır', () async {
       final ledger = await signedIn();
-      await ledger.saveEmployee(Employee(companyId: companyId, name: 'Ali Veli', tckn: '10000000146', gross: 30000, start: DateTime(2026, 1, 1)));
-      await local.saveRecord('employees', 'yerel',
-          Employee(companyId: 'yerel-firma', name: 'Yerel Kişi', gross: 30000, start: DateTime(2026, 1, 1)).toMap());
+      await ledger.saveEmployee(
+        Employee(companyId: companyId, name: 'Ali Veli', tckn: '10000000146', gross: 30000, start: DateTime(2026, 1, 1)),
+      );
+      await local.saveRecord(
+        'employees',
+        'yerel',
+        Employee(companyId: 'yerel-firma', name: 'Yerel Kişi', gross: 30000, start: DateTime(2026, 1, 1)).toMap(),
+      );
       await ledger.saveDoc(receipt(status: DocStatus.draft).copyWith(imagePath: () => '/yok/foto.jpg'));
       expect(ledger.employeesOf(companyId), hasLength(1));
 
@@ -653,7 +750,9 @@ void main() {
 
       final sent = img.decodeJpg(server.images[id]!)!;
       expect((sent.exif.isEmpty, sent.width, sent.height), (true, 8, 4)); // yön piksellere işlendi
-      expect(server.requests.where((r) => r.startsWith('PUT')), ['PUT api/belgeler/$id/gorsel?surum=${(server.docs[id]!['version']! as int) - 1}']);
+      expect(server.requests.where((r) => r.startsWith('PUT')), [
+        'PUT api/belgeler/$id/gorsel?surum=${(server.docs[id]!['version']! as int) - 1}',
+      ]);
       expect(photo.existsSync(), isFalse);
       final d = ledger.doc(id)!;
       expect((d.imagePath, d.hasImage), (null, true));

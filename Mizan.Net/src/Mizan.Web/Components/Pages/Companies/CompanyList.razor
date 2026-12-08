@@ -16,6 +16,11 @@
     }
 </div>
 
+@if (Silindi is not null)
+{
+    <div class="notice" role="status">Firma silindi.</div>
+}
+
 <form method="get" class="toolbar" role="search">
     <input type="search" name="q" value="@Q" placeholder="Unvan ya da vergi numarası ara" aria-label="Firma ara" />
     <button type="submit" class="btn-secondary">Ara</button>
@@ -78,6 +83,9 @@ else
 
     [SupplyParameterFromQuery]
     private string? Q { get; set; }
+
+    [SupplyParameterFromQuery(Name = "silindi")]
+    private string? Silindi { get; set; }
 
     private string SummaryText => rows is null ? "" : string.IsNullOrWhiteSpace(Q)
         ? $"{rows.Count} firma"

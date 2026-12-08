@@ -15,7 +15,8 @@ class FakeMizanApi {
   final invites = <String, String>{}; // kod → firma
   final staffInvites = <String>{}; // çalışan davet kodları (tek büro)
   final owners = <String>{}; // büro sahibi kullanıcılar: büronun bütün firmalarını görür
-  final staff = <String>{}; // büroya katılan çalışanlar (atama yok: firma görmez)
+  final staff = <String>{}; // büroya katılan çalışanlar: yalnız atandıkları firmayı görür
+  final assignments = <String, Set<String>>{}; // firma → atanmış çalışanlar
   final images = <String, Uint8List>{}; // belge → JPEG
   final records = <String, Map<String, Map<String, dynamic>>>{}; // firma/tür → kimlik → içerik
   final resetCodes = <String, String>{}; // e-posta → gönderilen kod
@@ -52,13 +53,27 @@ class FakeMizanApi {
 
   String addCompany(String name, {String bookType = 'balance', bool hasCar = false}) {
     final id = 'c${companies.length + 1}';
-    companies[id] = {'id': id, 'name': name, 'taxId': '1234567890', 'bookType': bookType, 'hasCar': hasCar, 'address': '', 'taxOffice': ''};
+    companies[id] = {
+      'id': id,
+      'name': name,
+      'taxId': '1234567890',
+      'bookType': bookType,
+      'hasCar': hasCar,
+      'address': '',
+      'taxOffice': '',
+      'version': ++_version,
+    };
     members[id] = {};
     return id;
   }
 
-  /// Firmayı görür: üyesi ya da büro sahibi.
-  bool _sees(String uid, String company) => companies.containsKey(company) && (owners.contains(uid) || (members[company]?.contains(uid) ?? false));
+  /// Firmayı görür: üyesi, atanmış çalışanı ya da büro sahibi.
+  bool _sees(String uid, String company) =>
+      companies.containsKey(company) &&
+      (owners.contains(uid) || (members[company]?.contains(uid) ?? false) || (assignments[company]?.contains(uid) ?? false));
+
+  String _uidName(String uid) => users.values.firstWhere((u) => u.uid == uid).name;
+  String _uidEmail(String uid) => users.entries.firstWhere((e) => e.value.uid == uid).key;
 
   /// Tüm erişim jetonlarını geçersiz kılar (süre doldu gibi); yenileme jetonları geçerli kalır.
   void expireAccess() => _access.clear();
@@ -92,7 +107,11 @@ class FakeMizanApi {
       case ('POST', 'api/hesap/sifre-yenile'):
         final email = body['email'] as String;
         if (resetCodes[email] == null || resetCodes[email] != body['code']) {
-          return _json(400, {'errors': {'code': ['Kod hatalı ya da süresi dolmuş.']}});
+          return _json(400, {
+            'errors': {
+              'code': ['Kod hatalı ya da süresi dolmuş.'],
+            },
+          });
         }
         resetCodes.remove(email);
         final u = users[email]!;
@@ -139,6 +158,8 @@ class FakeMizanApi {
             for (final c in companies.values)
               if (owners.contains(uid))
                 {...c, 'role': 'officeOwner', 'officeName': 'Yılmaz Müşavirlik'}
+              else if (assignments[c['id']]?.contains(uid) ?? false)
+                {...c, 'role': 'assignedStaff', 'officeName': 'Yılmaz Müşavirlik'}
               else if (members[c['id']]!.contains(uid))
                 {...c, 'role': 'member', 'officeName': 'Yılmaz Müşavirlik'},
           ],
@@ -152,11 +173,73 @@ class FakeMizanApi {
         companies[id]!.addAll({'taxId': body['taxId'], 'address': body['address'], 'taxOffice': body['taxOffice']});
         return _json(200, {'id': id});
       case ('PUT', ['api', 'firmalar', final c]):
-        if (!companies.containsKey(c)) return _problem(404, null);
-        if (!owners.contains(uid)) {
-          return members[c]!.contains(uid) ? _problem(400, 'Firma bilgilerini yalnız müşavir bürosu değiştirebilir.') : _problem(404, null);
+        if (!_sees(uid, c)) return _problem(404, null);
+        if (!owners.contains(uid) && !(assignments[c]?.contains(uid) ?? false)) {
+          return _problem(400, 'Firma bilgilerini yalnız müşavir bürosu değiştirebilir.');
         }
-        companies[c]!.addAll({for (final k in ['name', 'taxId', 'bookType', 'hasCar', 'address', 'taxOffice']) k: body[k]});
+        if (body['version'] != companies[c]!['version']) {
+          return _problem(400, 'Firma bu arada başka biri tarafından değiştirildi. Sayfayı yenileyip tekrar deneyin.');
+        }
+        companies[c]!.addAll({
+          for (final k in ['name', 'taxId', 'bookType', 'hasCar', 'address', 'taxOffice']) k: body[k],
+          'version': ++_version,
+        });
+        return http.Response('', 204);
+      case ('DELETE', ['api', 'firmalar', final c]):
+        if (!_sees(uid, c)) return _problem(404, null);
+        if (!owners.contains(uid)) return _problem(400, 'Firmayı yalnız büro sahibi silebilir.');
+        if (members[c]!.isNotEmpty) return _problem(400, 'Mükellefi bağlı firma silinemez: mükellefin telefonunda gönderilmemiş fişi olabilir.');
+        if (int.tryParse(req.url.queryParameters['surum'] ?? '') != companies[c]!['version']) {
+          return _problem(400, 'Firma bu arada başka biri tarafından değiştirildi. Sayfayı yenileyip tekrar deneyin.');
+        }
+        if (docs.values.any((d) => d['companyId'] == c) || records.entries.any((e) => e.key.startsWith('$c/') && e.value.isNotEmpty)) {
+          return _problem(400, 'Belgesi ya da kaydı (demirbaş, personel, cari) olan firma silinemez: yasal saklama süresi boyunca kalır.');
+        }
+        companies.remove(c);
+        members.remove(c);
+        assignments.remove(c);
+        return http.Response('', 204);
+      case ('GET', ['api', 'burolar']):
+        if (!owners.contains(uid)) return _json(200, const <Object>[]);
+        return _json(200, [
+          {
+            'id': 'o1',
+            'name': 'Yılmaz Müşavirlik',
+            'activeInvites': staffInvites.length,
+            'staff': [
+              for (final s in staff)
+                {
+                  'id': s,
+                  'displayName': _uidName(s),
+                  'email': _uidEmail(s),
+                  'companies': assignments.values.where((a) => a.contains(s)).length,
+                },
+            ],
+          },
+        ]);
+      case ('POST', ['api', 'burolar', final o, 'davet']):
+        if (o != 'o1' || !owners.contains(uid)) return _problem(404, null);
+        final code = 'S${(++_seq).toString().padLeft(9, '0')}';
+        staffInvites.add(code);
+        return _json(200, {'code': code, 'expiresAt': '2026-12-15T09:00:00+00:00'});
+      case ('DELETE', ['api', 'burolar', final o, 'calisanlar', final s]):
+        if (o != 'o1' || !owners.contains(uid)) return _problem(404, null);
+        if (!staff.remove(s)) return _problem(400, 'Bu kişi büronun çalışanı değil.');
+        for (final a in assignments.values) {
+          a.remove(s);
+        }
+        return http.Response('', 204);
+      case ('GET', ['api', 'firmalar', final c, 'calisanlar']):
+        if (!companies.containsKey(c) || !owners.contains(uid)) return _problem(404, null);
+        return _json(200, [
+          for (final s in staff)
+            {'id': s, 'displayName': _uidName(s), 'email': _uidEmail(s), 'assigned': assignments[c]?.contains(s) ?? false},
+        ]);
+      case ('PUT', ['api', 'firmalar', final c, 'calisanlar', final s]):
+        if (!companies.containsKey(c) || !owners.contains(uid)) return _problem(404, null);
+        if (!staff.contains(s)) return _problem(400, 'Bu kişi büronun çalışanı değil.');
+        final set = assignments.putIfAbsent(c, () => {});
+        body['assigned'] == true ? set.add(s) : set.remove(s);
         return http.Response('', 204);
       case ('POST', ['api', 'davetler', 'katil']):
         final company = invites.remove(body['code']);
@@ -165,22 +248,28 @@ class FakeMizanApi {
         return _json(200, {'companyId': company, 'kind': 'company', 'name': companies[company]!['name']});
       case ('GET', ['api', 'firmalar', final c, 'belgeler']):
         if (!_sees(uid, c)) return _problem(404, null);
-        return _json(200, [for (final d in docs.values) if (d['companyId'] == c) d]);
+        return _json(200, [
+          for (final d in docs.values)
+            if (d['companyId'] == c) d,
+        ]);
       case ('POST', ['api', 'firmalar', final c, 'belgeler']):
         if (!_sees(uid, c)) return _problem(404, null);
         final key = '$uid/${body['requestId']}';
         final id = body['requestId'] == null ? 'd${++_seq}' : _requests.putIfAbsent(key, () => 'd${++_seq}');
-        docs.putIfAbsent(id, () => {
-          ...(body['document'] as Map<String, dynamic>),
-          'id': id,
-          'companyId': c,
-          'source': body['source'],
-          'status': body['submit'] == true ? 'sent' : 'draft',
-          'note': null,
-          'hasImage': false,
-          'createdAt': '2026-12-07T09:00:00+00:00',
-          'version': ++_version,
-        });
+        docs.putIfAbsent(
+          id,
+          () => {
+            ...(body['document'] as Map<String, dynamic>),
+            'id': id,
+            'companyId': c,
+            'source': body['source'],
+            'status': body['submit'] == true ? 'sent' : 'draft',
+            'note': null,
+            'hasImage': false,
+            'createdAt': '2026-12-07T09:00:00+00:00',
+            'version': ++_version,
+          },
+        );
         if (loseNextCreateResponse) {
           loseNextCreateResponse = false;
           throw http.ClientException('yanıt kayboldu');
@@ -193,7 +282,9 @@ class FakeMizanApi {
       final table = records.putIfAbsent('$c/$kind', () => {});
       switch ((req.method, rest)) {
         case ('GET', []):
-          return _json(200, [for (final e in table.entries) {'id': e.key, 'data': e.value, 'updatedAt': '2026-12-07T09:00:00+00:00'}]);
+          return _json(200, [
+            for (final e in table.entries) {'id': e.key, 'data': e.value, 'updatedAt': '2026-12-07T09:00:00+00:00'},
+          ]);
         case ('PUT', [final id]):
           if (dropRecordWrites) throw http.ClientException('bağlantı koptu');
           if (recordWriteStatus case final status?) return _problem(status, 'Kayıt geçersiz.');
@@ -248,6 +339,5 @@ class FakeMizanApi {
   static http.Response _json(int status, Object body) =>
       http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json; charset=utf-8'});
 
-  static http.Response _problem(int status, String? detail) =>
-      _json(status, {'status': status, 'title': 'Hata', 'detail': ?detail});
+  static http.Response _problem(int status, String? detail) => _json(status, {'status': status, 'title': 'Hata', 'detail': ?detail});
 }

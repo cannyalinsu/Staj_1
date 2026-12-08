@@ -126,13 +126,54 @@ public class CompanyPagesTests(WebAppFixture fx)
         var detailUrl = await CreateCompanyAsync(owner, "Eski Ad", NewVkn());
         var newVkn = NewVkn();
 
-        using var r = await SubmitFormAsync(owner, detailUrl + "/duzenle", CompanyFields("Yeni Ad A.Ş.", newVkn));
+        using var r = await SubmitFormAsync(owner, detailUrl + "/duzenle",
+            [.. CompanyFields("Yeni Ad A.Ş.", newVkn), new("_handler", "firma-duzenle")]);
 
         Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
         using var detail = await GetAsync(owner, detailUrl);
         var html = await TextAsync(detail);
         Assert.Contains("Yeni Ad A.Ş.", html, StringComparison.Ordinal);
         Assert.Contains(newVkn, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BosFirmaOnayliSilinirOnaysizSilinmez()
+    {
+        using var owner = await fx.NewOwnerAsync();
+        var detailUrl = await CreateCompanyAsync(owner, "Yanlış Firma", NewVkn());
+
+        using (var r = await SubmitFormAsync(owner, detailUrl + "/duzenle", [new("_handler", "firma-sil")]))
+        {
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            Assert.Contains("onay kutusunu", await TextAsync(r), StringComparison.Ordinal);
+        }
+        using (var r = await GetAsync(owner, detailUrl))
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+
+        using (var r = await SubmitFormAsync(owner, detailUrl + "/duzenle", [new("_handler", "firma-sil"), new("DeleteConfirm", "true")]))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+            Assert.EndsWith("/firmalar?silindi=1", r.Headers.Location!.OriginalString, StringComparison.Ordinal);
+        }
+        using (var r = await GetAsync(owner, detailUrl))
+            Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task BaskasininFirmasiSilinemez()
+    {
+        using var victim = await fx.NewOwnerAsync();
+        var detailUrl = await CreateCompanyAsync(victim, "Kurban Ltd", NewVkn());
+        using var attacker = await fx.NewOwnerAsync();
+
+        // Kendi sayfasından aldığı jetonla kurbanın düzenleme adresine silme POST'u.
+        using (var r = await SubmitFormAsync(attacker, "/firmalar/yeni",
+                   [new("_handler", "firma-sil"), new("DeleteConfirm", "true"), new("DeleteVersion", "0")],
+                   postUrl: detailUrl + "/duzenle"))
+            Assert.NotEqual(HttpStatusCode.Redirect, r.StatusCode);
+
+        using var still = await GetAsync(victim, detailUrl);
+        Assert.Equal(HttpStatusCode.OK, still.StatusCode);
     }
 
     [Fact]

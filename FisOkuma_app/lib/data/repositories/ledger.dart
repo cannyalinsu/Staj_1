@@ -26,7 +26,8 @@ import 'demo_data.dart';
 enum Role { client, advisor }
 
 /// Davet kodu kimin için: firmaya mükellef ya da müşavir.
-enum InviteRole { member, advisor }
+/// Davet kodunu kim kullanacak: mükellef (firmaya), müşavir (mükellefin firmasına) ya da çalışan (büroya; kimlik büronunki).
+enum InviteRole { member, advisor, staff }
 
 /// Firmalar, belgeler, demirbaşlar ve ayarlar. Tüm ekranlar bunu dinler.
 /// İki kip: bu telefonda (sqlite, deneme) ya da hesapla Mizan sunucusunda ([cloudStore], [ApiStore]).
@@ -67,7 +68,10 @@ class Ledger extends ChangeNotifier {
   String _newId() => _store is ApiStore ? uuid4() : newId();
 
   /// Belge sunucuya gitmeyi bekliyor (çevrimdışı eklendi).
-  bool queued(String id) => switch (_store) { final ApiStore s => s.isQueued(id), _ => false };
+  bool queued(String id) => switch (_store) {
+    final ApiStore s => s.isQueued(id),
+    _ => false,
+  };
 
   @visibleForTesting
   LedgerStore get storeForTest => _store;
@@ -274,15 +278,59 @@ class Ledger extends ChangeNotifier {
     return company.id!;
   }
 
-  /// Bulutta yalnız firmanın sorumlusu silebilir (kurallar da böyle); telefondaki kipte herkes.
-  bool canDeleteCompany(Company c) => !cloud || c.isResponsible(uid);
+  /// Sunucuda yalnız büro sahibi silebilir (sunucu da denetler); telefondaki kipte herkes.
+  bool canDeleteCompany(Company c) => switch (_store) {
+    ApiStore() => isOfficeOwner(c.id!),
+    _ => true,
+  };
+
+  /// Sunucuda bu firmanın büro sahibi (ekibi yönetir, firmayı siler).
+  bool isOfficeOwner(String companyId) => switch (_store) {
+    final ApiStore s => s.roleOf(companyId) == 'officeOwner',
+    _ => false,
+  };
+
+  /// Sahibi olunan bürolar ve çalışanları (yalnız sunucuda).
+  Future<List<OfficeTeam>> teams() async => switch (_store) {
+    final ApiStore s => s.teams(),
+    _ => const <OfficeTeam>[],
+  };
+
+  /// Çalışanı bürodan çıkarır; hata metni ya da null.
+  Future<String?> removeStaff(String officeId, String staffId) => _apiCall((s) => s.removeStaff(officeId, staffId));
+
+  /// Firmanın bürosundaki çalışanlar ve atanma durumu (yalnız büro sahibine).
+  Future<List<StaffMember>> companyStaff(String companyId) async => switch (_store) {
+    final ApiStore s => s.companyStaff(companyId),
+    _ => const <StaffMember>[],
+  };
+
+  /// Firmayı çalışana atar ya da atamayı kaldırır; hata metni ya da null.
+  Future<String?> setAssignment(String companyId, String staffId, {required bool assigned}) =>
+      _apiCall((s) => s.setAssignment(companyId, staffId, assigned: assigned));
+
+  Future<String?> _apiCall(Future<void> Function(ApiStore s) call) async {
+    final s = _store;
+    if (s is! ApiStore) return 'Önce hesapla giriş yap.';
+    try {
+      await call(s);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
 
   /// Firmayı ve altındaki her şeyi siler; bu telefondaki görselleri de. Başarılıysa null, değilse
   /// kullanıcıya gösterilecek metin (bulutta silme tamamlanmadan telefondaki dosyalara dokunulmaz).
   Future<String?> deleteCompany(String id) async {
+    // Sunucuda silinen firmaya gönderilmemiş belge bir daha gönderilemez (görüntüsüyle kaybolur).
+    if (docsOf(id).any((d) => queued(d.id!))) return 'Gönderilmeyi bekleyen belgesi olan firma silinemez; önce bağlantı kur.';
     final paths = [for (final d in docsOf(id)) ?d.imagePath];
     try {
       await _store.deleteCompany(id);
+    } on ApiException catch (e) {
+      await load();
+      return e.message;
     } catch (e) {
       debugPrint('firma silme: $e');
       await load();
@@ -359,6 +407,7 @@ class Ledger extends ChangeNotifier {
     return switch (_store) {
       // Sunucuda müşavir mükellefi davet eder; mükellefin müşavir bağlaması müşavir panelinden.
       final ApiStore s when role == InviteRole.member => s.createInvite(companyId),
+      final ApiStore s when role == InviteRole.staff => s.createStaffInvite(companyId),
       _ => null,
     };
   }

@@ -73,7 +73,10 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
     final ledger = context.read<Ledger>();
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final ok = await showDialog<bool>(context: context, builder: (_) => _DeleteDialog(name: c.name));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => _DeleteDialog(name: c.name, server: ledger.api),
+    );
     if (ok != true) return;
     final err = await ledger.deleteCompany(c.id!);
     if (err != null) {
@@ -156,7 +159,10 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text('Binek otomobil var', style: AppText.row.copyWith(color: p.ink)),
-                            Text('Akaryakıt ve otopark giderinin %70\'i gider yazılır', style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500)),
+                            Text(
+                              'Akaryakıt ve otopark giderinin %70\'i gider yazılır',
+                              style: AppText.reason.copyWith(color: p.muted, fontWeight: FontWeight.w500),
+                            ),
                           ],
                         ),
                       ),
@@ -186,8 +192,11 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
 
 /// Kalıcı silme onayı: saklama yükümlülüğü hatırlatılır, kutu işaretlenmeden silinmez.
 class _DeleteDialog extends StatefulWidget {
-  const _DeleteDialog({required this.name});
+  const _DeleteDialog({required this.name, required this.server});
   final String name;
+
+  /// Sunucuda yalnız belgesi ve kaydı olmayan firma silinir (yasal saklama).
+  final bool server;
 
   @override
   State<_DeleteDialog> createState() => _DeleteDialogState();
@@ -206,8 +215,12 @@ class _DeleteDialogState extends State<_DeleteDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${widget.name} firmasının belgeleri, görselleri, demirbaşları, personeli ve cari kayıtları kalıcı olarak silinir. '
-            'Geri alınamaz.\n\nVergi Usul Kanunu\'na göre defter ve belgeler 5 yıl saklanmalıdır; silmeden önce dışa aktar.',
+            widget.server
+                ? '${widget.name} sunucudan silinir; mükellef bağlantıları, çalışan atamaları ve davet kodları da gider. '
+                      'Geri alınamaz.\n\nYalnız belgesi ve kaydı (demirbaş, personel, cari) olmayan firma silinebilir; '
+                      'örneğin yanlış açılan firma.'
+                : '${widget.name} firmasının belgeleri, görselleri, demirbaşları, personeli ve cari kayıtları kalıcı olarak silinir. '
+                      'Geri alınamaz.\n\nVergi Usul Kanunu\'na göre defter ve belgeler 5 yıl saklanmalıdır; silmeden önce dışa aktar.',
           ),
           const SizedBox(height: 8),
           CheckboxListTile(
@@ -215,7 +228,7 @@ class _DeleteDialogState extends State<_DeleteDialog> {
             onChanged: (v) => setState(() => _ok = v ?? false),
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('Kayıtları dışa aktardım ya da saklamam gerekmiyor'),
+            title: Text(widget.server ? 'Silmek istediğimi onaylıyorum' : 'Kayıtları dışa aktardım ya da saklamam gerekmiyor'),
           ),
         ],
       ),

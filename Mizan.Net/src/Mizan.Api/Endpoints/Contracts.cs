@@ -18,16 +18,26 @@ public sealed record JoinRequest(string Code);
 /// <summary><c>Kind</c>: <c>company</c> (mükellef olarak firmaya) ya da <c>office</c> (büroya çalışan); <c>Id</c> ona göre.</summary>
 public sealed record JoinResponse(Guid CompanyId, string Kind, string Name);
 
-/// <summary>Mobilden firma ekleme/düzenleme. <c>OfficeId</c> yalnız birden çok bürosu olan sahip için gerekir.</summary>
+/// <summary>Mobilden firma ekleme/düzenleme. <c>OfficeId</c> yalnız birden çok bürosu olan sahip için gerekir (eklemede).
+/// <c>Version</c> düzenlemede zorunlu: <see cref="CompanyDto.Version"/>; arada değiştiyse reddedilir.</summary>
 public sealed record CompanyRequest(string Name, string TaxId, BookType BookType, bool HasCar, string? Address, string? TaxOffice,
-    Guid? OfficeId = null);
+    Guid? OfficeId = null, uint? Version = null);
 
 public sealed record CompanyCreated(Guid Id);
 
 public sealed record InviteResponse(string Code, DateTimeOffset ExpiresAt);
 
 public sealed record CompanyDto(Guid Id, string Name, string TaxId, BookType BookType, CompanyRole Role,
-    bool HasCar, string Address, string TaxOffice, string? OfficeName);
+    bool HasCar, string Address, string TaxOffice, string? OfficeName, uint Version);
+
+public sealed record StaffDto(Guid Id, string DisplayName, string Email, int Companies);
+
+/// <summary>Büro sahibinin bürosu: çalışanlar ve kullanılmamış çalışan davet sayısı.</summary>
+public sealed record OfficeDto(Guid Id, string Name, IReadOnlyList<StaffDto> Staff, int ActiveInvites);
+
+public sealed record CompanyStaffDto(Guid Id, string DisplayName, string Email, bool Assigned);
+
+public sealed record AssignRequest(bool Assigned);
 
 public sealed record MeResponse(Guid Id, string DisplayName, string Email, IReadOnlyList<CompanyDto> Companies);
 
