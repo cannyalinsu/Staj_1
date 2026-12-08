@@ -1,0 +1,27 @@
+@using Mizan.Domain.Books
+@* Beyanname taslağı: bölüm bölüm satırlar, son gün ve ödenecek tutar. *@
+<section class="card return-draft" data-test="@Test">
+    <h2>@Draft.Title</h2>
+    <p class="muted">@Draft.Period · son gün <span class="num">@Labels.Date(Draft.Due)</span></p>
+    @foreach (var section in Draft.Sections)
+    {
+        <h3 class="section-title">@section.Title</h3>
+        <table class="grid">
+            <tbody>
+                @foreach (var row in section.Rows)
+                {
+                    <tr class="@(row.Strong ? "strong" : null)">
+                        <td>@row.Label</td>
+                        <td class="num right">@(row.Amount is { } a ? Labels.Amount(a) : row.Count?.ToString(System.Globalization.CultureInfo.InvariantCulture))</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    <p class="return-payable">Ödenecek: <strong class="num">@Labels.Amount(Draft.Payable)</strong></p>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ReturnDraft Draft { get; set; } = default!;
+    [Parameter] public string? Test { get; set; }
+}

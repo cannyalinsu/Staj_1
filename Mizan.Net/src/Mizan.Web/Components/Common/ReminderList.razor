@@ -1,0 +1,25 @@
+@using Mizan.Domain.Books
+@* Yaklaşan hatırlatmalar (telefondaki bildirimlerin web karşılığı). *@
+@if (Items.Count == 0)
+{
+    <p class="muted">Yaklaşan hatırlatma yok.</p>
+}
+else
+{
+    <ul class="reminders" data-test="hatirlatmalar">
+        @foreach (var r in Items)
+        {
+            <li>
+                <span class="num muted">@r.At.ToString("d MMMM, HH:mm", Tr)</span>
+                <strong>@r.Title</strong>
+                <span>@r.Body</span>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+
+    [Parameter, EditorRequired] public IReadOnlyList<Reminder> Items { get; set; } = [];
+}

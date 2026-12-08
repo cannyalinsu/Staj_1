@@ -1,0 +1,239 @@
+@page "/firmalar/{Id:guid}/defter"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits Mizan.Web.Books.BooksPage
+@using Mizan.Domain.Books
+@using Mizan.Domain.Companies
+
+<PageTitle>Defter — @CompanyName — Mizan</PageTitle>
+
+@if (Error is not null)
+{
+    <div class="alert" role="alert">@Error</div>
+}
+else if (Data is not null)
+{
+    <BooksHead CompanyId="Id" CompanyName="@CompanyName" Title="Defter ve mizan" Active="defter" Subtitle="@PeriodName" />
+
+    <form method="get" class="toolbar">
+        <input type="hidden" name="sekme" value="@tab" />
+        <label for="yil">Yıl</label>
+        <input id="yil" type="number" name="yil" min="2000" max="2100" value="@year" class="num year-input" />
+        <label for="ay">Ay</label>
+        <select id="ay" name="ay">
+            <option value="0" selected="@(month == 0)">Tüm yıl</option>
+            @for (var m = 1; m <= 12; m++)
+            {
+                var value = m;
+                <option value="@value" selected="@(month == value)">@TaxCalendar.MonthNames[value - 1]</option>
+            }
+        </select>
+        @if (tab == "muavin") { <input type="hidden" name="hesap" value="@account" /> }
+        <button type="submit" class="btn-secondary">Göster</button>
+    </form>
+
+    <nav class="tabs" aria-label="Defter görünümü">
+        @foreach (var (key, label) in Views)
+        {
+            <a class="tab @(key == tab ? "active" : null)" href="@Link(key)">@label</a>
+        }
+    </nav>
+
+    @if (Data.Unreadable > 0)
+    {
+        <div class="notice">Mobil uygulamadan gelen @Data.Unreadable yan kayıt okunamadı; hesaba katılmadı.</div>
+    }
+
+    @switch (tab)
+    {
+        case "mizan":
+            <table class="grid" data-test="mizan">
+                <thead><tr><th>Hesap</th><th>Hesap adı</th><th class="right">Borç</th><th class="right">Alacak</th><th class="right">Bakiye</th></tr></thead>
+                <tbody>
+                    @foreach (var r in trial)
+                    {
+                        <tr>
+                            <td class="num"><a href="@Link("muavin", r.Account)">@r.Account</a></td>
+                            <td>@r.Name</td>
+                            <td class="num right">@Labels.Amount(r.Debit)</td>
+                            <td class="num right">@Labels.Amount(r.Credit)</td>
+                            <td class="num right">@Side(r.Balance)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr><td colspan="2">Toplam</td><td class="num right">@Labels.Amount(trial.Sum(r => r.Debit))</td>
+                        <td class="num right">@Labels.Amount(trial.Sum(r => r.Credit))</td><td></td></tr>
+                </tfoot>
+            </table>
+            @if (trial.Count == 0) { <p class="empty">Bu dönemde kayıt yok.</p> }
+            break;
+
+        case "muavin":
+            <form method="get" class="toolbar">
+                <input type="hidden" name="sekme" value="muavin" />
+                <input type="hidden" name="yil" value="@year" />
+                <input type="hidden" name="ay" value="@month" />
+                <label for="hesap">Hesap</label>
+                <select id="hesap" name="hesap">
+                    @foreach (var r in trial)
+                    {
+                        <option value="@r.Account" selected="@(r.Account == account)">@r.Account @r.Name</option>
+                    }
+                </select>
+                <button type="submit" class="btn-secondary">Göster</button>
+            </form>
+            <table class="grid" data-test="muavin">
+                <thead><tr><th>Tarih</th><th>Açıklama</th><th class="right">Borç</th><th class="right">Alacak</th><th class="right">Bakiye</th></tr></thead>
+                <tbody>
+                    @foreach (var (line, balance) in ledger)
+                    {
+                        <tr>
+                            <td class="num">@Labels.Date(line.Date)</td>
+                            <td>@Describe(line)</td>
+                            <td class="num right">@Amount(line.Entry.Debit)</td>
+                            <td class="num right">@Amount(line.Entry.Credit)</td>
+                            <td class="num right">@Side(balance)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (ledger.Count == 0) { <p class="empty">Bu hesapta bu dönemde hareket yok.</p> }
+            break;
+
+        case "tablolar":
+            @if (Data.Company.BookType == BookType.Balance)
+            {
+                var income = Ledger.Income(trial);
+                var sheet = Ledger.Balance(trial);
+                <div class="export-grid">
+                    <section class="card">
+                        <h2>Gelir tablosu (özet)</h2>
+                        <dl class="facts" data-test="gelir-tablosu">
+                            <dt>Satışlar</dt><dd class="num">@Labels.Amount(income.Sales)</dd>
+                            <dt>Giderler</dt><dd class="num">@Labels.Amount(income.Expenses)</dd>
+                            <dt>KKEG</dt><dd class="num">@Labels.Amount(income.Kkeg)</dd>
+                            <dt>Dönem sonucu</dt><dd class="num"><strong>@Labels.Amount(income.Profit)</strong></dd>
+                            <dt>Mali kâr (KKEG eklenmiş)</dt><dd class="num">@Labels.Amount(income.Taxable)</dd>
+                        </dl>
+                        <p class="muted small">Satılan malın maliyeti dönem sonu stok sayımıyla bulunur; burada yok.</p>
+                    </section>
+                    <section class="card">
+                        <h2>Bilanço (özet)</h2>
+                        <dl class="facts" data-test="bilanco">
+                            @foreach (var (group, name) in Ledger.BalanceGroups)
+                            {
+                                <dt>@group · @name</dt><dd class="num">@Labels.Amount(sheet.Groups[group])</dd>
+                            }
+                            <dt>Dönem sonucu</dt><dd class="num">@Labels.Amount(sheet.Result)</dd>
+                            <dt>Aktif toplamı</dt><dd class="num"><strong>@Labels.Amount(sheet.Assets)</strong></dd>
+                            <dt>Pasif toplamı</dt><dd class="num"><strong>@Labels.Amount(sheet.Liabilities)</strong></dd>
+                        </dl>
+                    </section>
+                </div>
+            }
+            else
+            {
+                var summary = Ledger.BookSummary(Data.Documents, year);
+                <h2 class="section-title">@(Data.Company.BookType == BookType.Freelance ? "Serbest meslek kazanç defteri" : "İşletme defteri") özeti — @year</h2>
+                <table class="grid" data-test="isletme">
+                    <thead><tr><th>Ay</th><th class="right">Gelir (KDV hariç)</th><th class="right">Gider (KDV hariç)</th><th class="right">Fark</th></tr></thead>
+                    <tbody>
+                        @foreach (var m in summary)
+                        {
+                            <tr><td>@TaxCalendar.MonthNames[m.Month - 1]</td><td class="num right">@Labels.Amount(m.Income)</td>
+                                <td class="num right">@Labels.Amount(m.Expense)</td><td class="num right">@Labels.Amount(m.Income - m.Expense)</td></tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr><td>Toplam</td><td class="num right">@Labels.Amount(summary.Sum(m => m.Income))</td>
+                            <td class="num right">@Labels.Amount(summary.Sum(m => m.Expense))</td>
+                            <td class="num right">@Labels.Amount(summary.Sum(m => m.Income - m.Expense))</td></tr>
+                    </tfoot>
+                </table>
+            }
+            break;
+
+        default:
+            @if (journal.Count > MaxRows)
+            {
+                <div class="notice">Bu dönemde @journal.Count satır var; ilk @MaxRows satır gösteriliyor. Ay seçerek daraltın.</div>
+            }
+            <table class="grid" data-test="yevmiye">
+                <thead><tr><th>Tarih</th><th>Hesap</th><th>Açıklama</th><th class="right">Borç</th><th class="right">Alacak</th></tr></thead>
+                <tbody>
+                    @foreach (var line in journal.Take(MaxRows))
+                    {
+                        <tr>
+                            <td class="num">@Labels.Date(line.Date)</td>
+                            <td><span class="num">@line.Entry.Account</span> @line.Entry.Name</td>
+                            <td>@if (line.DocumentId is { } doc)
+                                {
+                                    <a href="/belgeler/@doc">@Describe(line)</a>
+                                }
+                                else
+                                {
+                                    @Describe(line)
+                                }</td>
+                            <td class="num right">@Amount(line.Entry.Debit)</td>
+                            <td class="num right">@Amount(line.Entry.Credit)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr><td colspan="3">Toplam</td><td class="num right">@Labels.Amount(journal.Sum(l => l.Entry.Debit))</td>
+                        <td class="num right">@Labels.Amount(journal.Sum(l => l.Entry.Credit))</td></tr>
+                </tfoot>
+            </table>
+            @if (journal.Count == 0) { <p class="empty">Bu dönemde kayıt yok.</p> }
+            break;
+    }
+}
+
+@code {
+    private const int MaxRows = 3000;
+    private static readonly (string Key, string Label)[] Views =
+        [("yevmiye", "Yevmiye"), ("mizan", "Mizan"), ("muavin", "Muavin (hesap ekstresi)"), ("tablolar", "Mali tablolar")];
+
+    [SupplyParameterFromQuery(Name = "yil")] private int? Yil { get; set; }
+    [SupplyParameterFromQuery(Name = "ay")] private int? Ay { get; set; }
+    [SupplyParameterFromQuery(Name = "sekme")] private string? Sekme { get; set; }
+    [SupplyParameterFromQuery(Name = "hesap")] private string? Hesap { get; set; }
+
+    private int year;
+    private int month;
+    private string tab = "yevmiye";
+    private string? account;
+    private IReadOnlyList<JournalLine> journal = [];
+    private IReadOnlyList<TrialRow> trial = [];
+    private IReadOnlyList<(JournalLine Line, decimal Balance)> ledger = [];
+
+    private string PeriodName => month == 0 ? $"{year} yılı" : TaxCalendar.Period(year, month);
+
+    protected override async Task OnInitializedAsync()
+    {
+        year = Yil is >= 2000 and <= 2100 ? Yil.Value : Books.Today.Year;
+        month = Ay is >= 0 and <= 12 ? Ay.Value : 0;
+        tab = Views.Any(v => v.Key == Sekme) ? Sekme! : "yevmiye";
+        var from = new DateOnly(year, month == 0 ? 1 : month, 1);
+        var to = month == 0 ? new DateOnly(year, 12, 31) : TaxCalendar.MonthEnd(year, month);
+        await LoadAsync(data =>
+        {
+            journal = Ledger.Journal(data.Documents, data.Assets, data.Company, Config, from, to, data.Employees, data.Moves);
+            trial = Ledger.TrialBalance(journal);
+            account = trial.Any(r => r.Account == Hesap) ? Hesap : trial.FirstOrDefault()?.Account;
+            if (tab == "muavin" && account is not null) ledger = Ledger.LedgerOf(journal, account);
+        });
+    }
+
+    private string Link(string view, string? hesap = null) =>
+        $"/firmalar/{Id}/defter?sekme={view}&yil={year}&ay={month}" + (hesap is null ? "" : "&hesap=" + Uri.EscapeDataString(hesap));
+
+    private static string Describe(JournalLine line) =>
+        string.IsNullOrEmpty(line.Entry.Note) ? line.Text : $"{line.Text} · {line.Entry.Note}";
+
+    private static string Amount(decimal value) => value == 0 ? "" : Labels.Amount(value);
+
+    /// <summary>Bakiye yönüyle: borç (B) ya da alacak (A).</summary>
+    private static string Side(decimal balance) =>
+        balance == 0 ? "—" : $"{Labels.Amount(Math.Abs(balance))} {(balance > 0 ? "B" : "A")}";
+}

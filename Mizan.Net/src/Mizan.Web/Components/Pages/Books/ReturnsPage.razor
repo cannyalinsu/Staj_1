@@ -1,0 +1,91 @@
+@page "/firmalar/{Id:guid}/beyanname"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits Mizan.Web.Books.BooksPage
+@using Mizan.Domain.Books
+@using Mizan.Domain.Documents
+
+<PageTitle>Beyanname taslakları — @CompanyName — Mizan</PageTitle>
+
+@if (Error is not null)
+{
+    <div class="alert" role="alert">@Error</div>
+}
+else if (Data is not null)
+{
+    <BooksHead CompanyId="Id" CompanyName="@CompanyName" Title="Beyanname taslakları" Active="beyanname" Subtitle="@MonthName(month)" />
+
+    <form method="get" class="toolbar">
+        <label for="ay">Dönem</label>
+        <input id="ay" type="month" name="ay" value="@MonthText(month)" required />
+        <label class="choice"><input type="checkbox" name="bekleyen" value="1" checked="@pending" /> Onay bekleyenleri de say (tahmin)</label>
+        <button type="submit" class="btn-secondary">Göster</button>
+    </form>
+
+    @if (waiting > 0 && !pending)
+    {
+        <div class="notice">Bu dönemde @waiting belge onay bekliyor; taslağa girmedi. <a href="/firmalar/@Id/kuyruk">Onay kuyruğu</a></div>
+    }
+    @if (Data.Employees.Count == 0)
+    {
+        <div class="notice">Mobil uygulamada personel kaydı yok; muhtasarda ücret bölümü boş.</div>
+    }
+
+    <div class="export-grid">
+        <ReturnDraftView Draft="kdv" Test="kdv1" />
+        <ReturnDraftView Draft="muhtasar" Test="muhtasar" />
+    </div>
+
+    <section class="card">
+        <h2>Form Ba-Bs</h2>
+        <p class="muted">Aynı kişiyle ayda KDV hariç @Labels.Amount(limit) ve üstü işlemler (sınır teyit edilmeli). Taslak ve reddedilen belge sayılmaz.</p>
+        @foreach (var (sale, title) in new[] { (false, "Form Ba (alışlar)"), (true, "Form Bs (satışlar)") })
+        {
+            var rows = babs.Where(r => r.Sale == sale).ToList();
+            <h3 class="section-title">@title</h3>
+            @if (rows.Count == 0)
+            {
+                <p class="muted">Bildirilecek kişi yok.</p>
+            }
+            else
+            {
+                <table class="grid" data-test="@(sale ? "bs" : "ba")">
+                    <thead><tr><th>Unvan</th><th>VKN / TCKN</th><th class="right">Belge sayısı</th><th class="right">KDV hariç tutar</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in rows)
+                        {
+                            <tr><td>@r.Name</td><td class="num">@r.TaxId</td><td class="num right">@r.Count</td><td class="num right">@Labels.Amount(r.Base)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        }
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "ay")] private string? Ay { get; set; }
+    [SupplyParameterFromQuery(Name = "bekleyen")] private int? Bekleyen { get; set; }
+
+    private DateOnly month;
+    private bool pending;
+    private int waiting;
+    private decimal limit;
+    private ReturnDraft kdv = default!;
+    private ReturnDraft muhtasar = default!;
+    private IReadOnlyList<BabsRow> babs = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        month = MonthOr(Ay);
+        pending = Bekleyen == 1;
+        await LoadAsync(data =>
+        {
+            var docs = data.Documents;
+            waiting = docs.Count(d => d.Status.InQueue() && d.Day.Year == month.Year && d.Day.Month == month.Month);
+            kdv = Returns.Kdv(docs, month.Year, month.Month, pending);
+            muhtasar = Returns.Muhtasar(Payroll.Of(data.Employees, month.Year, month.Month), docs, data.Company, month.Year, month.Month, Config);
+            babs = Ledger.Babs(docs, month.Year, month.Month);
+            limit = Mizan.Domain.TaxRules.ForYear(month.Year).BabsLimit;
+        });
+    }
+}

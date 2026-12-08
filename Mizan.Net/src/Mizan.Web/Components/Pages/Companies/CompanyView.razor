@@ -6,6 +6,8 @@
 @inject Mizan.Infrastructure.Offices.OfficeService Offices
 @inject NavigationManager Nav
 @inject IWebHostEnvironment Env
+@inject TimeProvider Clock
+@using Mizan.Domain.Books
 
 @if (company is not null)
 {
@@ -24,6 +26,7 @@
             }
             @if (company.CanEdit)
             {
+                <a class="btn-secondary" href="/firmalar/@company.Id/defter">Defterler</a>
                 <a class="btn-secondary" href="/firmalar/@company.Id/aktarim">Aktarım</a>
             }
             <a class="btn-secondary" href="/firmalar/@company.Id/kayitlar">Demirbaş, personel, cari</a>
@@ -50,6 +53,19 @@
 
     @if (company.CanEdit)
     {
+        <section class="card">
+            <h2>Vergi takvimi</h2>
+            <p class="muted">Önümüzdeki @CalendarDays gün; hafta sonu pazartesiye kayar, resmî tatil ve uzatmalar ayrıca izlenmeli.</p>
+            <table class="grid" data-test="takvim">
+                <tbody>
+                    @foreach (var d in TaxCalendar.Deadlines(Today, company.BookType, CalendarDays))
+                    {
+                        <tr><td class="num">@Labels.Date(d.Date)</td><td>@d.Title</td><td class="muted">@d.Detail</td></tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+
         <section class="card invite">
             <h2>Mükellef daveti</h2>
             @if (invite is not null)
@@ -124,6 +140,9 @@
     private CompanyDetail? company;
     private CreatedInvite? invite;
     private string? inviteError;
+    private const int CalendarDays = 45;
+
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetUtcNow().ToOffset(TurkeyOffset).DateTime);
     private IReadOnlyList<Mizan.Infrastructure.Offices.CompanyStaff>? staff;
     private string? assignMessage;
     private string? assignError;

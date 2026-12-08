@@ -1,5 +1,6 @@
 using System.Globalization;
 using Mizan.Domain;
+using Mizan.Domain.Books;
 using Mizan.Domain.Companies;
 using Mizan.Domain.Documents;
 using Mizan.Domain.Records;
@@ -86,20 +87,9 @@ public static class Labels
         _ => "Teşvik yok",
     };
 
-    public static string Of(MoveKind kind) => kind == MoveKind.Payment ? "Ödeme" : "Tahsilat";
+    public static string Of(MoveKind kind) => kind.Label();
 
-    public static string Of(MoveMethod method) => method switch
-    {
-        MoveMethod.Cash => "Nakit",
-        MoveMethod.Cheque => "Çek",
-        MoveMethod.Note => "Senet",
-        _ => "Banka",
-    };
+    public static string Of(MoveMethod method) => method.Label();
 
-    public static string Of(PaperStatus status) => status switch
-    {
-        PaperStatus.Settled => "Kapandı",
-        PaperStatus.Bounced => "Karşılıksız",
-        _ => "Portföyde",
-    };
+    public static string Of(PaperStatus status) => status.Label();
 }

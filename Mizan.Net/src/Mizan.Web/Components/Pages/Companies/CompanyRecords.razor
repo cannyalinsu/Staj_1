@@ -6,6 +6,7 @@
 @inject NavigationManager Nav
 @inject TimeProvider Clock
 @using Mizan.Domain.Records
+@using Mizan.Domain.Books
 @using Mizan.Infrastructure.Records
 
 @* Mükellefin mobil uygulamada tuttuğu yan kayıtlar: demirbaş, personel, cari. Müşavir burada salt okur. *@
@@ -42,7 +43,7 @@
         else
         {
             <table class="grid">
-                <thead><tr><th>Demirbaş</th><th>Alış tarihi</th><th class="right">Maliyet</th><th class="right">Ömür</th><th>Amortisman</th></tr></thead>
+                <thead><tr><th>Demirbaş</th><th>Alış tarihi</th><th class="right">Maliyet</th><th class="right">Ömür</th><th>Amortisman</th><th class="right">@thisYear amortismanı</th><th class="right">Birikmiş (@thisYear sonu)</th><th class="right">Net değer</th></tr></thead>
                 <tbody>
                     @foreach (var a in assets)
                     {
@@ -52,10 +53,16 @@
                             <td class="num right">@Labels.Amount(a.Cost)</td>
                             <td class="num right">@a.Life yıl</td>
                             <td>@Labels.Of(a.Method)</td>
+                            <td class="num right">@Labels.Amount(a.Schedule().Where(s => s.Year == thisYear).Sum(s => s.Amount))</td>
+                            <td class="num right">@Labels.Amount(a.Accumulated(thisYear))</td>
+                            <td class="num right">@Labels.Amount(a.Cost - a.Accumulated(thisYear))</td>
                         </tr>
                     }
                 </tbody>
-                <tfoot><tr><td colspan="2">@assets.Count demirbaş</td><td class="num right">@Labels.Amount(assets.Sum(a => a.Cost))</td><td colspan="2"></td></tr></tfoot>
+                <tfoot><tr><td colspan="2">@assets.Count demirbaş</td><td class="num right">@Labels.Amount(assets.Sum(a => a.Cost))</td><td colspan="2"></td>
+                    <td class="num right">@Labels.Amount(assets.Sum(a => a.Schedule().Where(s => s.Year == thisYear).Sum(s => s.Amount)))</td>
+                    <td class="num right">@Labels.Amount(assets.Sum(a => a.Accumulated(thisYear)))</td>
+                    <td class="num right">@Labels.Amount(assets.Sum(a => a.Cost - a.Accumulated(thisYear)))</td></tr></tfoot>
             </table>
         }
     }
@@ -124,6 +131,7 @@
 }
 
 @code {
+    private int thisYear => DateOnly.FromDateTime(Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime).Year;
     private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
     private static readonly StringComparer ByName = StringComparer.Create(Tr, System.Globalization.CompareOptions.IgnoreCase);
     private static readonly RecordKind[] Kinds = [RecordKind.Asset, RecordKind.Employee, RecordKind.Move];

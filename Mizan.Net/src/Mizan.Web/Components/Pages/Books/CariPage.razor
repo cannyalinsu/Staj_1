@@ -1,0 +1,88 @@
+@page "/firmalar/{Id:guid}/cari"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits Mizan.Web.Books.BooksPage
+@using Mizan.Domain.Books
+
+<PageTitle>Cari hesaplar — @CompanyName — Mizan</PageTitle>
+
+@if (Error is not null)
+{
+    <div class="alert" role="alert">@Error</div>
+}
+else if (Data is not null)
+{
+    <BooksHead CompanyId="Id" CompanyName="@CompanyName" Title="Cari hesaplar" Active="cari" />
+
+    <p class="muted small">Vadeli (veresiye) belgeler ve mobil uygulamadaki tahsilat/ödemeler. Onay bekleyen belge de sayılır; taslak ve reddedilen sayılmaz.
+        Karşılıksız çıkan çek/senet tahsilatı geri alınır.</p>
+
+    @if (accounts.Count == 0)
+    {
+        <p class="empty">Vadeli belge ya da cari hareket yok.</p>
+    }
+    else
+    {
+        <table class="grid" data-test="cari">
+            <thead><tr><th>Unvan</th><th>VKN / TCKN</th><th class="right">Hareket</th><th>Son hareket</th><th class="right">Bakiye</th></tr></thead>
+            <tbody>
+                @foreach (var a in accounts)
+                {
+                    <tr class="@(a.Key == selected?.Key ? "selected" : null)">
+                        <td><a href="/firmalar/@Id/cari?hesap=@Uri.EscapeDataString(a.Key)">@a.Name</a></td>
+                        <td class="num">@(a.TaxId ?? "—")</td>
+                        <td class="num right">@a.Lines.Count</td>
+                        <td class="num">@Labels.Date(a.Last)</td>
+                        <td class="num right">@Side(a.Balance)</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr><td colspan="4">Alacaklarımız / borçlarımız</td>
+                    <td class="num right">@Labels.Amount(accounts.Where(a => a.Balance > 0).Sum(a => a.Balance)) / @Labels.Amount(-accounts.Where(a => a.Balance < 0).Sum(a => a.Balance))</td></tr>
+            </tfoot>
+        </table>
+
+        @if (selected is not null)
+        {
+            <h2 class="section-title">@selected.Name — ekstre</h2>
+            <table class="grid" data-test="ekstre">
+                <thead><tr><th>Tarih</th><th>Açıklama</th><th>Durum</th><th class="right">Borç (bize)</th><th class="right">Alacak</th><th class="right">Bakiye</th></tr></thead>
+                <tbody>
+                    @{ var running = 0m; }
+                    @foreach (var l in selected.Lines)
+                    {
+                        running = Mizan.Domain.Money.R2(running + l.Amount);
+                        <tr>
+                            <td class="num">@Labels.Date(l.Date)</td>
+                            <td>@if (l.DocumentId is { } doc) { <a href="/belgeler/@doc">@l.Text</a> } else { @l.Text }</td>
+                            <td>@(l.Move is { IsPaper: true } m ? m.StatusLabel() + (m.Due is { } due ? " · vade " + Labels.Date(due) : "") : "")</td>
+                            <td class="num right">@(l.Amount > 0 ? Labels.Amount(l.Amount) : "")</td>
+                            <td class="num right">@(l.Amount < 0 ? Labels.Amount(-l.Amount) : "")</td>
+                            <td class="num right">@Side(running)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "hesap")] private string? Hesap { get; set; }
+
+    private IReadOnlyList<CariAccount> accounts = [];
+    private CariAccount? selected;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync(data =>
+        {
+            accounts = Cari.Accounts(data.Documents, data.Moves, data.Company, Config);
+            selected = accounts.FirstOrDefault(a => a.Key == Hesap);
+        });
+    }
+
+    /// <summary>Artı: karşı taraf bize borçlu (alacağımız); eksi: biz borçluyuz.</summary>
+    private static string Side(decimal balance) =>
+        balance == 0 ? "—" : $"{Labels.Amount(Math.Abs(balance))} {(balance > 0 ? "alacağımız" : "borcumuz")}";
+}

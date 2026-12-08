@@ -5,6 +5,8 @@
 @inject Mizan.Infrastructure.Documents.DocumentService Documents
 @using Mizan.Domain.Documents
 @using Mizan.Infrastructure.Documents
+@using Mizan.Domain.Books
+@inject TimeProvider Clock
 
 <PageTitle>Masa — Mizan</PageTitle>
 
@@ -26,6 +28,25 @@
             <span class="tile-value">@questions</span>
             <span class="tile-label">Yanıt beklenen soru</span>
         </a>
+    </div>
+
+    <div class="export-grid">
+        <section class="card">
+            <h2>Hatırlatmalar</h2>
+            <ReminderList Items="reminders" />
+        </section>
+        <section class="card">
+            <h2>Yaklaşan son günler</h2>
+            <table class="grid" data-test="takvim">
+                <tbody>
+                    @foreach (var d in deadlines)
+                    {
+                        <tr><td class="num">@Labels.Date(d.Date)</td><td>@d.Title</td><td class="muted">@d.Detail</td></tr>
+                    }
+                </tbody>
+            </table>
+            <p class="muted small">Bilanço esası takvimi; firmaya özel takvim firma sayfasında.</p>
+        </section>
     </div>
 }
 else if (desk is not null)
@@ -69,6 +90,14 @@ else if (desk is not null)
             </a>
         </div>
 
+        @if (reminders.Count > 0)
+        {
+            <section class="card">
+                <h2>Hatırlatmalar</h2>
+                <ReminderList Items="reminders" />
+            </section>
+        }
+
         @if (desk.Attention.Count > 0)
         {
             <h2 class="section-title">Müşavirinizin soruları</h2>
@@ -92,11 +121,14 @@ else if (desk is not null)
 }
 
 @code {
+    private DateTime Now => Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime;
     private bool advisor;
     private int companyCount;
     private int waiting;
     private int questions;
     private MemberDesk? desk;
+    private IReadOnlyList<Reminder> reminders = [];
+    private IReadOnlyList<Deadline> deadlines = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -109,10 +141,15 @@ else if (desk is not null)
             var summary = await Documents.SummaryAsync(userId, Aborted);
             waiting = summary.Sum(s => s.Waiting);
             questions = summary.Sum(s => s.Questions);
+            reminders = [.. Mizan.Domain.Books.Reminders.For(Now, advisor: true,
+                new ReminderCounts(waiting, summary.Count(s => s.Waiting > 0))).Take(4)];
+            deadlines = TaxCalendar.Deadlines(DateOnly.FromDateTime(Now), Mizan.Domain.Companies.BookType.Balance, 30);
         }
         else
         {
             desk = await Documents.MemberDeskAsync(userId, Aborted);
+            if (companyCount > 0)
+                reminders = [.. Mizan.Domain.Books.Reminders.For(Now, advisor: false, new ReminderCounts(Drafts: desk.Drafts, Asked: desk.ToFix)).Take(2)];
         }
     }
 }

@@ -192,12 +192,14 @@ public static class Ledger
         if (used.Count == 0) return [new VatMonth(untilYear, untilMonth)];
         var first = used.Min(d => d.Day);
         var until = new DateOnly(untilYear, untilMonth, 1);
+        // Belgeler bir kez aya göre gruplanır: çok eski tarihli tek belge uzun ay döngüsü açsa da her ay belge taranmaz.
+        var byMonth = used.ToLookup(d => (d.Day.Year, d.Day.Month));
         var output = new List<VatMonth>();
         var carry = 0m;
         for (var t = new DateOnly(first.Year, first.Month, 1); t <= until; t = t.AddMonths(1))
         {
             var m = new VatMonth(t.Year, t.Month) { CarryIn = carry };
-            foreach (var d in used.Where(d => d.Day.Year == t.Year && d.Day.Month == t.Month))
+            foreach (var d in byMonth[(t.Year, t.Month)])
             {
                 if (d.IsSale)
                 {

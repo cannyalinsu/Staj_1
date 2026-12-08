@@ -1,0 +1,103 @@
+@page "/firmalar/{Id:guid}/bordro"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits Mizan.Web.Books.BooksPage
+@using Mizan.Domain.Books
+
+<PageTitle>Bordro — @CompanyName — Mizan</PageTitle>
+
+@if (Error is not null)
+{
+    <div class="alert" role="alert">@Error</div>
+}
+else if (Data is not null)
+{
+    <BooksHead CompanyId="Id" CompanyName="@CompanyName" Title="Bordro" Active="bordro" Subtitle="@MonthName(month)" />
+
+    <form method="get" class="toolbar">
+        <label for="ay">Dönem</label>
+        <input id="ay" type="month" name="ay" value="@MonthText(month)" required />
+        <button type="submit" class="btn-secondary">Göster</button>
+    </form>
+
+    <p class="muted small">@PayrollRules.ForYear(month.Year).Year parametreleri: asgari ücret brüt @Labels.Amount(PayrollRules.ForYear(month.Year).MinGross),
+        SGK tavanı @Labels.Amount(PayrollRules.ForYear(month.Year).Ceiling). Vergi yıl başından birikimli; işveren oranı müşavirce teyit edilmeli.</p>
+
+    @if (slips.Count == 0)
+    {
+        <p class="empty">Bu ayda çalışan yok. Personel kartları mobil uygulamada tutulur (<a href="/firmalar/@Id/kayitlar/personel">personel listesi</a>).</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="grid" data-test="bordro">
+                <thead>
+                    <tr><th>Çalışan</th><th class="right">Gün</th><th class="right">Brüt</th><th class="right">SGK işçi</th><th class="right">İşsizlik işçi</th>
+                        <th class="right">Gelir vergisi</th><th class="right">Damga</th><th class="right">Net</th><th class="right">İşveren SGK + işsizlik</th>
+                        <th class="right">Teşvik</th><th class="right">Maliyet</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in slips)
+                    {
+                        <tr>
+                            <td>@s.Employee.Name</td>
+                            <td class="num right">@s.Days</td>
+                            <td class="num right">@Labels.Amount(s.Gross)</td>
+                            <td class="num right">@Labels.Amount(s.EmployeeSgk)</td>
+                            <td class="num right">@Labels.Amount(s.EmployeeUnemployment)</td>
+                            <td class="num right" title="Hesaplanan @Labels.Amount(s.GrossTax), istisna @Labels.Amount(s.TaxExemption)">@Labels.Amount(s.IncomeTax)</td>
+                            <td class="num right">@Labels.Amount(s.Stamp)</td>
+                            <td class="num right"><strong>@Labels.Amount(s.Net)</strong></td>
+                            <td class="num right">@Labels.Amount(s.EmployerSgk + s.EmployerUnemployment)</td>
+                            <td class="num right">@Labels.Amount(s.Incentive)</td>
+                            <td class="num right">@Labels.Amount(s.Cost)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td>Toplam (@slips.Count kişi)</td><td class="num right">@slips.Sum(s => s.Days)</td>
+                        <td class="num right">@Labels.Amount(slips.Sum(s => s.Gross))</td>
+                        <td class="num right">@Labels.Amount(slips.Sum(s => s.EmployeeSgk))</td>
+                        <td class="num right">@Labels.Amount(slips.Sum(s => s.EmployeeUnemployment))</td>
+                        <td class="num right">@Labels.Amount(slips.Sum(s => s.IncomeTax))</td>
+                        <td class="num right">@Labels.Amount(slips.Sum(s => s.Stamp))</td>
+                        <td class="num right">@Labels.Amount(slips.Sum(s => s.Net))</td>
+                        <td class="num right">@Labels.Amount(slips.Sum(s => s.EmployerSgk + s.EmployerUnemployment))</td>
+                        <td class="num right">@Labels.Amount(slips.Sum(s => s.Incentive))</td>
+                        <td class="num right">@Labels.Amount(slips.Sum(s => s.Cost))</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <h2 class="section-title">Tahakkuk kaydı (ay sonu)</h2>
+        <table class="grid" data-test="bordro-kaydi">
+            <thead><tr><th>Hesap</th><th>Açıklama</th><th class="right">Borç</th><th class="right">Alacak</th></tr></thead>
+            <tbody>
+                @foreach (var e in entries)
+                {
+                    <tr><td><span class="num">@e.Account</span> @e.Name</td><td>@e.Note</td>
+                        <td class="num right">@(e.Debit == 0 ? "" : Labels.Amount(e.Debit))</td><td class="num right">@(e.Credit == 0 ? "" : Labels.Amount(e.Credit))</td></tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "ay")] private string? Ay { get; set; }
+
+    private DateOnly month;
+    private IReadOnlyList<Payslip> slips = [];
+    private IReadOnlyList<Mizan.Domain.Documents.Entry> entries = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        month = MonthOr(Ay);
+        await LoadAsync(data =>
+        {
+            slips = [.. Payroll.Of(data.Employees, month.Year, month.Month).OrderBy(s => s.Employee.Name, StringComparer.Create(Tr, ignoreCase: true))];
+            entries = Payroll.Entries(slips);
+        });
+    }
+}

@@ -1,0 +1,27 @@
+@* Defter sayfalarının başlığı ve sekmeleri. *@
+<nav class="crumbs"><a href="/firmalar">Firmalar</a> / <a href="/firmalar/@CompanyId">@CompanyName</a> / @Title</nav>
+<div class="page-head">
+    <div>
+        <h1>@Title</h1>
+        <p class="muted">@CompanyName@(Subtitle is null ? "" : " · " + Subtitle)</p>
+    </div>
+</div>
+<nav class="tabs" aria-label="Defterler">
+    @foreach (var (path, label) in Tabs)
+    {
+        <a class="tab @(path == Active ? "active" : null)" href="/firmalar/@CompanyId/@path" aria-current="@(path == Active ? "page" : null)">@label</a>
+    }
+</nav>
+<p class="muted small">Taslaktır: onaylanan belgelerin önerilen kayıtları ve mobil uygulamadaki demirbaş, personel, cari kayıtlarından hesaplanır.
+    Resmî defter ve beyan muhasebe programında, müşavir kontrolüyle hazırlanır.</p>
+
+@code {
+    private static readonly (string Path, string Label)[] Tabs =
+        [("defter", "Defter ve mizan"), ("beyanname", "Beyanname taslakları"), ("bordro", "Bordro"), ("cari", "Cari hesaplar")];
+
+    [Parameter, EditorRequired] public Guid CompanyId { get; set; }
+    [Parameter, EditorRequired] public string CompanyName { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Active { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+}

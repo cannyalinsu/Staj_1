@@ -28,7 +28,7 @@ public class BooksTests
         var d = Document.Create(companyId ?? Guid.Empty, Guid.NewGuid(), DocSource.Manual,
             new DocumentData(direction, type, party, taxId, null, number, null, null, date, lines,
                 Money.R2(lines.Sum(l => l.Base + l.Vat)), payment, category),
-            new DateTimeOffset(date.ToDateTime(new TimeOnly(9, 0)), TimeSpan.FromHours(3)));
+            date.Year < 2000 ? Now : new DateTimeOffset(date.ToDateTime(new TimeOnly(9, 0)), TimeSpan.FromHours(3)));
         switch (status)
         {
             case DocStatus.Sent: d.Submit(); break;
@@ -212,6 +212,20 @@ public class BooksTests
         var m = Ledger.VatMonths(docs, 2026, 3)[^1];
         Assert.Equal(0, m.Payable);
         Assert.Equal(100000, m.CarryOut);
+    }
+
+    [Fact]
+    public void CokEskiTarihliBelgeDevriBozmaz()
+    {
+        // 2. yıl tarihli belge ~24.300 aylık döngü açar; belgeler aya göre gruplandığı için her ayda yeniden taranmaz.
+        var docs = new List<Document> { VatDoc(Direction.Purchase, new DateOnly(2, 1, 1), 500) };
+        for (var i = 0; i < 2000; i++) docs.Add(VatDoc(Direction.Sale, new DateOnly(2026, 3, 1 + i % 28), 1));
+        var months = Ledger.VatMonths(docs, 2026, 3);
+        Assert.Equal((2026 - 2) * 12 + 3, months.Count);
+        var m = months[^1];
+        Assert.Equal(500, m.CarryIn);
+        Assert.Equal(2000, m.CalculatedTotal);
+        Assert.Equal(1500, m.Payable);
     }
 
     // --- cari ve beyanname (domain_test) ---
