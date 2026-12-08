@@ -11,7 +11,7 @@
 <PageTitle>Giriş — Mizan</PageTitle>
 
 <h1>Giriş yap</h1>
-<p class="auth-lead">Büro hesabınızla devam edin.</p>
+<p class="auth-lead">Müşavir, büro çalışanı ve mükellef aynı yerden girer; ekranınız hesabınıza göre açılır.</p>
 
 @if (Reset == 1)
 {
@@ -49,8 +49,8 @@
 
 <p class="auth-switch"><a href="@AccountPaths.ForgotPassword">Şifremi unuttum</a></p>
 
-<p class="auth-switch">Büronuz için hesap yok mu? <a href="@RegisterHref">Kayıt olun</a></p>
-<p class="auth-switch">Davet kodunuz mu var? <a href="@AccountPaths.InviteRegister">Davetle kayıt olun</a></p>
+<p class="auth-switch">Mükellef misiniz? Müşavirinizin verdiği kodla <a href="@AccountPaths.InviteRegister">hesap açın</a></p>
+<p class="auth-switch">Mali müşavir misiniz? <a href="@RegisterHref">Büronuzu kaydedin</a></p>
 
 @code {
     private bool failed;
