@@ -13,6 +13,9 @@ class FakeMizanApi {
   final members = <String, Set<String>>{}; // firma → kullanıcılar
   final docs = <String, Map<String, Object?>>{};
   final invites = <String, String>{}; // kod → firma
+  final staffInvites = <String>{}; // çalışan davet kodları (tek büro)
+  final owners = <String>{}; // büro sahibi kullanıcılar: büronun bütün firmalarını görür
+  final staff = <String>{}; // büroya katılan çalışanlar (atama yok: firma görmez)
   final images = <String, Uint8List>{}; // belge → JPEG
   final records = <String, Map<String, Map<String, dynamic>>>{}; // firma/tür → kimlik → içerik
   final resetCodes = <String, String>{}; // e-posta → gönderilen kod
@@ -53,6 +56,9 @@ class FakeMizanApi {
     members[id] = {};
     return id;
   }
+
+  /// Firmayı görür: üyesi ya da büro sahibi.
+  bool _sees(String uid, String company) => companies.containsKey(company) && (owners.contains(uid) || (members[company]?.contains(uid) ?? false));
 
   /// Tüm erişim jetonlarını geçersiz kılar (süre doldu gibi); yenileme jetonları geçerli kalır.
   void expireAccess() => _access.clear();
@@ -131,19 +137,37 @@ class FakeMizanApi {
           'email': email,
           'companies': [
             for (final c in companies.values)
-              if (members[c['id']]!.contains(uid)) {...c, 'role': 'member', 'officeName': 'Yılmaz Müşavirlik'},
+              if (owners.contains(uid))
+                {...c, 'role': 'officeOwner', 'officeName': 'Yılmaz Müşavirlik'}
+              else if (members[c['id']]!.contains(uid))
+                {...c, 'role': 'member', 'officeName': 'Yılmaz Müşavirlik'},
           ],
         });
+      case ('POST', ['api', 'davetler', 'katil']) when staffInvites.remove(body['code']):
+        staff.add(uid);
+        return _json(200, {'companyId': 'o1', 'kind': 'office', 'name': 'Yılmaz Müşavirlik'});
+      case ('POST', ['api', 'firmalar']):
+        if (!owners.contains(uid)) return _problem(400, 'Firma eklemek için bir müşavir bürosunun sahibi olmalısın.');
+        final id = addCompany(body['name'] as String, bookType: body['bookType'] as String, hasCar: body['hasCar'] as bool);
+        companies[id]!.addAll({'taxId': body['taxId'], 'address': body['address'], 'taxOffice': body['taxOffice']});
+        return _json(200, {'id': id});
+      case ('PUT', ['api', 'firmalar', final c]):
+        if (!companies.containsKey(c)) return _problem(404, null);
+        if (!owners.contains(uid)) {
+          return members[c]!.contains(uid) ? _problem(400, 'Firma bilgilerini yalnız müşavir bürosu değiştirebilir.') : _problem(404, null);
+        }
+        companies[c]!.addAll({for (final k in ['name', 'taxId', 'bookType', 'hasCar', 'address', 'taxOffice']) k: body[k]});
+        return http.Response('', 204);
       case ('POST', ['api', 'davetler', 'katil']):
         final company = invites.remove(body['code']);
         if (company == null) return _problem(400, 'Davet kodu geçersiz ya da süresi dolmuş.');
         members[company]!.add(uid);
-        return _json(200, {'companyId': company});
+        return _json(200, {'companyId': company, 'kind': 'company', 'name': companies[company]!['name']});
       case ('GET', ['api', 'firmalar', final c, 'belgeler']):
-        if (!(members[c]?.contains(uid) ?? false)) return _problem(404, null);
+        if (!_sees(uid, c)) return _problem(404, null);
         return _json(200, [for (final d in docs.values) if (d['companyId'] == c) d]);
       case ('POST', ['api', 'firmalar', final c, 'belgeler']):
-        if (!(members[c]?.contains(uid) ?? false)) return _problem(404, null);
+        if (!_sees(uid, c)) return _problem(404, null);
         final key = '$uid/${body['requestId']}';
         final id = body['requestId'] == null ? 'd${++_seq}' : _requests.putIfAbsent(key, () => 'd${++_seq}');
         docs.putIfAbsent(id, () => {
@@ -165,7 +189,7 @@ class FakeMizanApi {
     }
 
     if (segments case ['api', 'firmalar', final c, 'kayitlar', final kind, ...final rest]) {
-      if (!(members[c]?.contains(uid) ?? false) || !const {'demirbas', 'personel', 'cari'}.contains(kind)) return _problem(404, null);
+      if (!_sees(uid, c) || !const {'demirbas', 'personel', 'cari'}.contains(kind)) return _problem(404, null);
       final table = records.putIfAbsent('$c/$kind', () => {});
       switch ((req.method, rest)) {
         case ('GET', []):
@@ -184,7 +208,7 @@ class FakeMizanApi {
 
     if (segments case ['api', 'belgeler', final id, ...final rest]) {
       final d = docs[id];
-      if (d == null || !(members[d['companyId']]?.contains(uid) ?? false)) return _problem(404, null);
+      if (d == null || !_sees(uid, d['companyId'] as String)) return _problem(404, null);
       final version = req.method == 'DELETE' || rest.firstOrNull == 'gorsel'
           ? int.tryParse(req.url.queryParameters['surum'] ?? '')
           : body['version'];

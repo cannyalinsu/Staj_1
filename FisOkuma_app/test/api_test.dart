@@ -9,6 +9,7 @@ import 'package:mizan/data/services/api_auth.dart';
 import 'package:mizan/data/services/api_client.dart';
 import 'package:mizan/data/services/api_store.dart';
 import 'package:mizan/data/services/sqlite_store.dart';
+import 'package:mizan/domain/models/company.dart';
 import 'package:mizan/domain/models/document.dart';
 import 'package:mizan/domain/models/asset.dart';
 import 'package:mizan/domain/models/employee.dart';
@@ -71,6 +72,39 @@ void main() {
     uncertain: const {'date'},
     createdAt: DateTime(2026, 12, 7),
   );
+
+  group('firma ve büro', () {
+    test('büro sahibi telefondan firma ekler ve düzenler; kimliği sunucu verir', () async {
+      server.owners.add('u1');
+      final ledger = await signedIn();
+      final id = await ledger.saveCompany(const Company(name: 'Mavi Kırtasiye', taxId: '1111111111', bookType: BookType.business, hasCar: true));
+      expect(id, 'c2', reason: 'sunucunun verdiği kimlik');
+      expect(server.companies[id], containsPair('bookType', 'business'));
+      expect(ledger.company(id).name, 'Mavi Kırtasiye');
+
+      await ledger.saveCompany(ledger.company(id).copyWith(name: 'Mavi Kırtasiye Ltd'));
+      expect(server.companies[id]!['name'], 'Mavi Kırtasiye Ltd');
+      expect(server.companies.length, 2, reason: 'düzenleme yeni firma açmaz');
+      expect(server.requests, contains('PUT api/firmalar/$id'));
+    });
+
+    test('mükellef firma bilgisini değiştiremez; sunucunun iletisi gelir', () async {
+      final ledger = await signedIn();
+      await expectLater(
+        ledger.saveCompany(ledger.company(companyId).copyWith(name: 'Başka')),
+        throwsA(isA<ApiException>().having((e) => e.message, 'message', contains('müşavir bürosu'))),
+      );
+      expect(server.companies[companyId]!['name'], 'Deniz Gıda');
+    });
+
+    test('çalışan koduyla katılan müşavir rolüne geçer', () async {
+      final ledger = await signedIn();
+      server.staffInvites.add('ABCDEFGHJK');
+      expect(await ledger.join('ABCDEFGHJK'), isNull);
+      expect(ledger.role, Role.advisor);
+      expect(server.staff, contains('u1'));
+    });
+  });
 
   group('giriş ve jeton', () {
     test('giriş jetonu ve kullanıcıyı saklar, açılışta geri yükler', () async {

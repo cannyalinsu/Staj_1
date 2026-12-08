@@ -119,6 +119,12 @@ class ApiStore implements LedgerStore {
   /// eşitleme çalışır; ikinci çağrı süreni bekler.
   Future<void> sync() => _running ??= _sync().whenComplete(() => _running = null);
 
+  /// Bu andan sonra başlayan bir eşitleme: süren eşitleme yazmadan önce okumuş olabilir, onu bekleyip yeniden okur.
+  Future<void> _syncAfterWrite() async {
+    await _running;
+    await sync();
+  }
+
   /// Süren eşitleme bitene kadar bekler (sıradaki belgeye dokunmadan önce: gönderimle yarışmasın).
   Future<void> _idle() async {
     for (var running = _running; running != null; running = _running) {
@@ -306,8 +312,31 @@ class ApiStore implements LedgerStore {
   Future<List<Company>> companies() async => _companies;
 
   @override
-  Future<void> saveCompany(Company c) =>
-      throw const ApiException('Firma bilgisi müşavirin panelinden değiştirilir.');
+  Future<void> saveCompany(Company c) => putCompany(c);
+
+  /// Firmayı sunucuda ekler (bilinmeyen kimlik) ya da günceller; sunucunun verdiği kimlik döner.
+  /// Ekleme yalnız büro sahibine, düzenleme sahibe ve atanmış çalışana açık (sunucu denetler).
+  Future<String> putCompany(Company c) async {
+    final body = {
+      'name': c.name,
+      'taxId': c.taxId,
+      'bookType': c.bookType.name,
+      'hasCar': c.hasCar,
+      'address': c.address,
+      'taxOffice': c.taxOffice,
+    };
+    final known = c.id != null && _companies.any((x) => x.id == c.id);
+    final String id;
+    if (known) {
+      await _api.call('PUT', 'api/firmalar/${c.id}', body: body);
+      id = c.id!;
+    } else {
+      final r = await _api.call('POST', 'api/firmalar', body: body) as Map<String, dynamic>;
+      id = r['id'] as String;
+    }
+    await _syncAfterWrite();
+    return id;
+  }
 
   @override
   Future<void> deleteCompany(String id) => throw const ApiException('Firma müşavirin panelinden silinir.');
@@ -403,11 +432,12 @@ class ApiStore implements LedgerStore {
     return r['code'] as String;
   }
 
-  /// Var olan hesapla firmaya katılır; katılınan firmanın kimliği.
-  Future<String> join(String code) async {
+  /// Var olan hesapla katılır: mükellef kodu firmaya, çalışan kodu müşavir bürosuna.
+  /// [office] true ise [id] büronun kimliğidir (firma görmek için büro sahibinin ataması gerekir).
+  Future<({String id, bool office})> join(String code) async {
     final r = await _api.call('POST', 'api/davetler/katil', body: {'code': code.trim()}) as Map<String, dynamic>;
-    await sync();
-    return r['companyId'] as String;
+    await _syncAfterWrite();
+    return (id: r['companyId'] as String, office: r['kind'] == 'office');
   }
 
   // Sunucuya henüz yüklenmemiş görüntünün telefondaki yolu, belge kimliğine göre yerel ayarlarda tutulur.

@@ -245,6 +245,12 @@ class Ledger extends ChangeNotifier {
 
   /// Yeni firmada bulut üyeliği role göre yazılır (kurallar bunu ister).
   Future<String> saveCompany(Company c, {bool mine = false}) async {
+    // Sunucuda kimliği sunucu verir.
+    if (_store case final ApiStore s) {
+      final id = await s.putCompany(c);
+      await load();
+      return id;
+    }
     var company = c;
     if (c.id == null) {
       final id = newId();
@@ -362,8 +368,12 @@ class Ledger extends ChangeNotifier {
     final s = _store;
     if (s is ApiStore) {
       try {
-        final id = await s.join(code);
-        if (role != Role.advisor) await _store.setSetting('company', id);
+        final joined = await s.join(code);
+        if (joined.office) {
+          await setRole(Role.advisor);
+        } else if (role != Role.advisor) {
+          await _store.setSetting('company', joined.id);
+        }
         await load();
         return null;
       } on ApiException catch (e) {

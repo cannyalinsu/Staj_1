@@ -75,7 +75,7 @@ public static class AccountApi
             if (!request.AcceptPrivacy)
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["acceptPrivacy"] = ["Aydınlatma metni onaylanmalı."] });
 
-            var result = await registration.RegisterAsync(request.DisplayName, request.Email, request.Password, request.InviteCode, http.RequestAborted)
+            var result = await registration.RegisterAsync(request.DisplayName, request.Email, request.Password, request.InviteCode, http.RequestAborted, staffToo: true)
                 .ConfigureAwait(false);
             if (!result.Succeeded)
                 return TypedResults.ValidationProblem(result.Errors.GroupBy(e => e.Code).ToDictionary(g => g.Key, g => g.Select(e => e.Description).ToArray()));

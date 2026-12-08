@@ -15,7 +15,14 @@ public sealed record RegisterRequest(string DisplayName, string Email, string Pa
 
 public sealed record JoinRequest(string Code);
 
-public sealed record JoinResponse(Guid CompanyId);
+/// <summary><c>Kind</c>: <c>company</c> (mükellef olarak firmaya) ya da <c>office</c> (büroya çalışan); <c>Id</c> ona göre.</summary>
+public sealed record JoinResponse(Guid CompanyId, string Kind, string Name);
+
+/// <summary>Mobilden firma ekleme/düzenleme. <c>OfficeId</c> yalnız birden çok bürosu olan sahip için gerekir.</summary>
+public sealed record CompanyRequest(string Name, string TaxId, BookType BookType, bool HasCar, string? Address, string? TaxOffice,
+    Guid? OfficeId = null);
+
+public sealed record CompanyCreated(Guid Id);
 
 public sealed record InviteResponse(string Code, DateTimeOffset ExpiresAt);
 

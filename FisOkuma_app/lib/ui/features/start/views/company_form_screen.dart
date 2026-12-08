@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../data/services/api_client.dart' show ApiException;
 import '../../../../data/repositories/ledger.dart';
 import '../../../../domain/models/company.dart';
 import '../../../../domain/tax_ids.dart';
@@ -57,7 +58,13 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
       address: _address.text.trim(),
     );
     final ledger = context.read<Ledger>();
-    await ledger.saveCompany(c, mine: widget.mine);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ledger.saveCompany(c, mine: widget.mine);
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    }
     if (mounted && Navigator.canPop(context)) Navigator.pop(context);
   }
 

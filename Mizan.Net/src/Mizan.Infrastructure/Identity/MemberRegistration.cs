@@ -8,7 +8,7 @@ namespace Mizan.Infrastructure.Identity;
 
 /// <summary>
 /// Davetle kayıt: davet kodu olmadan hesap açılmaz. Hesap ve katılma tek işlemde; kod arada kullanılırsa hesap da
-/// açılmamış olur. Mobil yalnız mükellef davetini kabul eder; web çalışan davetini de (<paramref name="staffToo"/>).
+/// açılmamış olur. Mobil ve web çalışan davetini de kabul eder (<paramref name="staffToo"/>).
 /// </summary>
 public sealed class MemberRegistration(UserManager<AppUser> users, MizanDbContext db, InviteService invites)
 {

@@ -113,6 +113,45 @@ public sealed class ApiFixture : IAsyncLifetime
         return (email, company.Id);
     }
 
+    public async Task<Guid> OfficeIdAsync(string ownerEmail)
+    {
+        await using var scope = App.Services.CreateAsyncScope();
+        var owner = (await scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>().FindByEmailAsync(ownerEmail))!;
+        return scope.ServiceProvider.GetRequiredService<MizanDbContext>().Offices
+            .Where(o => o.Members.Any(m => m.UserId == owner.Id)).Select(o => o.Id).Single();
+    }
+
+    /// <summary>Büro sahibinin bürosu için çalışan davet kodu (büro ekibi web'den yönetilir).</summary>
+    public async Task<string> StaffCodeAsync(string ownerEmail)
+    {
+        await using var scope = App.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var db = scope.ServiceProvider.GetRequiredService<MizanDbContext>();
+        var owner = (await users.FindByEmailAsync(ownerEmail))!;
+        var officeId = db.Offices.Where(o => o.Members.Any(m => m.UserId == owner.Id)).Select(o => o.Id).Single();
+        var invites = scope.ServiceProvider.GetRequiredService<Mizan.Infrastructure.Companies.InviteService>();
+        return (await invites.CreateStaffAsync(owner.Id, officeId, Ct)).Code;
+    }
+
+    /// <summary>Sahibin bürosuna yeni çalışan (çalışan koduyla kayıt); firmaya atanırsa [assignTo]. Jetonlu istemci.</summary>
+    public async Task<HttpClient> NewStaffAsync(string ownerEmail, Guid? assignTo = null)
+    {
+        var email = NewEmail();
+        using (var r = await Client().PostAsJsonAsync("/api/hesap/kayit",
+            new RegisterRequest("Elif Kaya", email, Password, await StaffCodeAsync(ownerEmail), AcceptPrivacy: true), Json, Ct))
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        if (assignTo is { } companyId)
+        {
+            await using var scope = App.Services.CreateAsyncScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+            var owner = (await users.FindByEmailAsync(ownerEmail))!;
+            var staff = (await users.FindByEmailAsync(email))!;
+            await scope.ServiceProvider.GetRequiredService<Mizan.Infrastructure.Offices.OfficeService>()
+                .SetAssignmentAsync(owner.Id, companyId, staff.Id, assigned: true, Ct);
+        }
+        return await LoginClientAsync(email);
+    }
+
     public static async Task<AccessTokenResponse> LoginAsync(HttpClient client, string email, string password = Password)
     {
         using var r = await client.PostAsJsonAsync("/api/hesap/giris", new LoginRequest(email, password), Json, Ct);

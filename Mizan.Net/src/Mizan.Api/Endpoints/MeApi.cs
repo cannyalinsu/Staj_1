@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
+using Mizan.Domain;
 using Mizan.Infrastructure.Companies;
 using Mizan.Infrastructure.Identity;
 
@@ -18,9 +19,42 @@ public static class MeApi
                 [.. rows.Select(r => new CompanyDto(r.Id, r.Name, r.TaxId, r.BookType, r.Role, r.HasCar, r.Address, r.TaxOffice, r.OfficeName))]));
         });
 
+        // Mükellef kodu firmaya, çalışan kodu büroya katar (web /katil ile aynı).
         api.MapPost("/davetler/katil", async (JoinRequest request, ClaimsPrincipal principal, InviteService invites, HttpContext http) =>
-            TypedResults.Ok(new JoinResponse(await invites.JoinAsync(principal.UserId(), request.Code, http.RequestAborted).ConfigureAwait(false))))
-            .RequireRateLimiting(AccountApi.JoinRateLimitPolicy);
+        {
+            var joined = await invites.JoinAnyAsync(principal.UserId(), request.Code, http.RequestAborted).ConfigureAwait(false);
+            return TypedResults.Ok(new JoinResponse(joined.Id, joined.Kind == InviteKind.Office ? "office" : "company", joined.Name));
+        }).RequireRateLimiting(AccountApi.JoinRateLimitPolicy);
+
+        // Firma ekleme: yalnız büro sahibi (CompanyService denetler). Tek bürosu varsa büro sorulmaz.
+        api.MapPost("/firmalar", async (CompanyRequest request, ClaimsPrincipal principal, CompanyService companies, HttpContext http) =>
+        {
+            var userId = principal.UserId();
+            var officeId = request.OfficeId;
+            if (officeId is null)
+            {
+                var owned = await companies.OwnedOfficesAsync(userId, http.RequestAborted).ConfigureAwait(false);
+                officeId = owned.Count switch
+                {
+                    0 => throw new DomainException("Firma eklemek için bir müşavir bürosunun sahibi olmalısın."),
+                    1 => owned[0].Id,
+                    _ => throw new DomainException("Birden çok büron var; firmayı web panelinden ekle."),
+                };
+            }
+            var id = await companies.CreateAsync(userId, officeId.Value, Input(request), http.RequestAborted).ConfigureAwait(false);
+            return TypedResults.Ok(new CompanyCreated(id));
+        }).RequireRateLimiting(RecordApi.RateLimitPolicy);
+
+        // Firma düzenleme: büro sahibi ve atanmış çalışan (VKN'yi yalnız sahip). Mobil sürüm tutmaz; son yazan kazanır.
+        api.MapPut("/firmalar/{companyId:guid}", async (Guid companyId, CompanyRequest request, ClaimsPrincipal principal,
+            CompanyService companies, HttpContext http) =>
+        {
+            var userId = principal.UserId();
+            var current = await companies.GetAsync(userId, companyId, http.RequestAborted).ConfigureAwait(false)
+                ?? throw new CompanyNotFoundException();
+            await companies.UpdateAsync(userId, companyId, Input(request), current.Version, http.RequestAborted).ConfigureAwait(false);
+            return TypedResults.NoContent();
+        }).RequireRateLimiting(RecordApi.RateLimitPolicy);
 
         api.MapPost("/firmalar/{companyId:guid}/davet", async (Guid companyId, ClaimsPrincipal principal, InviteService invites, HttpContext http) =>
         {
@@ -30,6 +64,8 @@ public static class MeApi
 
         return api;
     }
+
+    private static CompanyInput Input(CompanyRequest r) => new(r.Name ?? "", r.TaxId ?? "", r.BookType, r.HasCar, r.Address, r.TaxOffice);
 
     public static Guid UserId(this ClaimsPrincipal principal) =>
         Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)
