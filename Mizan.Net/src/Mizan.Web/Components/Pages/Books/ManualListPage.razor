@@ -1,0 +1,165 @@
+@page "/firmalar/{Id:guid}/fisler"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits AppPage
+@using System.Globalization
+@using Mizan.Domain.Books
+@using Mizan.Infrastructure.Books
+@inject JournalService Journal
+@inject BooksService Books
+@inject CompanyService Companies
+@inject NavigationManager Nav
+
+@if (rows is not null && periodLock is not null)
+{
+    <PageTitle>Elle fişler — @companyName — Mizan</PageTitle>
+
+    <BooksHead CompanyId="Id" CompanyName="@companyName" Title="Elle fişler" Active="fisler" Subtitle="@year.ToString(CultureInfo.InvariantCulture)" />
+
+    @if (message is not null)
+    {
+        <div class="notice" role="status">@message</div>
+    }
+    @if (error is not null)
+    {
+        <div class="alert" role="alert">@error</div>
+    }
+
+    <section class="card" data-test="donem-kilidi">
+        <h2>Dönem kilidi</h2>
+        @if (periodLock.LockedThrough is { } through)
+        {
+            <p><strong>@Labels.Date(through)</strong> dahil önceki tarihler kilitli: bu döneme fiş girilmez, fiş değişmez, belge onaylanmaz.
+                Mükellef geç gelen belgeyi yine gönderebilir; kuyrukta kilit açılana kadar bekler.</p>
+        }
+        else
+        {
+            <p class="muted">Kilit yok. Beyanı verilen ayı kilitlemek, sonradan yanlışlıkla değişmesini önler.</p>
+        }
+        <p class="muted" data-test="kilit-kapsam">Kilit yalnız elle fişleri ve belge onayını kapsar; demirbaş, personel ve cari kayıtları (mobil) kilitli döneme de yazılabilir, bordro ve amortisman yeniden hesaplanır.</p>
+        @if (periodLock.CanChange)
+        {
+            <form method="post" @formname="kilit" @onsubmit="LockAsync" class="toolbar">
+                <AntiforgeryToken />
+                <label for="kilit-ay">Şu ayın sonuna kadar</label>
+                <input id="kilit-ay" type="month" name="LockMonth" value="@DefaultLockMonth" required />
+                <button type="submit" name="LockAction" value="kilitle" class="btn-secondary">Kilitle</button>
+                @if (periodLock.LockedThrough is not null)
+                {
+                    <button type="submit" name="LockAction" value="kaldir" class="btn-link" formnovalidate>Kilidi kaldır</button>
+                }
+            </form>
+        }
+        else
+        {
+            <p class="muted small">Kilidi yalnız büro sahibi değiştirir.</p>
+        }
+    </section>
+
+    <div class="page-head">
+        <form method="get" class="toolbar">
+            <label for="yil">Yıl</label>
+            <input id="yil" type="number" name="yil" min="2000" max="2100" value="@year" class="num year-input" />
+            <button type="submit" class="btn-secondary">Göster</button>
+        </form>
+        <a class="btn-primary btn-inline" href="/firmalar/@Id/fisler/yeni">Yeni fiş</a>
+    </div>
+
+    @if (rows.Count == 0)
+    {
+        <p class="empty">Bu yıl elle fiş yok. Açılış, mahsup, banka masrafı gibi belgesiz kayıtlar buradan girilir.</p>
+    }
+    else
+    {
+        <table class="grid" data-test="fisler">
+            <thead><tr><th>Tarih</th><th>Açıklama</th><th class="right">Satır</th><th class="right">Tutar</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var r in rows)
+                {
+                    <tr>
+                        <td class="num">@Labels.Date(r.Date)</td>
+                        <td><a href="/fisler/@r.Id">@r.Description</a></td>
+                        <td class="num right">@r.LineCount</td>
+                        <td class="num right">@Labels.Amount(r.Total)</td>
+                        <td>@if (r.Locked) { <span class="muted small">kilitli</span> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private IReadOnlyList<ManualRow>? rows;
+    private PeriodLock? periodLock;
+    private string companyName = "";
+    private int year;
+    private string? message;
+    private string? error;
+
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "yil")] private int? Yil { get; set; }
+    [SupplyParameterFromQuery(Name = "durum")] private string? Durum { get; set; }
+
+    [SupplyParameterFromForm(FormName = "kilit")] private string? LockMonth { get; set; }
+    [SupplyParameterFromForm(FormName = "kilit")] private string? LockAction { get; set; }
+
+    /// <summary>Kilit formunda önerilen ay: kilitliyse kilit ayı, değilse geçen ay.</summary>
+    private string DefaultLockMonth => (periodLock?.LockedThrough is { } t ? new DateOnly(t.Year, t.Month, 1)
+        : new DateOnly(Books.Today.Year, Books.Today.Month, 1).AddMonths(-1)).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+    protected override async Task OnInitializedAsync()
+    {
+        year = Yil is >= 2000 and <= 2100 ? Yil.Value : Books.Today.Year;
+        message = Durum switch
+        {
+            "silindi" => "Fiş silindi.",
+            "kilitlendi" => "Dönem kilitlendi.",
+            "acildi" => "Dönem kilidi kaldırıldı.",
+            _ => null,
+        };
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var userId = await UserIdAsync();
+        rows = await Journal.ListAsync(userId, Id, year, Aborted);
+        periodLock = await Journal.LockAsync(userId, Id, Aborted);
+        if (rows is null || periodLock is null)
+        {
+            Nav.NotFound();
+            return;
+        }
+        companyName = (await Companies.GetAsync(userId, Id, Aborted))?.Name ?? "";
+    }
+
+    private async Task LockAsync()
+    {
+        DateOnly? through = null;
+        if (LockAction != "kaldir")
+        {
+            if (Mizan.Web.Exports.ExportEndpoints.ParseMonth(LockMonth) is not { } month)
+            {
+                error = "Kilitlenecek ayı seçin.";
+                return;
+            }
+            through = month.AddMonths(1).AddDays(-1);
+        }
+        try
+        {
+            await Journal.SetLockAsync(await UserIdAsync(), Id, through, Aborted);
+        }
+        catch (CompanyNotFoundException)
+        {
+            Nav.NotFound();
+            return;
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+            return;
+        }
+        Nav.NavigateTo($"/firmalar/{Id}/fisler?yil={year}&durum={(through is null ? "acildi" : "kilitlendi")}");
+    }
+}

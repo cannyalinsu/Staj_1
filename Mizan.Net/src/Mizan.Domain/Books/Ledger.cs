@@ -5,8 +5,8 @@ using Mizan.Domain.TaxIds;
 
 namespace Mizan.Domain.Books;
 
-/// <summary>Yevmiye defterinin bir satırı.</summary>
-public sealed record JournalLine(DateOnly Date, Entry Entry, string Text, Guid? DocumentId = null);
+/// <summary>Yevmiye defterinin bir satırı. Belgeden geldiyse <paramref name="DocumentId"/>, elle fişse <paramref name="ManualId"/>.</summary>
+public sealed record JournalLine(DateOnly Date, Entry Entry, string Text, Guid? DocumentId = null, Guid? ManualId = null);
 
 /// <summary>Mizan satırı.</summary>
 public sealed class TrialRow(string account)
@@ -14,7 +14,7 @@ public sealed class TrialRow(string account)
     public string Account { get; } = account;
     public decimal Debit { get; internal set; }
     public decimal Credit { get; internal set; }
-    public string Name => Posting.AccountNames.GetValueOrDefault(Account, Account);
+    public string Name => Posting.NameOf(Account);
     public decimal Balance => Money.R2(Debit - Credit);
 }
 
@@ -71,7 +71,7 @@ public static class Ledger
     /// <summary>Kayda girmiş belgeler, yıl sonu amortismanları, ay sonu bordroları ve cari hareketlerden yevmiye.</summary>
     public static IReadOnlyList<JournalLine> Journal(
         IEnumerable<Document> docs, IEnumerable<AssetEntry> assets, Company company, PostingConfig config, DateOnly from, DateOnly to,
-        IReadOnlyCollection<EmployeeEntry>? employees = null, IEnumerable<MoveEntry>? moves = null)
+        IReadOnlyCollection<EmployeeEntry>? employees = null, IEnumerable<MoveEntry>? moves = null, IEnumerable<ManualEntry>? manual = null)
     {
         ArgumentNullException.ThrowIfNull(docs);
         ArgumentNullException.ThrowIfNull(assets);
@@ -109,6 +109,11 @@ public static class Ledger
                 if (!Inside(date)) continue;
                 foreach (var e in entries) output.Add(new(date, e, $"{m.PartyName} · {m.Kind.Label()}"));
             }
+        }
+        foreach (var f in manual ?? [])
+        {
+            if (!Inside(f.Date)) continue;
+            foreach (var l in f.Lines) output.Add(new(f.Date, l.ToEntry(), $"Fiş · {f.Description}", ManualId: f.Id));
         }
         return [.. output.OrderBy(l => l.Date)];
     }

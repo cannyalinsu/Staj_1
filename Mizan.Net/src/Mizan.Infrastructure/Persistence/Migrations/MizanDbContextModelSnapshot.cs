@@ -17,7 +17,7 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207205223_BuroCalisanDaveti";
+    public override string LastMigrationId => "20261212115105_ElleFisVeDonemKilidi";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -92,6 +92,64 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AspNetUserTokens");
             });
 
+        modelBuilder.Entity("Mizan.Domain.Books.ManualEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("Date")
+                    .HasColumnType("date");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.ComplexCollection(typeof(List<Dictionary<string, object>>), "Lines", "Mizan.Domain.Books.ManualEntry.Lines#ManualLine", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<string>("Account")
+                            .IsRequired();
+
+                        b1.Property<decimal>("Credit");
+
+                        b1.Property<decimal>("Debit");
+
+                        b1.Property<string>("Note")
+                            .IsRequired();
+
+                        b1
+                            .ToJson("Lines")
+                            .HasColumnType("jsonb");
+                    });
+
+                b.HasKey("Id");
+
+                b.HasIndex("CompanyId", "Date");
+
+                b.ToTable("ManualEntries");
+            });
+
         modelBuilder.Entity("Mizan.Domain.Companies.Company", b =>
             {
                 b.Property<Guid>("Id")
@@ -113,6 +171,9 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<bool>("HasCar")
                     .HasColumnType("boolean");
+
+                b.Property<DateOnly?>("LockedThrough")
+                    .HasColumnType("date");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -583,6 +644,15 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Books.ManualEntry", b =>
+            {
+                b.HasOne("Mizan.Domain.Companies.Company", null)
+                    .WithMany()
+                    .HasForeignKey("CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
 

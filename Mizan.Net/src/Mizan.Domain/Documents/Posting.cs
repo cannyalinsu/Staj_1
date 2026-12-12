@@ -5,7 +5,7 @@ namespace Mizan.Domain.Documents;
 /// <summary>Yevmiye satırı önerisi.</summary>
 public sealed record Entry(string Account, decimal Debit = 0, decimal Credit = 0, string? Note = null)
 {
-    public string Name => Posting.AccountNames.GetValueOrDefault(Account, Account);
+    public string Name => Posting.NameOf(Account);
 }
 
 /// <summary>Kayıt ayarları (müşavir değiştirebilir).</summary>
@@ -42,6 +42,15 @@ public static class Posting
         ["770"] = "Genel yönetim giderleri",
         ["900"] = "KKEG (nazım)",
     };
+
+    /// <summary>Hesabın adı; alt hesapta (<c>102.01</c>) ana hesabın adı, bilinmeyen hesapta kodun kendisi.</summary>
+    public static string NameOf(string account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        if (AccountNames.TryGetValue(account, out var name)) return name;
+        var dot = account.IndexOf('.', StringComparison.Ordinal);
+        return dot > 0 && AccountNames.TryGetValue(account[..dot], out var main) ? main : account;
+    }
 
     private const decimal Withholding = 0.20m;
 

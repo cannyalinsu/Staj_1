@@ -10,11 +10,14 @@ namespace Mizan.Infrastructure.Books;
 
 /// <summary>
 /// Defter ve rapor hesabının girdisi: firmanın taslak ve ret dışındaki bütün belgeleri (KDV devri ilk aydan zincirlenir,
-/// cari onay bekleyenleri de sayar) ve mobilin yan kayıtları. <see cref="Unreadable"/>: okunamayan yan kayıt sayısı.
+/// cari onay bekleyenleri de sayar), mobilin yan kayıtları ve elle fişler. <see cref="Unreadable"/>: okunamayan yan kayıt sayısı.
 /// </summary>
 public sealed record BooksData(
     Company Company, IReadOnlyList<Document> Documents, IReadOnlyList<AssetEntry> Assets, IReadOnlyList<EmployeeEntry> Employees,
-    IReadOnlyList<MoveEntry> Moves, int Unreadable);
+    IReadOnlyList<MoveEntry> Moves, int Unreadable, IReadOnlyList<Mizan.Domain.Books.ManualEntry>? Manual = null)
+{
+    public IReadOnlyList<Mizan.Domain.Books.ManualEntry> ManualEntries => Manual ?? [];
+}
 
 /// <summary>
 /// Defterler, bordro, cari ve beyanname taslakları için veri. Yalnız firmanın müşavirine (büro sahibi ya da atanmış çalışan);
@@ -80,7 +83,12 @@ public sealed class BooksService(MizanDbContext db, TimeProvider clock)
                 };
                 if (!ok) unreadable++;
             }
-            var data = new BooksData(company, docs, assets, employees, moves, unreadable);
+            var manual = await db.ManualEntries.AsNoTracking()
+                .Where(e => e.CompanyId == companyId)
+                .OrderBy(e => e.Date).ThenBy(e => e.CreatedAt)
+                .Take(JournalService.MaxPerCompany)
+                .ToListAsync(ct).ConfigureAwait(false);
+            var data = new BooksData(company, docs, assets, employees, moves, unreadable, manual);
             compute?.Invoke(data);
             return data;
         }

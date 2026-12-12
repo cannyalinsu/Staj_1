@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<InviteService>();
         services.AddScoped<Offices.OfficeService>();
         services.AddScoped<Books.BooksService>();
+        services.AddScoped<Books.JournalService>();
         services.AddScoped<Records.RecordService>();
         services.AddScoped<Identity.MemberRegistration>();
         services.AddScoped<Identity.RefreshSessions>();

@@ -134,7 +134,7 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocu
         IReadOnlyCollection<(Guid Id, uint Version)> picks, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(picks);
-        if (await AdvisorCompanyAsync(userId, companyId, ct).ConfigureAwait(false) is null) throw new DocumentNotFoundException();
+        var company = await AdvisorCompanyAsync(userId, companyId, ct).ConfigureAwait(false) ?? throw new DocumentNotFoundException();
         var wanted = picks.Take(QueueLimit).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Version);
         if (wanted.Count == 0) return new BulkApproval(0, 0);
 
@@ -148,6 +148,7 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocu
         {
             var version = db.Entry(d).Property<uint>(CompanyConfiguration.CompanyVersion);
             if (version.CurrentValue != wanted[d.Id]) continue;
+            if (company.Company.IsLocked(d.Day)) continue;   // kilitli döneme düşen belge atlanır (sayıya girer)
             d.Approve(userId, now);
             approved++;
         }
@@ -220,8 +221,20 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocu
         DecideAsync(userId, documentId, version, (d, now) => d.Reject(userId, note, now), ct);
 
     /// <exception cref="DocumentNotFoundException">Belge yok, görülemiyor ya da kullanıcı müşavir değil.</exception>
-    public Task<uint> ApproveOneAsync(Guid userId, Guid documentId, uint version, CancellationToken ct) =>
-        DecideAsync(userId, documentId, version, (d, now) => d.Approve(userId, now), ct);
+    public async Task<uint> ApproveOneAsync(Guid userId, Guid documentId, uint version, CancellationToken ct)
+    {
+        var doc = await TrackedAsync(userId, documentId, version, advisorOnly: true, ct).ConfigureAwait(false);
+        var locked = await db.Companies.Where(c => c.Id == doc.CompanyId).Select(c => c.LockedThrough).SingleAsync(ct).ConfigureAwait(false);
+        if (locked is { } through && doc.Day <= through) throw LockedPeriod(through);
+        doc.Approve(userId, clock.GetUtcNow());
+        await SaveAsync(ct).ConfigureAwait(false);
+        return db.Entry(doc).Property<uint>(CompanyConfiguration.CompanyVersion).CurrentValue;
+    }
+
+    /// <summary>Kilitli döneme düşen işlem reddedilir (elle fiş ve belge onayı aynı ileti).</summary>
+    public static DomainException LockedPeriod(DateOnly through) =>
+        new($"Dönem {through.ToString("d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} tarihine kadar kilitli; "
+            + "bu tarihteki kaydı değiştirmek için büro sahibi kilidi açmalı.");
 
     /// <summary>
     /// Firmaya belge ekler (mükellef ya da müşavir; mobil API ve örnek veri). <paramref name="submit"/> ise

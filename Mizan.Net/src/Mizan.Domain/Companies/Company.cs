@@ -57,6 +57,24 @@ public sealed class Company
     public string Address { get; private set; } = "";
     public string TaxOffice { get; private set; } = "";
     public DateTimeOffset CreatedAt { get; private set; }
+
+    /// <summary>
+    /// Dönem kilidi: bu günü (bir ay sonu) dahil önceki tarihlere elle fiş girilmez, fiş değişmez, belge onaylanmaz.
+    /// null ise kilit yok. Mükellef geç gelen belgeyi yine yükler; kuyrukta kilit açılana kadar bekler.
+    /// </summary>
+    public DateOnly? LockedThrough { get; private set; }
+
+    /// <summary>Tarih kilitli dönemde mi.</summary>
+    public bool IsLocked(DateOnly date) => LockedThrough is { } through && date <= through;
+
+    /// <summary>Dönemi verilen ayın sonuna kadar kilitler; null kilidi kaldırır.</summary>
+    /// <exception cref="DomainException">Tarih ay sonu değil ya da makul aralıkta değil.</exception>
+    public void LockThrough(DateOnly? through)
+    {
+        if (through is { } t && (t.Day != DateTime.DaysInMonth(t.Year, t.Month) || t.Year < 2000 || t.Year > 2100))
+            throw new DomainException("Kilit tarihi bir ayın son günü olmalı.");
+        LockedThrough = through;
+    }
     public IReadOnlyCollection<CompanyMember> Members => _members;
     public IReadOnlyCollection<CompanyAssignment> Assignments => _assignments;
 

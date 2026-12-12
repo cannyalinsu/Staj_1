@@ -1,0 +1,189 @@
+@page "/firmalar/{Id:guid}/fisler/yeni"
+@page "/fisler/{FisId:guid}"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits AppPage
+@using Mizan.Domain.Books
+@using Mizan.Infrastructure.Books
+@using Mizan.Domain.Documents
+@using Mizan.Web.Books
+@inject JournalService Journal
+@inject BooksService Books
+@inject CompanyService Companies
+@inject NavigationManager Nav
+
+@if (Input is not null)
+{
+    <PageTitle>@(FisId is null ? "Yeni fiş" : "Fiş") — @companyName — Mizan</PageTitle>
+
+    <nav class="crumbs"><a href="/firmalar">Firmalar</a> / <a href="/firmalar/@companyId">@companyName</a> /
+        <a href="/firmalar/@companyId/fisler">Elle fişler</a> / @(FisId is null ? "Yeni fiş" : "Fiş")</nav>
+    <h1>@(FisId is null ? "Yeni fiş" : "Fişi düzenle")</h1>
+
+    @if (locked)
+    {
+        <div class="notice" role="status">Bu fiş kilitli dönemde; değiştirilemez ve silinemez.</div>
+    }
+    @if (errors.Count > 0)
+    {
+        <div class="alert" role="alert"><ul>@foreach (var e in errors) { <li>@e</li> }</ul></div>
+    }
+
+    <form method="post" @formname="fis" @onsubmit="SaveAsync" class="card" data-test="fis-formu">
+        <AntiforgeryToken />
+        <input type="hidden" name="Input.Version" value="@Input.Version" />
+        <div class="form-grid">
+            <div class="field">
+                <label for="date">Tarih</label>
+                <input id="date" type="date" name="Input.Date" value="@Input.Date" required disabled="@locked" />
+            </div>
+            <div class="field wide">
+                <label for="desc">Açıklama</label>
+                <input id="desc" name="Input.Description" value="@Input.Description" maxlength="@ManualEntry.DescriptionMax" required
+                       placeholder="Ör. Kasım banka masrafları" disabled="@locked" />
+            </div>
+        </div>
+
+        <table class="grid lines" data-test="fis-satirlari">
+            <thead><tr><th>Hesap</th><th>Hesap adı</th><th class="right">Borç</th><th class="right">Alacak</th><th>Satır açıklaması</th></tr></thead>
+            <tbody>
+                @for (var i = 0; i < Input.Lines.Count; i++)
+                {
+                    var line = Input.Lines[i];
+                    <tr>
+                        <td><input class="num" name="Input.Lines[@i].Account" value="@line.Account" maxlength="21" placeholder="102.01"
+                                   aria-label="@($"{i + 1}. satır hesabı")" disabled="@locked" /></td>
+                        <td class="muted small">@(string.IsNullOrWhiteSpace(line.Account) ? "" : Posting.NameOf(line.Account.Trim()))</td>
+                        <td><input class="amount" name="Input.Lines[@i].Debit" value="@line.Debit" inputmode="decimal"
+                                   aria-label="@($"{i + 1}. satır borcu")" disabled="@locked" /></td>
+                        <td><input class="amount" name="Input.Lines[@i].Credit" value="@line.Credit" inputmode="decimal"
+                                   aria-label="@($"{i + 1}. satır alacağı")" disabled="@locked" /></td>
+                        <td><input name="Input.Lines[@i].Note" value="@line.Note" maxlength="@ManualEntry.NoteMax"
+                                   aria-label="@($"{i + 1}. satır açıklaması")" disabled="@locked" /></td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="2">Toplam@(debit != credit ? $" · fark {Labels.Amount(Math.Abs(debit - credit))}" : "")</td>
+                    <td class="num right">@Labels.Amount(debit)</td>
+                    <td class="num right">@Labels.Amount(credit)</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+        <p class="muted small">Her satıra yalnız borç ya da yalnız alacak yazın; toplam borç toplam alacağa eşit olmalı. Tutar Türkçe biçimde: 1.234,56.
+            Toplam kaydettikten ya da satır ekledikten sonra güncellenir.</p>
+
+        @if (!locked)
+        {
+            <div class="form-actions">
+                <button type="submit" name="Input.Action" value="satir" class="btn-link" formnovalidate>Satır ekle</button>
+                <a href="/firmalar/@companyId/fisler" class="btn-link-plain">Vazgeç</a>
+                <button type="submit" name="Input.Action" value="kaydet" class="btn-primary btn-inline">Kaydet</button>
+            </div>
+        }
+    </form>
+
+    @if (FisId is not null && !locked)
+    {
+        <form method="post" @formname="fis-sil" @onsubmit="DeleteAsync" class="card danger-zone">
+            <AntiforgeryToken />
+            <input type="hidden" name="DeleteVersion" value="@version" />
+            <button type="submit" class="btn-danger">Fişi sil</button>
+        </form>
+    }
+}
+
+@code {
+    private Guid companyId;
+    private string companyName = "";
+    private uint version;
+    private bool locked;
+    private decimal debit;
+    private decimal credit;
+    private readonly List<string> errors = [];
+
+    [Parameter] public Guid Id { get; set; }
+    [Parameter] public Guid? FisId { get; set; }
+
+    [SupplyParameterFromForm(FormName = "fis")] private ManualEntryForm? Input { get; set; }
+    [SupplyParameterFromForm(FormName = "fis-sil")] private uint? DeleteVersion { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var userId = await UserIdAsync();
+        if (FisId is { } fisId)
+        {
+            var view = await Journal.GetAsync(userId, fisId, Aborted);
+            if (view is null)
+            {
+                Nav.NotFound();
+                return;
+            }
+            (companyId, companyName, version, locked) = (view.Entry.CompanyId, view.CompanyName, view.Version, view.Locked);
+            Input ??= ManualEntryForm.From(view);
+        }
+        else
+        {
+            var company = await Companies.GetAsync(userId, Id, Aborted);
+            if (company is null || !company.CanEdit)
+            {
+                Nav.NotFound();
+                return;
+            }
+            (companyId, companyName) = (company.Id, company.Name);
+            Input ??= ManualEntryForm.New(Books.Today);
+        }
+        Input.Pad();
+        (debit, credit) = Input.Totals();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Input is null || locked) return;
+        if (Input.Action == "satir")
+        {
+            Input.Pad(ManualEntryForm.AddLines);
+            return;
+        }
+        var input = Input.ToInput(errors);
+        if (input is null) return;
+        try
+        {
+            var userId = await UserIdAsync();
+            if (FisId is { } fisId) await Journal.UpdateAsync(userId, fisId, input, Input.Version, Aborted);
+            else await Journal.CreateAsync(userId, companyId, input, Aborted);
+        }
+        catch (Exception ex) when (ex is CompanyNotFoundException or ManualEntryNotFoundException)
+        {
+            Nav.NotFound();
+            return;
+        }
+        catch (DomainException ex)
+        {
+            errors.Add(ex.Message);
+            return;
+        }
+        Nav.NavigateTo($"/firmalar/{companyId}/fisler?yil={input.Date.Year}");
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (FisId is not { } fisId || DeleteVersion is not { } v) return;
+        try
+        {
+            await Journal.DeleteAsync(await UserIdAsync(), fisId, v, Aborted);
+        }
+        catch (ManualEntryNotFoundException)
+        {
+            Nav.NotFound();
+            return;
+        }
+        catch (DomainException ex)
+        {
+            errors.Add(ex.Message);
+            return;
+        }
+        Nav.NavigateTo($"/firmalar/{companyId}/fisler?durum=silindi");
+    }
+}

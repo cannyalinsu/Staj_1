@@ -170,6 +170,10 @@ else if (Data is not null)
                                 {
                                     <a href="/belgeler/@doc">@Describe(line)</a>
                                 }
+                                else if (line.ManualId is { } fis)
+                                {
+                                    <a href="/fisler/@fis">@Describe(line)</a>
+                                }
                                 else
                                 {
                                     @Describe(line)
@@ -218,7 +222,7 @@ else if (Data is not null)
         var to = month == 0 ? new DateOnly(year, 12, 31) : TaxCalendar.MonthEnd(year, month);
         await LoadAsync(data =>
         {
-            journal = Ledger.Journal(data.Documents, data.Assets, data.Company, Config, from, to, data.Employees, data.Moves);
+            journal = Ledger.Journal(data.Documents, data.Assets, data.Company, Config, from, to, data.Employees, data.Moves, data.ManualEntries);
             trial = Ledger.TrialBalance(journal);
             account = trial.Any(r => r.Account == Hesap) ? Hesap : trial.FirstOrDefault()?.Account;
             if (tab == "muavin" && account is not null) ledger = Ledger.LedgerOf(journal, account);

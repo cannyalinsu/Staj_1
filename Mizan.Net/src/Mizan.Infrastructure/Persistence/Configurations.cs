@@ -130,6 +130,23 @@ internal sealed class CompanyRecordConfiguration : IEntityTypeConfiguration<Miza
     }
 }
 
+internal sealed class ManualEntryConfiguration : IEntityTypeConfiguration<Mizan.Domain.Books.ManualEntry>
+{
+    public void Configure(EntityTypeBuilder<Mizan.Domain.Books.ManualEntry> b)
+    {
+        b.Property(e => e.Description).HasMaxLength(Mizan.Domain.Books.ManualEntry.DescriptionMax);
+        // Satırlar fişle birlikte okunur/yazılır (jsonb); tutarlar alan adıyla decimal saklanır.
+        b.ComplexCollection(e => e.Lines, l => l.ToJson());
+        b.HasIndex(e => new { e.CompanyId, e.Date });
+
+        // İki müşavir aynı fişi aynı anda değiştirirse ikincisi reddedilir (xmin).
+        b.Property<uint>(CompanyConfiguration.CompanyVersion).IsRowVersion();
+
+        // Fiş firmanın defteridir: firma silinirken sessizce gitmez.
+        b.HasOne<Company>().WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class CompanyInviteConfiguration : IEntityTypeConfiguration<CompanyInvite>
 {
     public void Configure(EntityTypeBuilder<CompanyInvite> b)
