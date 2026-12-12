@@ -146,7 +146,8 @@ public sealed class CompanyService(MizanDbContext db, TimeProvider clock)
 
         var hasBooks = await db.Documents.AnyAsync(d => d.CompanyId == companyId, ct).ConfigureAwait(false)
             || await db.CompanyRecords.AnyAsync(r => r.CompanyId == companyId, ct).ConfigureAwait(false)
-            || await db.ManualEntries.AnyAsync(e => e.CompanyId == companyId, ct).ConfigureAwait(false);
+            || await db.ManualEntries.AnyAsync(e => e.CompanyId == companyId, ct).ConfigureAwait(false)
+            || await db.BankStatements.AnyAsync(s => s.CompanyId == companyId, ct).ConfigureAwait(false);
         if (hasBooks) throw HasBooks();
 
         db.Entry(found.Company).Property<uint>(CompanyConfiguration.CompanyVersion).OriginalValue = version;
@@ -163,7 +164,7 @@ public sealed class CompanyService(MizanDbContext db, TimeProvider clock)
     }
 
     private static DomainException HasBooks() =>
-        new("Belgesi ya da kaydı (demirbaş, personel, cari, elle fiş) olan firma silinemez: yasal saklama süresi boyunca kalır.");
+        new("Belgesi ya da kaydı (demirbaş, personel, cari, elle fiş, banka ekstresi) olan firma silinemez: yasal saklama süresi boyunca kalır.");
 
     private IQueryable<CompanyWithRole> VisibleWithRole(Guid userId) => db.Companies.VisibleWithRole(userId);
 

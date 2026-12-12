@@ -3,6 +3,7 @@ using Mizan.Domain;
 using Mizan.Domain.Companies;
 using Mizan.Domain.Documents;
 using Mizan.Domain.Reading;
+using Mizan.Infrastructure.Books;
 using Mizan.Infrastructure.Companies;
 using Mizan.Infrastructure.Persistence;
 
@@ -139,6 +140,8 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocu
         if (wanted.Count == 0) return new BulkApproval(0, 0);
 
         var ids = wanted.Keys.ToList();
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var locked = await PeriodGuard.HoldAsync(db, companyId, ct).ConfigureAwait(false);
         var docs = await db.Documents
             .Where(d => d.CompanyId == companyId && ids.Contains(d.Id) && d.Status == DocStatus.Sent)
             .ToListAsync(ct).ConfigureAwait(false);
@@ -148,11 +151,12 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocu
         {
             var version = db.Entry(d).Property<uint>(CompanyConfiguration.CompanyVersion);
             if (version.CurrentValue != wanted[d.Id]) continue;
-            if (company.Company.IsLocked(d.Day)) continue;   // kilitli döneme düşen belge atlanır (sayıya girer)
+            if (PeriodGuard.IsLocked(locked, d.Day)) continue;   // kilitli döneme düşen belge atlanır (sayıya girer)
             d.Approve(userId, now);
             approved++;
         }
         await SaveAsync(ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
         return new BulkApproval(approved, wanted.Count - approved);
     }
 
@@ -224,10 +228,12 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocu
     public async Task<uint> ApproveOneAsync(Guid userId, Guid documentId, uint version, CancellationToken ct)
     {
         var doc = await TrackedAsync(userId, documentId, version, advisorOnly: true, ct).ConfigureAwait(false);
-        var locked = await db.Companies.Where(c => c.Id == doc.CompanyId).Select(c => c.LockedThrough).SingleAsync(ct).ConfigureAwait(false);
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var locked = await PeriodGuard.HoldAsync(db, doc.CompanyId, ct).ConfigureAwait(false);
         if (locked is { } through && doc.Day <= through) throw LockedPeriod(through);
         doc.Approve(userId, clock.GetUtcNow());
         await SaveAsync(ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
         return db.Entry(doc).Property<uint>(CompanyConfiguration.CompanyVersion).CurrentValue;
     }
 

@@ -17,7 +17,7 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212115105_ElleFisVeDonemKilidi";
+    public override string LastMigrationId => "20261212121927_BankaEkstresi";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -90,6 +90,126 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("UserId", "LoginProvider", "Name");
 
                 b.ToTable("AspNetUserTokens");
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Banking.BankLine", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Account")
+                    .IsRequired()
+                    .HasMaxLength(21)
+                    .HasColumnType("character varying(21)");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<decimal?>("Balance")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("CounterAccount")
+                    .HasMaxLength(21)
+                    .HasColumnType("character varying(21)");
+
+                b.Property<DateOnly>("Date")
+                    .HasColumnType("date");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<Guid?>("DocumentId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Fingerprint")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<Guid?>("ManualEntryId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Row")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("StatementId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ManualEntryId");
+
+                b.HasIndex("StatementId");
+
+                b.HasIndex("CompanyId", "Fingerprint")
+                    .IsUnique();
+
+                b.HasIndex("CompanyId", "Status", "Date");
+
+                b.ToTable("BankLines");
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Banking.BankStatement", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Account")
+                    .IsRequired()
+                    .HasMaxLength(21)
+                    .HasColumnType("character varying(21)");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateOnly?>("FirstDate")
+                    .HasColumnType("date");
+
+                b.Property<DateTimeOffset>("ImportedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("ImportedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("LastDate")
+                    .HasColumnType("date");
+
+                b.Property<int>("LineCount")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CompanyId", "ImportedAt");
+
+                b.ToTable("BankStatements");
             });
 
         modelBuilder.Entity("Mizan.Domain.Books.ManualEntry", b =>
@@ -644,6 +764,35 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Banking.BankLine", b =>
+            {
+                b.HasOne("Mizan.Domain.Companies.Company", null)
+                    .WithMany()
+                    .HasForeignKey("CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Mizan.Domain.Books.ManualEntry", null)
+                    .WithMany()
+                    .HasForeignKey("ManualEntryId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Mizan.Domain.Banking.BankStatement", null)
+                    .WithMany()
+                    .HasForeignKey("StatementId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Banking.BankStatement", b =>
+            {
+                b.HasOne("Mizan.Domain.Companies.Company", null)
+                    .WithMany()
+                    .HasForeignKey("CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
 

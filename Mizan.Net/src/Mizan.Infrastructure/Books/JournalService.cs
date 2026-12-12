@@ -61,14 +61,17 @@ public sealed class JournalService(MizanDbContext db, TimeProvider clock)
     public async Task<Guid> CreateAsync(Guid userId, Guid companyId, ManualInput input, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var company = await AdvisorCompanyAsync(userId, companyId, ct).ConfigureAwait(false) ?? throw new CompanyNotFoundException();
-        EnsureOpen(company, input.Date);
+        _ = await AdvisorCompanyAsync(userId, companyId, ct).ConfigureAwait(false) ?? throw new CompanyNotFoundException();
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var locked = await PeriodGuard.HoldAsync(db, companyId, ct).ConfigureAwait(false);
+        EnsureOpen(locked, input.Date);
         if (await db.ManualEntries.CountAsync(e => e.CompanyId == companyId, ct).ConfigureAwait(false) >= MaxPerCompany)
             throw new DomainException($"Bu firmada {MaxPerCompany:N0} fiş var; daha fazlası eklenemez.");
 
         var entry = ManualEntry.Create(companyId, input.Date, input.Description, input.Lines, userId, clock.GetUtcNow());
         db.ManualEntries.Add(entry);
         await SaveAsync(ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
         return entry.Id;
     }
 
@@ -79,11 +82,14 @@ public sealed class JournalService(MizanDbContext db, TimeProvider clock)
     public async Task<uint> UpdateAsync(Guid userId, Guid entryId, ManualInput input, uint version, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var (entry, company) = await TrackedAsync(userId, entryId, version, ct).ConfigureAwait(false);
-        EnsureOpen(company, entry.Date);
-        EnsureOpen(company, input.Date);
+        var entry = await TrackedAsync(userId, entryId, version, ct).ConfigureAwait(false);
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var locked = await PeriodGuard.HoldAsync(db, entry.CompanyId, ct).ConfigureAwait(false);
+        EnsureOpen(locked, entry.Date);
+        EnsureOpen(locked, input.Date);
         entry.Update(input.Date, input.Description, input.Lines, clock.GetUtcNow());
         await SaveAsync(ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
         return db.Entry(entry).Property<uint>(CompanyConfiguration.CompanyVersion).CurrentValue;
     }
 
@@ -91,10 +97,16 @@ public sealed class JournalService(MizanDbContext db, TimeProvider clock)
     /// <exception cref="DomainException">Tarihi kilitli dönemde ya da arada değişti.</exception>
     public async Task DeleteAsync(Guid userId, Guid entryId, uint version, CancellationToken ct)
     {
-        var (entry, company) = await TrackedAsync(userId, entryId, version, ct).ConfigureAwait(false);
-        EnsureOpen(company, entry.Date);
+        var entry = await TrackedAsync(userId, entryId, version, ct).ConfigureAwait(false);
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        EnsureOpen(await PeriodGuard.HoldAsync(db, entry.CompanyId, ct).ConfigureAwait(false), entry.Date);
+        // Bankadan gelen fiş silinince hareket yeniden işlenmeyi bekler.
+        var now = clock.GetUtcNow();
+        foreach (var line in await db.BankLines.Where(l => l.ManualEntryId == entry.Id).ToListAsync(ct).ConfigureAwait(false))
+            line.Reopen(now);
         db.ManualEntries.Remove(entry);
         await SaveAsync(ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>Firmanın dönem kilidi; kişi müşaviri değilse null.</summary>
@@ -119,9 +131,9 @@ public sealed class JournalService(MizanDbContext db, TimeProvider clock)
         await SaveAsync(ct).ConfigureAwait(false);
     }
 
-    private static void EnsureOpen(CompanyInfo company, DateOnly date)
+    private static void EnsureOpen(DateOnly? lockedThrough, DateOnly date)
     {
-        if (company.LockedThrough is { } through && date <= through) throw DocumentService.LockedPeriod(through);
+        if (lockedThrough is { } through && date <= through) throw DocumentService.LockedPeriod(through);
     }
 
     private sealed record CompanyInfo(string Name, DateOnly? LockedThrough)
@@ -135,15 +147,15 @@ public sealed class JournalService(MizanDbContext db, TimeProvider clock)
             .Select(x => new CompanyInfo(x.Company.Name, x.Company.LockedThrough))
             .SingleOrDefaultAsync(ct);
 
-    private async Task<(ManualEntry Entry, CompanyInfo Company)> TrackedAsync(Guid userId, Guid entryId, uint version, CancellationToken ct)
+    private async Task<ManualEntry> TrackedAsync(Guid userId, Guid entryId, uint version, CancellationToken ct)
     {
         var entry = await db.ManualEntries.SingleOrDefaultAsync(e => e.Id == entryId, ct).ConfigureAwait(false)
             ?? throw new ManualEntryNotFoundException();
-        var company = await AdvisorCompanyAsync(userId, entry.CompanyId, ct).ConfigureAwait(false) ?? throw new ManualEntryNotFoundException();
+        _ = await AdvisorCompanyAsync(userId, entry.CompanyId, ct).ConfigureAwait(false) ?? throw new ManualEntryNotFoundException();
         var stored = db.Entry(entry).Property<uint>(CompanyConfiguration.CompanyVersion);
         if (stored.CurrentValue != version) throw Changed();
         stored.OriginalValue = version;
-        return (entry, company);
+        return entry;
     }
 
     private async Task SaveAsync(CancellationToken ct)

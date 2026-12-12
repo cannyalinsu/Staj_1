@@ -37,9 +37,11 @@ public static class Posting
         ["361"] = "Ödenecek sosyal güvenlik kesintileri",
         ["391"] = "Hesaplanan KDV",
         ["600"] = "Yurt içi satışlar",
+        ["642"] = "Faiz gelirleri",
         ["689"] = "Diğer olağandışı giderler (KKEG)",
         ["760"] = "Pazarlama satış dağıtım giderleri",
         ["770"] = "Genel yönetim giderleri",
+        ["780"] = "Finansman giderleri",
         ["900"] = "KKEG (nazım)",
     };
 

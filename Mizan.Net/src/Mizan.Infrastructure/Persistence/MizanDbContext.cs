@@ -22,6 +22,8 @@ public sealed class MizanDbContext(DbContextOptions<MizanDbContext> options)
     public DbSet<RefreshSession> RefreshSessions => Set<RefreshSession>();
     public DbSet<Mizan.Domain.Records.CompanyRecord> CompanyRecords => Set<Mizan.Domain.Records.CompanyRecord>();
     public DbSet<Mizan.Domain.Books.ManualEntry> ManualEntries => Set<Mizan.Domain.Books.ManualEntry>();
+    public DbSet<Mizan.Domain.Banking.BankStatement> BankStatements => Set<Mizan.Domain.Banking.BankStatement>();
+    public DbSet<Mizan.Domain.Banking.BankLine> BankLines => Set<Mizan.Domain.Banking.BankLine>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

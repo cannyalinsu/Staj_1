@@ -102,6 +102,9 @@ public sealed partial class ManualEntry
         return output;
     }
 
+    /// <summary>Geçerli hesap kodu mu (<c>100</c>, <c>102.01</c>, <c>320.01.005</c>).</summary>
+    public static bool IsAccountCode(string? code) => code is not null && AccountCode().IsMatch(code);
+
     /// <summary>Hesap kodu: 1-9 ile başlayan üç haneli ana hesap, isteğe bağlı en çok üç alt düzey (1-5 hane).</summary>
     [GeneratedRegex(@"^[1-9][0-9]{2}(\.[0-9]{1,5}){0,3}$")]
     private static partial Regex AccountCode();

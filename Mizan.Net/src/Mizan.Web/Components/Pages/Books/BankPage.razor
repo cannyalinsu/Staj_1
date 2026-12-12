@@ -1,0 +1,341 @@
+@page "/firmalar/{Id:guid}/banka"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@attribute [Microsoft.AspNetCore.Mvc.RequestSizeLimit(StatementFile.MaxBytes + 64 * 1024)]
+@attribute [Microsoft.AspNetCore.Mvc.RequestFormLimits(MultipartBodyLengthLimit = StatementFile.MaxBytes + 64 * 1024)]
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(UploadLimits.RateLimitPolicy)]
+@inherits AppPage
+@using Mizan.Domain.Banking
+@using Mizan.Infrastructure.Banking
+@using Mizan.Web.Books
+@using Mizan.Web.Documents
+@inject BankService Bank
+@inject NavigationManager Nav
+
+@if (view is not null)
+{
+    <PageTitle>Banka — @view.CompanyName — Mizan</PageTitle>
+
+    <BooksHead CompanyId="Id" CompanyName="@view.CompanyName" Title="Banka hareketleri" Active="banka" />
+
+    @if (message is not null)
+    {
+        <div class="notice" role="status" data-test="banka-sonuc">@message</div>
+    }
+    @if (error is not null)
+    {
+        <div class="alert" role="alert">@error</div>
+    }
+    @if (problems.Count > 0)
+    {
+        <div class="alert" role="alert" data-test="banka-sorunlar">
+            <ul>
+                @foreach (var p in problems.Take(20))
+                {
+                    <li>@p</li>
+                }
+            </ul>
+            @if (problems.Count > 20)
+            {
+                <p class="small">… ve @(problems.Count - 20) sorun daha.</p>
+            }
+        </div>
+    }
+
+    <section class="card">
+        <h2>Ekstre yükle</h2>
+        <form method="post" @formname="ekstre" @onsubmit="ImportAsync" enctype="multipart/form-data" class="toolbar">
+            <AntiforgeryToken />
+            <label for="hesap">Banka hesabı</label>
+            <input id="hesap" name="Hesap" value="@(Hesap ?? view.DefaultAccount)" class="num" maxlength="21" required
+                   pattern="102(\.[0-9]{1,5}){0,3}" title="102 ya da alt hesabı, ör. 102.01" />
+            <input type="file" name="Dosya" accept="@StatementFile.Accept" required aria-label="Ekstre dosyası" />
+            <button type="submit" class="btn-secondary">Yükle</button>
+        </form>
+        <p class="muted small">Bankanın internet şubesinden alınan Excel (.xlsx) ya da CSV dosyası, en çok 2 MB. Eski Excel (.xls) ve PDF okunmaz.
+            Tarih, açıklama ve tutar (ya da borç/alacak) sütunları adından tanınır; borç hesaptan çıkış, alacak hesaba giriştir.
+            Daha önce yüklenen hareketler ikinci kez eklenmez.</p>
+    </section>
+
+    <nav class="tabs" aria-label="Hareket durumu">
+        @foreach (var (key, label, s) in StatusTabs)
+        {
+            <a class="tab @(s == status ? "active" : null)" href="/firmalar/@Id/banka@(key is null ? "" : "?durum=" + key)" aria-current="@(s == status ? "page" : null)">@label</a>
+        }
+    </nav>
+
+    @if (view.Lines.Count == 0)
+    {
+        <p class="empty">@(status switch
+        {
+            BankLineStatus.Pending => "İşlenmeyi bekleyen hareket yok.",
+            BankLineStatus.Posted => "Fişe dönüşmüş hareket yok.",
+            _ => "Yoksayılan hareket yok.",
+        })</p>
+    }
+    else
+    {
+        <p class="muted small">
+            @if (status == BankLineStatus.Pending)
+            {
+                <text>@view.Count bekleyen hareket@(view.Count > view.Lines.Count ? $"; en eski {view.Lines.Count} tanesi gösteriliyor, işledikçe sıradakiler gelir" : "").
+                    Karşı hesap boşsa önerilen kullanılır. Yeşil işaretli öneriler kendiliğinden seçilir; diğerlerini kontrol edip seçin.</text>
+            }
+            else
+            {
+                <text>@view.Count hareket; en yeni @view.Lines.Count tanesi gösteriliyor.</text>
+            }
+        </p>
+        <form method="post" @formname="hareketler" @onsubmit="ActAsync">
+            <AntiforgeryToken />
+            <div class="table-scroll">
+                <table class="grid" data-test="hareketler">
+                    <thead>
+                        <tr>
+                            @if (status != BankLineStatus.Posted)
+                            {
+                                <th class="check-col"><span class="sr-only">Seç</span></th>
+                            }
+                            <th>Tarih</th><th>Açıklama</th><th class="right">Giriş</th><th class="right">Çıkış</th><th>Karşı hesap</th>
+                            @if (status == BankLineStatus.Pending)
+                            {
+                                <th>Öneri</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (var i = 0; i < view.Lines.Count; i++)
+                        {
+                            var line = view.Lines[i];
+                            <tr>
+                                @if (status != BankLineStatus.Posted)
+                                {
+                                    <td class="check-col">
+                                        <input type="hidden" name="Form.Lines[@i].Id" value="@line.Id" />
+                                        <input type="hidden" name="Form.Lines[@i].Version" value="@line.Version" />
+                                        <input type="checkbox" name="Form.Lines[@i].Selected" value="true" disabled="@(status == BankLineStatus.Pending && line.Locked)"
+                                               checked="@(status == BankLineStatus.Pending && !line.Locked && line.Suggestion.Sure && line.Suggestion.Kind != SuggestionKind.AlreadyPosted)"
+                                               aria-label="@($"{line.Description} seç")" />
+                                    </td>
+                                }
+                                <td class="num">@Labels.Date(line.Date)</td>
+                                <td>@line.Description <span class="muted small">@line.Account</span></td>
+                                <td class="num right">@(line.Amount > 0 ? Labels.Amount(line.Amount) : "")</td>
+                                <td class="num right">@(line.Amount < 0 ? Labels.Amount(-line.Amount) : "")</td>
+                                @if (status == BankLineStatus.Pending)
+                                {
+                                    <td>
+                                        @if (line.Locked)
+                                        {
+                                            <span class="muted small">dönem kilitli</span>
+                                        }
+                                        else
+                                        {
+                                            <input class="num" name="Form.Lines[@i].Account" value="@(Form?.AccountOf(line.Id) ?? line.Suggestion.Account)"
+                                                   maxlength="21" size="9" placeholder="ör. 770" aria-label="@($"{line.Description} karşı hesap")" />
+                                        }
+                                    </td>
+                                    <td class="small">
+                                        @if (line.Suggestion.Kind != SuggestionKind.None)
+                                        {
+                                            <span class="mark @(line.Suggestion.Sure ? "mark-sure" : "mark-unsure")">@KindLabel(line.Suggestion.Kind)</span>
+                                            <span class="muted">@line.Suggestion.Reason</span>
+                                        }
+                                    </td>
+                                }
+                                else if (status == BankLineStatus.Posted)
+                                {
+                                    <td class="num">@line.CounterAccount @if (line.ManualEntryId is { } entry) { <a href="/fisler/@entry" class="small">fiş</a> }</td>
+                                }
+                                else
+                                {
+                                    <td></td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="form-actions">
+                @if (status == BankLineStatus.Pending)
+                {
+                    <button type="submit" name="Form.Action" value="yoksay" class="btn-secondary">Seçilenleri yoksay</button>
+                    <button type="submit" name="Form.Action" value="isle" class="btn-primary btn-inline">Seçilenleri fişe dönüştür</button>
+                }
+                else if (status == BankLineStatus.Ignored)
+                {
+                    <button type="submit" name="Form.Action" value="geri" class="btn-secondary">Seçilenleri bekleyene al</button>
+                }
+            </div>
+        </form>
+    }
+
+    @if (view.Statements.Count > 0)
+    {
+        <section class="card">
+            <h2>Yüklenen ekstreler</h2>
+            <form method="post" @formname="ekstre-sil" @onsubmit="DeleteAsync">
+                <AntiforgeryToken />
+                <table class="grid" data-test="ekstreler">
+                    <thead><tr><th>Dosya</th><th>Hesap</th><th>Dönem</th><th class="right">Hareket</th><th class="right">İşlenen</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var s in view.Statements)
+                        {
+                            <tr>
+                                <td>@s.FileName</td>
+                                <td class="num">@s.Account</td>
+                                <td class="num">@Labels.Date(s.FirstDate) – @Labels.Date(s.LastDate)</td>
+                                <td class="num right">@s.LineCount</td>
+                                <td class="num right">@s.Posted</td>
+                                <td>
+                                    @if (s.Posted == 0)
+                                    {
+                                        <button type="submit" name="SilinecekEkstre" value="@s.Id" class="btn-link">Sil</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </form>
+            <p class="muted small">İşlenmiş hareketi olan ekstre silinmez; önce o hareketlerin fişlerini silin (hareket yeniden bekler).</p>
+        </section>
+    }
+}
+
+@code {
+    private static readonly (string? Key, string Label, BankLineStatus Status)[] StatusTabs =
+        [(null, "Bekleyen", BankLineStatus.Pending), ("islenen", "Fişe dönüşen", BankLineStatus.Posted), ("yoksayilan", "Yoksayılan", BankLineStatus.Ignored)];
+
+    private BankOverview? view;
+    private BankLineStatus status;
+    private string? message;
+    private string? error;
+    private List<string> problems = [];
+
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "durum")] private string? Durum { get; set; }
+
+    [SupplyParameterFromForm(FormName = "ekstre")] private string? Hesap { get; set; }
+    [SupplyParameterFromForm(FormName = "ekstre")] private IFormFile? Dosya { get; set; }
+    [SupplyParameterFromForm(FormName = "hareketler")] private BankLinesForm? Form { get; set; }
+    [SupplyParameterFromForm(FormName = "ekstre-sil")] private Guid? SilinecekEkstre { get; set; }
+
+    private static string KindLabel(SuggestionKind kind) => kind switch
+    {
+        SuggestionKind.Document => "Belge",
+        SuggestionKind.AlreadyPosted => "Zaten kayıtlı",
+        SuggestionKind.Learned => "Önceki işleme",
+        _ => "Kelime",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        status = Durum switch
+        {
+            "islenen" => BankLineStatus.Posted,
+            "yoksayilan" => BankLineStatus.Ignored,
+            _ => BankLineStatus.Pending,
+        };
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        view = await Bank.OverviewAsync(await UserIdAsync(), Id, status, Aborted);
+        if (view is null) Nav.NotFound();
+    }
+
+    private async Task ImportAsync()
+    {
+        if (Dosya is null || Dosya.Length == 0)
+        {
+            error = "Ekstre dosyasını seçin.";
+            return;
+        }
+        try
+        {
+            if (Dosya.Length > StatementFile.MaxBytes) throw new DomainException("Ekstre dosyası en çok 2 MB olabilir.");
+            var data = await UploadLimits.ReadAsync(Dosya, Aborted);
+            var result = await Bank.ImportAsync(await UserIdAsync(), Id, Hesap ?? "", Dosya.FileName, data, Aborted);
+            message = result.Added == 0
+                ? $"Yeni hareket yok: dosyadaki {result.Duplicates} hareketin hepsi daha önce yüklenmiş."
+                : $"{result.Added} hareket eklendi" + (result.Duplicates > 0 ? $", daha önce yüklenmiş {result.Duplicates} hareket atlandı." : ".");
+            problems = [.. result.Problems.Select(p => $"{p.Number}. satır okunamadı: {p.Reason}.")];
+        }
+        catch (CompanyNotFoundException)
+        {
+            Nav.NotFound();
+            return;
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+        }
+        await LoadAsync();
+    }
+
+    private async Task ActAsync()
+    {
+        var chosen = Form?.Chosen() ?? [];
+        if (chosen.Count == 0)
+        {
+            error = "Önce hareket seçin.";
+            return;
+        }
+        try
+        {
+            var userId = await UserIdAsync();
+            BankActionResult result;
+            switch (Form!.Action)
+            {
+                case "isle":
+                    result = await Bank.PostAsync(userId, Id, chosen, Aborted);
+                    message = result.Done > 0 ? $"{result.Done} hareket fişe dönüştü." : null;
+                    break;
+                case "yoksay":
+                    result = await Bank.IgnoreAsync(userId, Id, chosen, Aborted);
+                    message = result.Done > 0 ? $"{result.Done} hareket yoksayıldı." : null;
+                    break;
+                case "geri":
+                    result = await Bank.RestoreAsync(userId, Id, chosen, Aborted);
+                    message = result.Done > 0 ? $"{result.Done} hareket yeniden bekliyor." : null;
+                    break;
+                default:
+                    return;
+            }
+            problems = [.. result.Problems];
+            // Başarılı satırların formdaki hesabı artık gerekmez; sorunlu satırlarınki kalır.
+            if (result.Problems.Count == 0) Form.Lines.Clear();
+        }
+        catch (CompanyNotFoundException)
+        {
+            Nav.NotFound();
+            return;
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+        }
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (SilinecekEkstre is not { } statementId) return;
+        try
+        {
+            await Bank.DeleteStatementAsync(await UserIdAsync(), Id, statementId, Aborted);
+            message = "Ekstre ve bekleyen hareketleri silindi.";
+        }
+        catch (CompanyNotFoundException)
+        {
+            error = "Ekstre bulunamadı.";
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+        }
+        await LoadAsync();
+    }
+}

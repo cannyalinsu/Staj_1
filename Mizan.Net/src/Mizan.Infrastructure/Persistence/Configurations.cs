@@ -147,6 +147,44 @@ internal sealed class ManualEntryConfiguration : IEntityTypeConfiguration<Mizan.
     }
 }
 
+internal sealed class BankStatementConfiguration : IEntityTypeConfiguration<Mizan.Domain.Banking.BankStatement>
+{
+    public void Configure(EntityTypeBuilder<Mizan.Domain.Banking.BankStatement> b)
+    {
+        b.Property(s => s.Account).HasMaxLength(21);
+        b.Property(s => s.FileName).HasMaxLength(Mizan.Domain.Banking.BankStatement.FileNameMax);
+        b.HasIndex(s => new { s.CompanyId, s.ImportedAt });
+        b.HasOne<Company>().WithMany().HasForeignKey(s => s.CompanyId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class BankLineConfiguration : IEntityTypeConfiguration<Mizan.Domain.Banking.BankLine>
+{
+    public void Configure(EntityTypeBuilder<Mizan.Domain.Banking.BankLine> b)
+    {
+        b.Property(l => l.Account).HasMaxLength(21);
+        b.Property(l => l.CounterAccount).HasMaxLength(21);
+        b.Property(l => l.Description).HasMaxLength(Mizan.Domain.Books.ManualEntry.DescriptionMax);
+        b.Property(l => l.Fingerprint).HasMaxLength(64);
+        b.Property(l => l.Amount).HasPrecision(18, 2);
+        b.Property(l => l.Balance).HasPrecision(18, 2);
+        b.Property(l => l.Status).HasConversion<string>().HasMaxLength(16);
+
+        // Aynı hareket (örtüşen iki ekstre) bir kez eklenir.
+        b.HasIndex(l => new { l.CompanyId, l.Fingerprint }).IsUnique();
+        b.HasIndex(l => new { l.CompanyId, l.Status, l.Date });
+        b.HasIndex(l => l.ManualEntryId);
+
+        // İki müşavir aynı hareketi aynı anda işlerse ikincisi reddedilir (xmin).
+        b.Property<uint>(CompanyConfiguration.CompanyVersion).IsRowVersion();
+
+        b.HasOne<Mizan.Domain.Banking.BankStatement>().WithMany().HasForeignKey(l => l.StatementId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<Company>().WithMany().HasForeignKey(l => l.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        // Fiş silinirken hareket önce bekleyene alınır (JournalService); veritabanı da bağlı fişin silinmesine izin vermez.
+        b.HasOne<Mizan.Domain.Books.ManualEntry>().WithMany().HasForeignKey(l => l.ManualEntryId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class CompanyInviteConfiguration : IEntityTypeConfiguration<CompanyInvite>
 {
     public void Configure(EntityTypeBuilder<CompanyInvite> b)
