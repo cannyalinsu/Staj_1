@@ -10,6 +10,22 @@ public sealed record ManualLine(string Account, decimal Debit, decimal Credit, s
     public Entry ToEntry() => new(Account, Debit, Credit, Note.Length == 0 ? null : Note);
 }
 
+/// <summary>Fişin türü. Elle fiş dışındakileri dönem sonu işlemi üretir; tek tek değişmez, yalnız dönem sonu geri alınarak silinir.</summary>
+public enum ManualKind
+{
+    /// <summary>Müşavirin girdiği fiş (bankadan dönüşen ve kur değerlemesi de).</summary>
+    Manual = 0,
+
+    /// <summary>Yıl sonu kayıtları (31.12): yansıtma, gelir tablosu hesaplarının 690'a kapanışı, dönem sonucunun 590/591'e devri.</summary>
+    YearEnd = 1,
+
+    /// <summary>Kapanış fişi (31.12): bilanço hesapları sıfırlanır.</summary>
+    Closing = 2,
+
+    /// <summary>Açılış fişi (ertesi yılın 1 Ocak'ı): kapanışın tersi.</summary>
+    Opening = 3,
+}
+
 /// <summary>
 /// Müşavirin elle girdiği yevmiye fişi (mahsup, açılış, düzeltme, banka masrafı...). Belgeden önerilen kayıtların
 /// yanında deftere girer. Kural: en az iki satır, her satır yalnız borç ya da yalnız alacak, toplam borç = toplam alacak.
@@ -20,6 +36,9 @@ public sealed partial class ManualEntry
     public const int DescriptionMax = 500;
     public const int NoteMax = 200;
     public const int LinesMax = 200;
+
+    /// <summary>Dönem sonu fişinde en çok satır (kapanış/açılış her bakiyeli alt hesaba bir satır).</summary>
+    public const int SystemLinesMax = 10_000;
 
     /// <summary>Bir satırın en büyük tutarı (veritabanı sütunu 18,2).</summary>
     public const decimal AmountMax = 999_999_999_999.99m;
@@ -37,6 +56,7 @@ public sealed partial class ManualEntry
 
     public Guid Id { get; private set; }
     public Guid CompanyId { get; private set; }
+    public ManualKind Kind { get; private set; }
     public DateOnly Date { get; private set; }
     public string Description { get; private set; } = "";
     public IList<ManualLine> Lines => _lines.AsReadOnly();
@@ -56,12 +76,32 @@ public sealed partial class ManualEntry
         return entry;
     }
 
-    /// <exception cref="DomainException">Satırlar ya da açıklama geçersiz, borç alacağa eşit değil.</exception>
+    /// <summary>Dönem sonu işleminin ürettiği fiş (<see cref="ManualKind.Manual"/> dışında bir tür).</summary>
+    /// <exception cref="DomainException">Satırlar geçersiz ya da borç alacağa eşit değil.</exception>
+    public static ManualEntry CreateSystem(ManualKind kind, Guid companyId, DateOnly date, string description,
+        IEnumerable<ManualLine> lines, Guid userId, DateTimeOffset now)
+    {
+        if (kind == ManualKind.Manual || !Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
+        var entry = new ManualEntry(Guid.CreateVersion7(now), companyId, userId, now) { Kind = kind };
+        entry.Set(date, description, Validate(lines, SystemLinesMax), now);
+        return entry;
+    }
+
+    /// <exception cref="DomainException">Satırlar ya da açıklama geçersiz, borç alacağa eşit değil ya da dönem sonu fişi.</exception>
     public void Update(DateOnly date, string description, IEnumerable<ManualLine> lines, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(lines);
+        if (Kind != ManualKind.Manual) throw SystemEntry();
+        Set(date, description, Validate(lines), now);
+    }
+
+    /// <summary>Dönem sonu fişi tek tek değiştirilmez ya da silinmez.</summary>
+    public static DomainException SystemEntry() =>
+        new("Bu fiş yıl sonu kapanışının parçası; tek tek değiştirilemez. Dönem sonu sayfasından kapanışı geri alın.");
+
+    private void Set(DateOnly date, string description, List<ManualLine> clean, DateTimeOffset now)
+    {
         if (date.Year < 2000 || date.Year > 2100) throw new DomainException("Fiş tarihi geçersiz.");
-        var clean = Validate(lines);
         Date = date;
         Description = Text.Required(description, DescriptionMax, "Fiş açıklaması");
         _lines = clean;
@@ -69,7 +109,7 @@ public sealed partial class ManualEntry
     }
 
     /// <summary>Satırları denetler ve düzenler (boş satırlar atılır, tutarlar kuruşa yuvarlanmaz: kuruştan küçük reddedilir).</summary>
-    public static List<ManualLine> Validate(IEnumerable<ManualLine> lines)
+    public static List<ManualLine> Validate(IEnumerable<ManualLine> lines, int linesMax = LinesMax)
     {
         ArgumentNullException.ThrowIfNull(lines);
         var output = new List<ManualLine>();
@@ -90,7 +130,7 @@ public sealed partial class ManualEntry
             output.Add(new ManualLine(account, l.Debit, l.Credit, Text.Optional(note, NoteMax, $"{row}. satır açıklaması")));
         }
         if (output.Count < 2) throw new DomainException("Fişte en az iki satır (bir borç, bir alacak) olmalı.");
-        if (output.Count > LinesMax) throw new DomainException($"Fişte en çok {LinesMax} satır olabilir.");
+        if (output.Count > linesMax) throw new DomainException($"Fişte en çok {linesMax} satır olabilir.");
         var debit = output.Sum(l => l.Debit);
         var credit = output.Sum(l => l.Credit);
         if (debit != credit)

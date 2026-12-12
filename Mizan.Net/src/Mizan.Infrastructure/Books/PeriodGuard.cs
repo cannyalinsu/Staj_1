@@ -19,5 +19,14 @@ internal static class PeriodGuard
         return rows.Count == 1 ? rows[0] : null;
     }
 
+    /// <summary>
+    /// Firma satırını işlemin sonuna dek özel kilitler (FOR UPDATE): yıl sonu kapanışı ve geri alma sürerken fiş yazan,
+    /// belge onaylayan ya da kilidi değiştiren istekler bekler; iki kapanış aynı anda yürümez.
+    /// </summary>
+    public static async Task ExclusiveAsync(MizanDbContext db, Guid companyId, CancellationToken ct) =>
+        _ = await db.Database
+            .SqlQuery<Guid>($"""SELECT "Id" AS "Value" FROM "Companies" WHERE "Id" = {companyId} FOR UPDATE""")
+            .ToListAsync(ct).ConfigureAwait(false);
+
     public static bool IsLocked(DateOnly? lockedThrough, DateOnly date) => lockedThrough is { } through && date <= through;
 }

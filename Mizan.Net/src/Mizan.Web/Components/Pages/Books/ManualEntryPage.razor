@@ -19,7 +19,12 @@
         <a href="/firmalar/@companyId/fisler">Elle fişler</a> / @(FisId is null ? "Yeni fiş" : "Fiş")</nav>
     <h1>@(FisId is null ? "Yeni fiş" : "Fişi düzenle")</h1>
 
-    @if (locked)
+    @if (system)
+    {
+        <div class="notice" role="status" data-test="sistem-fisi">Bu fiş yıl sonu kapanışının parçası (@Labels.Of(kind)); tek tek değiştirilemez.
+            <a href="/firmalar/@companyId/donem-sonu?yil=@(kind == ManualKind.Opening ? date.Year - 1 : date.Year)">Dönem sonu sayfasından</a> geri alınır.</div>
+    }
+    else if (locked)
     {
         <div class="notice" role="status">Bu fiş kilitli dönemde; değiştirilemez ve silinemez.</div>
     }
@@ -99,6 +104,9 @@
     private string companyName = "";
     private uint version;
     private bool locked;
+    private bool system;
+    private ManualKind kind;
+    private DateOnly date;
     private decimal debit;
     private decimal credit;
     private readonly List<string> errors = [];
@@ -120,7 +128,10 @@
                 Nav.NotFound();
                 return;
             }
-            (companyId, companyName, version, locked) = (view.Entry.CompanyId, view.CompanyName, view.Version, view.Locked);
+            (companyId, companyName, version, kind, date) = (view.Entry.CompanyId, view.CompanyName, view.Version, view.Entry.Kind, view.Entry.Date);
+            system = kind != ManualKind.Manual;
+            // Dönem sonu fişi kilitli fiş gibi salt okunur gösterilir (sunucu da reddeder).
+            locked = view.Locked || system;
             Input ??= ManualEntryForm.From(view);
         }
         else

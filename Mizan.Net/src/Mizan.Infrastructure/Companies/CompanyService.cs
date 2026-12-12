@@ -108,7 +108,9 @@ public sealed class CompanyService(MizanDbContext db, TimeProvider clock)
 
     /// <param name="version">Formun açıldığı andaki sürüm (<see cref="CompanyDetail.Version"/>); arada değiştiyse reddedilir.</param>
     /// <exception cref="CompanyNotFoundException">Firma yok ya da kullanıcı göremiyor.</exception>
-    /// <exception cref="DomainException">Girdi geçersiz, yetki yok, vergi numarası büroda kayıtlı ya da kayıt arada değişti.</exception>
+    /// <exception cref="DomainException">
+    /// Girdi geçersiz, yetki yok, vergi numarası büroda kayıtlı, kilitli dönemde defter türü/araç değişiyor ya da kayıt arada değişti.
+    /// </exception>
     public async Task UpdateAsync(Guid userId, Guid companyId, CompanyInput input, uint version, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -121,6 +123,12 @@ public sealed class CompanyService(MizanDbContext db, TimeProvider clock)
         if (found.Role != CompanyRole.OfficeOwner && input.TaxId.Trim() != company.TaxId)
             throw new DomainException("Vergi numarasını yalnız büro sahibi değiştirebilir.");
 
+        // Belgenin yevmiyesi saklanmaz, firmanın bugünkü ayarıyla yeniden üretilir (araç gideri 770/689 bölünmesi): kilitli
+        // ya da kapatılmış dönemin defteri sessizce değişmesin. Kilit arada değişirse sürüm denetimi (xmin) reddeder.
+        if (company.LockedThrough is { } through && (input.BookType != company.BookType || input.HasCar != company.HasCar))
+            throw new DomainException(
+                $"Dönem {through.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture)} tarihine kadar kilitli; defter türü ve "
+                + "şirket aracı değişirse kilitli dönemin kayıtları da değişir. Önce kilidi kaldırın (kapatılmış yılda önce kapanışı geri alın).");
         db.Entry(company).Property<uint>(CompanyConfiguration.CompanyVersion).OriginalValue = version;
         company.Update(input.Name, input.TaxId, input.BookType, input.HasCar, input.Address, input.TaxOffice);
         if (company.OfficeId is { } officeId)

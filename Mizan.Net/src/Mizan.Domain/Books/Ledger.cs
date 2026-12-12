@@ -5,8 +5,16 @@ using Mizan.Domain.TaxIds;
 
 namespace Mizan.Domain.Books;
 
-/// <summary>Yevmiye defterinin bir satırı. Belgeden geldiyse <paramref name="DocumentId"/>, elle fişse <paramref name="ManualId"/>.</summary>
-public sealed record JournalLine(DateOnly Date, Entry Entry, string Text, Guid? DocumentId = null, Guid? ManualId = null);
+/// <summary>
+/// Yevmiye defterinin bir satırı. Belgeden geldiyse <paramref name="DocumentId"/>, elle fişse <paramref name="ManualId"/>;
+/// <paramref name="Kind"/> fişin türü (belge ve yan kayıt satırında <see cref="ManualKind.Manual"/>).
+/// </summary>
+public sealed record JournalLine(DateOnly Date, Entry Entry, string Text, Guid? DocumentId = null, Guid? ManualId = null,
+    ManualKind Kind = ManualKind.Manual)
+{
+    /// <summary>Yıl sonu kapanış kaydı mı (31.12'deki yansıtma, 690, devir ve kapanış fişi): mizan ve tablolar kapanış öncesini gösterir.</summary>
+    public bool IsClosing => Kind is ManualKind.YearEnd or ManualKind.Closing;
+}
 
 /// <summary>Mizan satırı.</summary>
 public sealed class TrialRow(string account)
@@ -77,6 +85,9 @@ public static class Ledger
         ArgumentNullException.ThrowIfNull(assets);
         bool Inside(DateOnly t) => t >= from && t <= to;
         var output = new List<JournalLine>();
+        var manualEntries = manual?.Where(f => Inside(f.Date)).ToList() ?? [];
+        // Açılış fişi gününün ilk kaydıdır (sıralama kararlı: önce eklenen önde kalır).
+        foreach (var f in manualEntries.Where(f => f.Kind == ManualKind.Opening)) AddManual(f);
         foreach (var d in docs)
         {
             if (!d.Status.Booked() || !Inside(d.Day)) continue;
@@ -110,12 +121,13 @@ public static class Ledger
                 foreach (var e in entries) output.Add(new(date, e, $"{m.PartyName} · {m.Kind.Label()}"));
             }
         }
-        foreach (var f in manual ?? [])
-        {
-            if (!Inside(f.Date)) continue;
-            foreach (var l in f.Lines) output.Add(new(f.Date, l.ToEntry(), $"Fiş · {f.Description}", ManualId: f.Id));
-        }
+        foreach (var f in manualEntries.Where(f => f.Kind != ManualKind.Opening)) AddManual(f);
         return [.. output.OrderBy(l => l.Date)];
+
+        void AddManual(ManualEntry f)
+        {
+            foreach (var l in f.Lines) output.Add(new(f.Date, l.ToEntry(), $"Fiş · {f.Description}", ManualId: f.Id, Kind: f.Kind));
+        }
     }
 
     /// <summary>Hesap koduna göre sıralı mizan.</summary>

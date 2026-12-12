@@ -135,6 +135,7 @@ internal sealed class ManualEntryConfiguration : IEntityTypeConfiguration<Mizan.
     public void Configure(EntityTypeBuilder<Mizan.Domain.Books.ManualEntry> b)
     {
         b.Property(e => e.Description).HasMaxLength(Mizan.Domain.Books.ManualEntry.DescriptionMax);
+        b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(16);
         // Satırlar fişle birlikte okunur/yazılır (jsonb); tutarlar alan adıyla decimal saklanır.
         b.ComplexCollection(e => e.Lines, l => l.ToJson());
         b.HasIndex(e => new { e.CompanyId, e.Date });

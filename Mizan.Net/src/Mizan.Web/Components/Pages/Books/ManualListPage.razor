@@ -80,7 +80,8 @@
                         <td><a href="/fisler/@r.Id">@r.Description</a></td>
                         <td class="num right">@r.LineCount</td>
                         <td class="num right">@Labels.Amount(r.Total)</td>
-                        <td>@if (r.Locked) { <span class="muted small">kilitli</span> }</td>
+                        <td>@if (r.Kind != ManualKind.Manual) { <span class="muted small">@Labels.Of(r.Kind)</span> }
+                            @if (r.Locked) { <span class="muted small">kilitli</span> }</td>
                     </tr>
                 }
             </tbody>

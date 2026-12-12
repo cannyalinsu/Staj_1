@@ -7,7 +7,8 @@ using Mizan.Infrastructure.Persistence;
 
 namespace Mizan.Infrastructure.Books;
 
-public sealed record ManualRow(Guid Id, DateOnly Date, string Description, decimal Total, int LineCount, bool Locked);
+public sealed record ManualRow(Guid Id, DateOnly Date, string Description, decimal Total, int LineCount, bool Locked,
+    ManualKind Kind = ManualKind.Manual);
 
 /// <summary>Fiş, sürümü (sonraki değişiklikte verilir) ve kilitli dönemde olup olmadığı.</summary>
 public sealed record ManualView(ManualEntry Entry, string CompanyName, uint Version, bool Locked);
@@ -41,7 +42,7 @@ public sealed class JournalService(MizanDbContext db, TimeProvider clock)
             .Where(e => e.CompanyId == companyId && e.Date >= from && e.Date <= to)
             .OrderBy(e => e.Date).ThenBy(e => e.CreatedAt)
             .ToListAsync(ct).ConfigureAwait(false);
-        return [.. entries.Select(e => new ManualRow(e.Id, e.Date, e.Description, e.Total, e.Lines.Count, company.IsLocked(e.Date)))];
+        return [.. entries.Select(e => new ManualRow(e.Id, e.Date, e.Description, e.Total, e.Lines.Count, company.IsLocked(e.Date), e.Kind))];
     }
 
     /// <summary>Fiş; kişi firmanın müşaviri değilse null.</summary>
@@ -94,10 +95,11 @@ public sealed class JournalService(MizanDbContext db, TimeProvider clock)
     }
 
     /// <exception cref="ManualEntryNotFoundException">Fiş yok ya da kişi firmanın müşaviri değil.</exception>
-    /// <exception cref="DomainException">Tarihi kilitli dönemde ya da arada değişti.</exception>
+    /// <exception cref="DomainException">Tarihi kilitli dönemde, arada değişti ya da yıl sonu fişi.</exception>
     public async Task DeleteAsync(Guid userId, Guid entryId, uint version, CancellationToken ct)
     {
         var entry = await TrackedAsync(userId, entryId, version, ct).ConfigureAwait(false);
+        if (entry.Kind != ManualKind.Manual) throw ManualEntry.SystemEntry();
         await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
         EnsureOpen(await PeriodGuard.HoldAsync(db, entry.CompanyId, ct).ConfigureAwait(false), entry.Date);
         // Bankadan gelen fiş silinince hareket yeniden işlenmeyi bekler.
@@ -119,17 +121,30 @@ public sealed class JournalService(MizanDbContext db, TimeProvider clock)
         return found is null ? null : new PeriodLock(found.LockedThrough, found.Role == CompanyRole.OfficeOwner);
     }
 
-    /// <summary>Dönemi verilen ay sonuna kadar kilitler; null kilidi kaldırır. Yalnız büro sahibi.</summary>
+    /// <summary>
+    /// Dönemi verilen ay sonuna kadar kilitler; null kilidi kaldırır. Yalnız büro sahibi. Kapatılmış yıl kilitli kalır
+    /// (kilit son kapanışın 31.12'sinden geriye çekilmez): kapanıştan sonra fiş ya da belge onayı kapanışı bozmasın.
+    /// </summary>
     /// <exception cref="CompanyNotFoundException">Firma yok ya da kişi görmüyor.</exception>
-    /// <exception cref="DomainException">Kişi büro sahibi değil ya da tarih ay sonu değil.</exception>
+    /// <exception cref="DomainException">Kişi büro sahibi değil, tarih ay sonu değil ya da kapatılmış yılı açar.</exception>
     public async Task SetLockAsync(Guid userId, Guid companyId, DateOnly? through, CancellationToken ct)
     {
         var found = await db.Companies.VisibleWithRole(userId).Where(x => x.Company.Id == companyId)
             .SingleOrDefaultAsync(ct).ConfigureAwait(false) ?? throw new CompanyNotFoundException();
         if (found.Role != CompanyRole.OfficeOwner) throw new DomainException("Dönem kilidini yalnız büro sahibi değiştirebilir.");
+        var closed = await LastClosingAsync(db, companyId, ct).ConfigureAwait(false);
+        if (closed is { } c && (through is null || through < c))
+            throw new DomainException($"{c.Year} yılı kapatıldı; kilit {DateText(c)} öncesine çekilemez. Önce dönem sonu sayfasından kapanışı geri alın.");
         found.Company.LockThrough(through);
         await SaveAsync(ct).ConfigureAwait(false);
     }
+
+    /// <summary>Son kapatılan yılın kapanış günü (31.12); kapanış yoksa null.</summary>
+    internal static Task<DateOnly?> LastClosingAsync(MizanDbContext db, Guid companyId, CancellationToken ct) =>
+        db.ManualEntries.Where(e => e.CompanyId == companyId && (e.Kind == ManualKind.YearEnd || e.Kind == ManualKind.Closing))
+            .MaxAsync(e => (DateOnly?)e.Date, ct);
+
+    private static string DateText(DateOnly date) => date.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture);
 
     private static void EnsureOpen(DateOnly? lockedThrough, DateOnly date)
     {

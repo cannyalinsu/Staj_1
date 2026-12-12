@@ -40,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<Offices.OfficeService>();
         services.AddScoped<Books.BooksService>();
         services.AddScoped<Books.JournalService>();
+        services.AddScoped<Books.YearEndService>();
         services.AddScoped<Banking.BankService>();
         services.AddScoped<Records.RecordService>();
         services.AddScoped<Identity.MemberRegistration>();

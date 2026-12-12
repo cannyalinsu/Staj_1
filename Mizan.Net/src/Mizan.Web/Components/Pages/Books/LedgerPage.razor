@@ -38,6 +38,11 @@ else if (Data is not null)
         }
     </nav>
 
+    @if (closingHidden && tab is "mizan" or "tablolar")
+    {
+        <div class="notice" data-test="kapanis-haric">Yıl sonu kapanış kayıtları (yansıtma, 690, devir, kapanış fişi) yevmiyede ve muavinde var;
+            mizan ve mali tablolar kapanış öncesini gösterir.</div>
+    }
     @if (Data.Unreadable > 0)
     {
         <div class="notice">Mobil uygulamadan gelen @Data.Unreadable yan kayıt okunamadı; hesaba katılmadı.</div>
@@ -75,7 +80,7 @@ else if (Data is not null)
                 <input type="hidden" name="ay" value="@month" />
                 <label for="hesap">Hesap</label>
                 <select id="hesap" name="hesap">
-                    @foreach (var r in trial)
+                    @foreach (var r in accounts)
                     {
                         <option value="@r.Account" selected="@(r.Account == account)">@r.Account @r.Name</option>
                     }
@@ -209,6 +214,8 @@ else if (Data is not null)
     private string? account;
     private IReadOnlyList<JournalLine> journal = [];
     private IReadOnlyList<TrialRow> trial = [];
+    private IReadOnlyList<TrialRow> accounts = [];
+    private bool closingHidden;
     private IReadOnlyList<(JournalLine Line, decimal Balance)> ledger = [];
 
     private string PeriodName => month == 0 ? $"{year} yılı" : TaxCalendar.Period(year, month);
@@ -223,8 +230,11 @@ else if (Data is not null)
         await LoadAsync(data =>
         {
             journal = Ledger.Journal(data.Documents, data.Assets, data.Company, Config, from, to, data.Employees, data.Moves, data.ManualEntries);
-            trial = Ledger.TrialBalance(journal);
-            account = trial.Any(r => r.Account == Hesap) ? Hesap : trial.FirstOrDefault()?.Account;
+            // Mizan ve tablolar kapanış öncesi (kapanıştan sonra bütün bakiyeler sıfır); muavin bütün hesapları gösterir.
+            trial = Ledger.TrialBalance(journal.Where(l => !l.IsClosing));
+            closingHidden = journal.Any(l => l.IsClosing);
+            accounts = closingHidden ? Ledger.TrialBalance(journal) : trial;
+            account = accounts.Any(r => r.Account == Hesap) ? Hesap : accounts.FirstOrDefault()?.Account;
             if (tab == "muavin" && account is not null) ledger = Ledger.LedgerOf(journal, account);
         });
     }

@@ -72,6 +72,14 @@ public static class Labels
 
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
 
+    public static string Of(Mizan.Domain.Books.ManualKind kind) => kind switch
+    {
+        Mizan.Domain.Books.ManualKind.YearEnd => "Yıl sonu kaydı",
+        Mizan.Domain.Books.ManualKind.Closing => "Kapanış",
+        Mizan.Domain.Books.ManualKind.Opening => "Açılış",
+        _ => "Elle fiş",
+    };
+
     public static string Date(DateOnly? date) => date?.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) ?? "—";
 
     public static string Amount(decimal? amount) => amount is { } a ? Money.Tl(a) : "—";
