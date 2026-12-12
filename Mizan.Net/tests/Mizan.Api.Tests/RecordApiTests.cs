@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -92,5 +94,30 @@ public class RecordApiTests(ApiFixture api)
             statuses.Add(await SendAsync(client, HttpMethod.Put, $"/api/firmalar/{companyId}/kayitlar/cari/{Guid.NewGuid()}", new RecordRequest(Json("{}"))));
         Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.NoContent, HttpStatusCode.TooManyRequests], statuses);
         Assert.Equal(HttpStatusCode.OK, await SendAsync(client, HttpMethod.Get, $"/api/firmalar/{companyId}/kayitlar/cari"));   // okuma sınırsız
+    }
+
+    [Fact]
+    public async Task KilitliDonemiDegistirenKayit409()
+    {
+        var (owner, member, companyId) = await SeedAsync();
+        using (owner)
+        using (member)
+        {
+            var url = $"/api/firmalar/{companyId}/kayitlar/cari/{Guid.NewGuid()}";
+            var date = new DateTimeOffset(2026, 11, 10, 0, 0, 0, TimeSpan.FromHours(3)).ToUnixTimeMilliseconds();
+            var move = $$"""{"kind":"collection","method":"bank","partyName":"Çınar","date":{{date}},"amount":500}""";
+            Assert.Equal(HttpStatusCode.NoContent, await SendAsync(member, HttpMethod.Put, url, new RecordRequest(Json(move))));
+
+            using (var scope = api.App.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<Mizan.Infrastructure.Persistence.MizanDbContext>();
+                var company = await db.Companies.SingleAsync(c => c.Id == companyId, TestContext.Current.CancellationToken);
+                company.LockThrough(new DateOnly(2026, 11, 30));
+                await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            }
+
+            Assert.Equal(HttpStatusCode.Conflict, await SendAsync(member, HttpMethod.Put, url, new RecordRequest(Json(move.Replace("500", "600", StringComparison.Ordinal)))));
+            Assert.Equal(HttpStatusCode.Conflict, await SendAsync(member, HttpMethod.Delete, url));
+        }
     }
 }

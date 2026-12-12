@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<Books.BooksService>();
         services.AddScoped<Books.JournalService>();
         services.AddScoped<Books.YearEndService>();
+        services.AddScoped<Books.MemberPanelService>();
         services.AddScoped<Banking.BankService>();
         services.AddScoped<Records.RecordService>();
         services.AddScoped<Identity.MemberRegistration>();

@@ -106,4 +106,37 @@ public class RecordServiceTests(PostgresFixture postgres)
         var first = (await Service().ListAsync(w.Owner, w.Company, RecordKind.Move, Ct))[0];
         await Service().SaveAsync(w.Client, w.Company, RecordKind.Move, first.Id, """{"a":1}""", Ct);   // var olan değişir
     }
+
+    private static long Ms(int y, int m, int d) => new DateTimeOffset(y, m, d, 0, 0, 0, TimeSpan.FromHours(3)).ToUnixTimeMilliseconds();
+
+    private static string Move(decimal amount, long date, string party = "Çınar") =>
+        $$"""{"kind":"collection","method":"bank","partyName":"{{party}}","partyTaxId":"1234567890","date":{{date}},"amount":{{amount}}}""";
+
+    [Fact]
+    public async Task KilitliDonemiDegistirenYanKayitReddedilir()
+    {
+        var w = await SeedAsync();
+        var november = Guid.NewGuid();
+        await Service().SaveAsync(w.Client, w.Company, RecordKind.Move, november, Move(500, Ms(2026, 11, 10)), Ct);
+        await new Mizan.Infrastructure.Books.JournalService(postgres.CreateContext(), new FakeTimeProvider(Now))
+            .SetLockAsync(w.Owner, w.Company, new DateOnly(2026, 11, 30), Ct);
+
+        // Tutar değişmez, silinmez, kilitli döneme yeni hareket eklenmez; mükellef de müşavir de.
+        var ex = await Assert.ThrowsAsync<Mizan.Domain.Books.RecordLockedException>(() =>
+            Service().SaveAsync(w.Client, w.Company, RecordKind.Move, november, Move(550, Ms(2026, 11, 10)), Ct));
+        Assert.Equal(new DateOnly(2026, 11, 30), ex.Through);
+        await Assert.ThrowsAsync<Mizan.Domain.Books.RecordLockedException>(() =>
+            Service().DeleteAsync(w.Owner, w.Company, RecordKind.Move, november, Ct));
+        await Assert.ThrowsAsync<Mizan.Domain.Books.RecordLockedException>(() =>
+            Service().SaveAsync(w.Staff, w.Company, RecordKind.Move, Guid.NewGuid(), Move(10, Ms(2026, 11, 1)), Ct));
+        var stored = Assert.Single(await Service().ListAsync(w.Owner, w.Company, RecordKind.Move, Ct));
+        Assert.Contains("\"amount\": 500", stored.Data, StringComparison.Ordinal);
+
+        // Vergi nolu harekette ad düzeltmesi ve açık döneme hareket serbest.
+        await Service().SaveAsync(w.Client, w.Company, RecordKind.Move, november, Move(500, Ms(2026, 11, 10), "Çınar A.Ş."), Ct);
+        var december = Guid.NewGuid();
+        await Service().SaveAsync(w.Client, w.Company, RecordKind.Move, december, Move(70, Ms(2026, 12, 2)), Ct);
+        await Service().DeleteAsync(w.Client, w.Company, RecordKind.Move, december, Ct);
+        Assert.Contains("Çınar A.Ş.", Assert.Single(await Service().ListAsync(w.Owner, w.Company, RecordKind.Move, Ct)).Data, StringComparison.Ordinal);
+    }
 }

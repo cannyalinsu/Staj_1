@@ -37,7 +37,7 @@ class FakeMizanApi {
   /// Kayıt yazımları ağda kopar (okumalar çalışır).
   bool dropRecordWrites = false;
 
-  /// Verilirse kayıt yazımları bu durum koduyla reddedilir (503 geçici, 400 geçersiz içerik).
+  /// Verilirse kayıt yazımları ve silmeleri bu durum koduyla reddedilir (503 geçici, 400 geçersiz içerik, 409 dönem kilitli).
   int? recordWriteStatus;
 
   /// Görüntü yüklemesini sunucu hatasıyla reddet.
@@ -292,6 +292,7 @@ class FakeMizanApi {
           table[id] = body['data'] as Map<String, dynamic>;
           return http.Response('', 204);
         case ('DELETE', [final id]):
+          if (recordWriteStatus case final status?) return _problem(status, 'Kayıt geçersiz.');
           table.remove(id);
           return http.Response('', 204);
       }

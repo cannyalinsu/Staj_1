@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Mizan.Domain.Books;
 using Mizan.Domain.Companies;
 using Mizan.Domain.Records;
 using Mizan.Infrastructure.Companies;
@@ -12,6 +13,8 @@ public sealed record RecordView(Guid Id, string Data, DateTimeOffset UpdatedAt);
 /// Firma yan kayıtları. Her sorgu firmanın görülebilirliğinden geçer (<see cref="CompanyAccess.VisibleTo"/>);
 /// görülemeyen firma ve başka firmanın kaydı <see cref="CompanyNotFoundException"/> (404) verir.
 /// Aynı kayda iki cihaz yazarsa son yazan kazanır (kayıtlar kişisel ve küçük; belge gibi onay akışı yok).
+/// Dönem kilidi: kaydın kilitli döneme düşen yevmiyesini (amortisman, bordro, cari) değiştiren yazma ve silme
+/// <see cref="RecordLockedException"/> verir (<see cref="RecordLock"/>); firma satırı işlem boyunca paylaşımlı kilitlenir.
 /// </summary>
 public sealed class RecordService(MizanDbContext db, TimeProvider clock)
 {
@@ -27,10 +30,16 @@ public sealed class RecordService(MizanDbContext db, TimeProvider clock)
     }
 
     /// <summary>Ekler ya da değiştirir. Kimlik başka firmada ya da türde varsa 404 (taşınamaz, varlığı sızmaz).</summary>
+    /// <exception cref="RecordLockedException">Değişiklik kilitli dönemin defterini değiştiriyor.</exception>
     public async Task SaveAsync(Guid userId, Guid companyId, RecordKind kind, Guid id, string data, CancellationToken ct)
     {
         await EnsureVisibleAsync(userId, companyId, ct).ConfigureAwait(false);
-        var record = await db.CompanyRecords.SingleOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false);
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        // Önce kilit (kilit tarihi işlem boyunca sabit), sonra kayıt (FOR UPDATE): karşılaştırma güncel kayıtla yapılır.
+        var through = await Books.PeriodGuard.HoldAsync(db, companyId, ct).ConfigureAwait(false);
+        var record = await LockedRecordAsync(id, ct).ConfigureAwait(false);
+        if (record is not null && (record.CompanyId != companyId || record.Kind != kind)) throw new CompanyNotFoundException();
+        await EnsureUnlockedAsync(through, companyId, kind, id, record?.Data, data, ct).ConfigureAwait(false);
         if (record is null)
         {
             if (await db.CompanyRecords.CountAsync(r => r.CompanyId == companyId && r.Kind == kind, ct).ConfigureAwait(false) >= CompanyRecord.MaxPerKind)
@@ -39,12 +48,12 @@ public sealed class RecordService(MizanDbContext db, TimeProvider clock)
         }
         else
         {
-            if (record.CompanyId != companyId || record.Kind != kind) throw new CompanyNotFoundException();
             record.Replace(data, userId, clock.GetUtcNow());
         }
         try
         {
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            await tx.CommitAsync(ct).ConfigureAwait(false);
         }
         catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
         {
@@ -54,11 +63,31 @@ public sealed class RecordService(MizanDbContext db, TimeProvider clock)
     }
 
     /// <summary>Siler; kayıt yoksa sessizce geçer (tekrar denenen silme).</summary>
+    /// <exception cref="RecordLockedException">Kayıt kilitli dönemin defterinde.</exception>
     public async Task DeleteAsync(Guid userId, Guid companyId, RecordKind kind, Guid id, CancellationToken ct)
     {
         await EnsureVisibleAsync(userId, companyId, ct).ConfigureAwait(false);
-        await db.CompanyRecords.Where(r => r.Id == id && r.CompanyId == companyId && r.Kind == kind)
-            .ExecuteDeleteAsync(ct).ConfigureAwait(false);
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var through = await Books.PeriodGuard.HoldAsync(db, companyId, ct).ConfigureAwait(false);
+        var record = await LockedRecordAsync(id, ct).ConfigureAwait(false);
+        if (record is null || record.CompanyId != companyId || record.Kind != kind) return;
+        await EnsureUnlockedAsync(through, companyId, kind, id, record.Data, null, ct).ConfigureAwait(false);
+        db.CompanyRecords.Remove(record);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Kaydı işlemin sonuna dek kilitleyerek okur (aynı kayda gelen ikinci istek bekler, güncel hâli görür).</summary>
+    private Task<CompanyRecord?> LockedRecordAsync(Guid id, CancellationToken ct) =>
+        db.CompanyRecords.FromSql($"""SELECT * FROM "CompanyRecords" WHERE "Id" = {id} FOR UPDATE""").SingleOrDefaultAsync(ct);
+
+    /// <summary>Değişikliğin kilitli dönemi bozmadığını denetler (firma satırı çağıranda FOR SHARE ile tutuluyor).</summary>
+    private async Task EnsureUnlockedAsync(DateOnly? lockedThrough, Guid companyId, RecordKind kind, Guid id, string? before, string? after,
+        CancellationToken ct)
+    {
+        if (lockedThrough is not { } through) return;
+        var company = await db.Companies.AsNoTracking().SingleAsync(c => c.Id == companyId, ct).ConfigureAwait(false);
+        if (RecordLock.Changes(company, kind, id, before, after, through)) throw new RecordLockedException(through);
     }
 
     private async Task EnsureVisibleAsync(Guid userId, Guid companyId, CancellationToken ct)

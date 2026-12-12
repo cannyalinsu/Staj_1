@@ -247,3 +247,7 @@ fieldset.conf-missing { border-color: #f04438; }
 .reminders { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
 .reminders li { display: grid; gap: .15rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
 .reminders li:last-child { border-bottom: 0; padding-bottom: 0; }
+
+/* Madde işaretsiz kısa liste (mükellef masasındaki son günler). */
+ul.plain { list-style: none; padding: 0; margin: .25rem 0 0; }
+ul.plain li { padding: .15rem 0; }

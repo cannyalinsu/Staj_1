@@ -60,6 +60,22 @@ public partial class MemberPagesTests(WebAppFixture fx)
         return new Setup(owner, ownerId, member, memberId, companyId);
     }
 
+    [Fact]
+    public async Task MasadaFirmaOzetiVeSonGunlerMusavirdeYok()
+    {
+        using var s = await SetupAsync();
+        using (var r = await GetAsync(s.Member, "/"))
+        {
+            var html = await TextAsync(r);
+            Assert.Contains("Firmalarım", html, StringComparison.Ordinal);
+            Assert.Contains("Deniz Kırtasiye", html, StringComparison.Ordinal);
+            Assert.Contains("İşletme", html, StringComparison.Ordinal);
+            Assert.Contains("(bu ay beyan edilir)", html, StringComparison.Ordinal);
+        }
+        using (var r = await GetAsync(s.Owner, "/"))
+            Assert.DoesNotContain("Firmalarım", await TextAsync(r), StringComparison.Ordinal);
+    }
+
     private async Task<Document> DocAsync(Guid id)
     {
         await using var scope = fx.App.Services.CreateAsyncScope();

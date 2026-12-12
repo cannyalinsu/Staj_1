@@ -558,6 +558,28 @@ void main() {
       expect(server.records['$companyId/personel']!.keys, [e.id]);
     });
 
+    test('dönem kilitliyse (409) değişiklik ve silme bırakılır, sunucudaki hâl telefona geri iner', () async {
+      final ledger = await signedIn();
+      await ledger.saveEmployee(ali());
+      final e = ledger.employeesOf(companyId).single;
+
+      server.recordWriteStatus = 409;
+      await ledger.saveEmployee(Employee.fromMap(e.id!, {...e.toMap(), 'gross': 41000}));
+      await ledger.load();
+      expect(ledger.employeesOf(companyId).single.gross, 30000); // eşitleme beklemeden geri yazıldı
+      expect(_store(ledger).lastError, contains('geri alındı'));
+      await _store(ledger).sync();
+      expect(_store(ledger).lastError, contains('geri alındı')); // eşitleme iletiyi silmez
+
+      await ledger.deleteEmployee(ledger.employeesOf(companyId).single);
+      await _store(ledger).sync();
+      await ledger.load();
+      expect(ledger.employeesOf(companyId).single.id, e.id); // silme geri alındı
+      final writes = server.requests.where((r) => r.startsWith('PUT') || r.startsWith('DELETE')).length;
+      await _store(ledger).sync();
+      expect(server.requests.where((r) => r.startsWith('PUT') || r.startsWith('DELETE')).length, writes); // yeniden denenmez
+    });
+
     test('firmadan çıkarılınca o firmanın kayıtları telefondan silinir; taşıma bir daha yapılmaz', () async {
       final ledger = await signedIn();
       await ledger.saveEmployee(ali());

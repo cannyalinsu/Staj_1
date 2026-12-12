@@ -7,6 +7,8 @@
 @using Mizan.Infrastructure.Documents
 @using Mizan.Domain.Books
 @inject TimeProvider Clock
+@inject MemberPanelService Panel
+@using Mizan.Infrastructure.Books
 
 <PageTitle>Masa — Mizan</PageTitle>
 
@@ -98,6 +100,45 @@ else if (desk is not null)
             </section>
         }
 
+        @if (panelError is not null)
+        {
+            <div class="notice" role="status">@panelError</div>
+        }
+        @if (panel.Count > 0)
+        {
+            <h2 class="section-title">Firmalarım</h2>
+            <div class="export-grid" data-test="firmalarim">
+                @foreach (var c in panel)
+                {
+                    <section class="card" data-test="firma-ozeti">
+                        <h3>@c.Name</h3>
+                        <p class="muted small">@Labels.Of(c.BookType)@(c.OfficeName is null ? "" : " · " + c.OfficeName)</p>
+                        <dl class="facts">
+                            <dt>@MonthName(c.Current) satış</dt><dd class="num">@Labels.Amount(c.Current.Sales)</dd>
+                            <dt>@MonthName(c.Current) alış</dt><dd class="num">@Labels.Amount(c.Current.Purchases)</dd>
+                            <dt>@MonthName(c.Previous) KDV</dt><dd class="num">@VatText(c.PreviousVat) <span class="muted small">(bu ay beyan edilir)</span></dd>
+                            <dt>@MonthName(c.Current) KDV</dt><dd class="num">@VatText(c.CurrentVat) <span class="muted small">(birikiyor)</span></dd>
+                        </dl>
+                        @if (c.Deadlines.Count > 0)
+                        {
+                            <h4>Yaklaşan son günler</h4>
+                            <ul class="plain">
+                                @foreach (var d in c.Deadlines)
+                                {
+                                    <li><span class="num">@Labels.Date(d.Date)</span> · @d.Title</li>
+                                }
+                            </ul>
+                        }
+                        @if (c.TooMany)
+                        {
+                            <p class="muted small">Belge çok; özet ilk @Mizan.Infrastructure.Books.BooksService.DocumentLimit.ToString("N0", Tr) belgeyle hesaplandı.</p>
+                        }
+                    </section>
+                }
+            </div>
+            <p class="muted small">Tahmindir: müşavirde bekleyen belgeler de sayılır, KDV hariç tutarlar. Kesin beyanı müşaviriniz hazırlar.</p>
+        }
+
         @if (desk.Attention.Count > 0)
         {
             <h2 class="section-title">Müşavirinizin soruları</h2>
@@ -129,6 +170,14 @@ else if (desk is not null)
     private MemberDesk? desk;
     private IReadOnlyList<Reminder> reminders = [];
     private IReadOnlyList<Deadline> deadlines = [];
+    private IReadOnlyList<MemberCompanySummary> panel = [];
+    private string? panelError;
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+
+    private static string MonthName(MonthTotals m) => TaxCalendar.MonthNames[m.Month - 1];
+
+    private static string VatText(VatMonth v) =>
+        v.Payable > 0 ? $"{Labels.Amount(v.Payable)} ödenecek" : v.CarryOut > 0 ? $"{Labels.Amount(v.CarryOut)} devreden" : Labels.Amount(0);
 
     protected override async Task OnInitializedAsync()
     {
@@ -148,6 +197,17 @@ else if (desk is not null)
         else
         {
             desk = await Documents.MemberDeskAsync(userId, Aborted);
+            if (companyCount > 0)
+            {
+                try
+                {
+                    panel = await Panel.SummaryAsync(userId, Aborted);
+                }
+                catch (Mizan.Domain.DomainException ex)
+                {
+                    panelError = ex.Message;
+                }
+            }
             if (companyCount > 0)
                 reminders = [.. Mizan.Domain.Books.Reminders.For(Now, advisor: false, new ReminderCounts(Drafts: desk.Drafts, Asked: desk.ToFix)).Take(2)];
         }

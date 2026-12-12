@@ -35,7 +35,7 @@
         {
             <p class="muted">Kilit yok. Beyanı verilen ayı kilitlemek, sonradan yanlışlıkla değişmesini önler.</p>
         }
-        <p class="muted" data-test="kilit-kapsam">Kilit yalnız elle fişleri ve belge onayını kapsar; demirbaş, personel ve cari kayıtları (mobil) kilitli döneme de yazılabilir, bordro ve amortisman yeniden hesaplanır.</p>
+        <p class="muted" data-test="kilit-kapsam">Kilit elle fişleri, belge onayını ve mobil demirbaş, personel, cari kayıtlarını kapsar: kilitli dönemin amortismanını, bordrosunu ya da cari hareketini değiştiren kayıt reddedilir (ad düzeltmesi ve açık döneme düşen değişiklik serbest).</p>
         @if (periodLock.CanChange)
         {
             <form method="post" @formname="kilit" @onsubmit="LockAsync" class="toolbar">

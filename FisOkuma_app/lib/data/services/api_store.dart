@@ -51,6 +51,9 @@ class ApiStore implements LedgerStore {
   /// Son eşitleme hatası (çevrimdışı vb.); başarılı eşitlemede null.
   String? lastError;
 
+  /// Kayıt anında gönderilirken sunucunun reddettiği yan kaydın iletisi: sonraki eşitlemede de gösterilir.
+  String? _recordNote;
+
   /// Ayarlar yerel kiple karışmasın diye önekli saklanır; çıkışta silinir.
   static const _prefix = 'api.';
 
@@ -161,7 +164,8 @@ class ApiStore implements LedgerStore {
       await _local.setSetting(_cacheDocs, jsonEncode({'owner': uid, 'rows': rows}));
       final local = await _local.settings();
       _show(local, cached: true);
-      lastError = note;
+      lastError = note ?? _recordNote;
+      _recordNote = null;
       for (final key in local.keys.where((k) => k.startsWith('${_prefix}img.')).toList()) {
         await _pushImage(key.substring('${_prefix}img.'.length));
       }
@@ -601,7 +605,7 @@ class ApiStore implements LedgerStore {
     await _localSave(kind, id, data);
     _open();
     await _local.setSetting('$_dirty$kind.$id', 'kaydet:${data['companyId']}');
-    await _pushRecord('$_dirty$kind.$id');
+    _noteRecord(await _pushRecord('$_dirty$kind.$id'));
   }
 
   Future<void> _deleteRecord(String kind, String companyId, String id) async {
@@ -609,11 +613,35 @@ class ApiStore implements LedgerStore {
     await _localDelete(kind, companyId, id);
     _open();
     await _local.setSetting('$_dirty$kind.$id', 'sil:$companyId');
-    await _pushRecord('$_dirty$kind.$id');
+    _noteRecord(await _pushRecord('$_dirty$kind.$id'));
+  }
+
+  void _noteRecord(String? note) {
+    if (note == null) return;
+    lastError = _recordNote = note;
+    _emit();
+  }
+
+  /// Sunucudaki hâli telefona geri yazar (yoksa telefondan siler); ağ hatasında sonraki indirme düzeltir.
+  Future<void> _restoreRecord(String kind, String companyId, String id) async {
+    try {
+      final rows = (await _api.call('GET', 'api/firmalar/$companyId/kayitlar/${_recordPaths[kind]}') as List).cast<Map<String, dynamic>>();
+      // Arada kapandıysa ya da kullanıcı kaydı yeniden değiştirdiyse (yeni işaret) dokunulmaz: yeni hâl gönderilecek.
+      if (_closed || (await _local.settings())['$_dirty$kind.$id'] != null) return;
+      final row = rows.where((r) => r['id'] == id).firstOrNull;
+      if (row == null) {
+        await _localDelete(kind, companyId, id);
+      } else {
+        await _localSave(kind, id, {...row['data'] as Map<String, dynamic>, 'companyId': companyId});
+      }
+    } on ApiException {
+      // sonraki eşitlemede indirilir
+    }
   }
 
   /// Tek kaydı gönderir; ağ yoksa işaret kalır (sonraki eşitleme). Sunucu reddederse (geçersiz içerik, firma
-  /// görülemiyor) işaret kalkar, telefondaki kayıt kalır; kullanıcıya gösterilecek metni döndürür.
+  /// görülemiyor) işaret kalkar, telefondaki kayıt kalır; dönem kilitliyse (409) işaret kalkar ve sonraki indirme
+  /// sunucudaki hâli geri getirir. Kullanıcıya gösterilecek metni döndürür.
   Future<String?> _pushRecord(String key) async {
     final mark = (await _local.settings())[key];
     if (mark == null) return null;
@@ -625,6 +653,7 @@ class ApiStore implements LedgerStore {
     if (op == 'red') return null;
     String? next; // işaretin yeni değeri: null = gönderildi
     String? note;
+    var restore = false;
     try {
       if (op == 'sil') {
         await _api.call('DELETE', url);
@@ -636,13 +665,20 @@ class ApiStore implements LedgerStore {
       final status = e.status;
       // Ağ yok, oturum düştü, sunucu geçici hata ya da hız sınırı: işaret kalır, sonra yeniden denenir.
       if (status == null || status == 401 || status == 429 || status >= 500) return null;
-      if (!(op == 'sil' && status == 404)) {
+      if (status == 409) {
+        // Dönem kilitli: değişiklik bırakılır, işaret kalkar; ardından gelen indirme sunucudaki hâli geri yazar.
+        note = 'Değişiklik geri alındı: ${e.message}';
+        restore = true;
+      } else if (!(op == 'sil' && status == 404)) {
         next = 'red:$companyId'; // geçersiz içerik ya da firma görülemiyor: telefondaki kayıt korunur
         note = 'Kayıt sunucuya gönderilemedi: ${e.message}';
       }
     }
     // Gönderim sürerken aynı kayıt yeniden değiştiyse işaret kalır, sonra yeniden gider.
-    if ((await _local.settings())[key] == mark) await _local.setSetting(key, next);
+    if ((await _local.settings())[key] == mark) {
+      await _local.setSetting(key, next);
+      if (restore) await _restoreRecord(kind, companyId, id);
+    }
     return note;
   }
 
