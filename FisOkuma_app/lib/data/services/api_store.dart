@@ -124,6 +124,12 @@ class ApiStore implements LedgerStore {
   /// Belge sırada mı (bağlantı gelince gönderilecek).
   bool isQueued(String id) => _docs[id]?.$2 == _pending;
 
+  /// Belge sunucuda bu kimlikle var (sıradaki ya da gönderilince kimliği değişmiş eski kayıt değil).
+  bool isOnServer(String id) => switch (_docs[id]) {
+    (_, final v) => v != _pending,
+    null => false,
+  };
+
   Future<void>? _running;
   bool _closed = false;
 
@@ -410,6 +416,19 @@ class ApiStore implements LedgerStore {
 
   Future<void> setAssignment(String companyId, String staffId, {required bool assigned}) =>
       _api.call('PUT', 'api/firmalar/$companyId/calisanlar/$staffId', body: {'assigned': assigned});
+
+  /// Müşavirin istediği eksik belgeler (sunucu sıralar: önce açık, sonra yanıtlanmış; son gün ve eklenme sırasıyla).
+  Future<List<DocRequest>> requests({String? companyId}) async => [
+    for (final r in (await _api.call('GET', 'api/istekler${companyId == null ? '' : '?firma=${Uri.encodeQueryComponent(companyId)}'}') as List)
+        .cast<Map<String, dynamic>>())
+      DocRequest.fromJson(r),
+  ];
+
+  /// Açık isteği bu firmadaki bir belgeyle ve/veya notla yanıtlar; sunucudaki yeni hâli döner.
+  Future<DocRequest> answerRequest(DocRequest r, {String? documentId, String? reply}) async => DocRequest.fromJson(
+    await _api.call('POST', 'api/istekler/${r.id}/yanit', body: {'documentId': documentId, 'reply': reply, 'version': r.version})
+        as Map<String, dynamic>,
+  );
 
   @override
   Future<List<Doc>> docs() async => [for (final (d, _) in _docs.values) d];
@@ -939,4 +958,62 @@ class StaffMember {
   final String email;
   final int companies;
   final bool assigned;
+}
+
+/// Belge isteğinin durumu: mükellef yanıtlar, müşavir kapatır (web'de).
+enum RequestState { open, answered, closed }
+
+/// Müşavirin istediği eksik belge ("Kasım akaryakıt faturası").
+class DocRequest {
+  const DocRequest({
+    required this.id,
+    required this.companyId,
+    required this.companyName,
+    required this.title,
+    required this.state,
+    required this.version,
+    this.note,
+    this.due,
+    this.cancelled = false,
+    this.documentId,
+    this.reply,
+  });
+
+  factory DocRequest.fromJson(Map<String, dynamic> m) => DocRequest(
+    id: m['id'] as String,
+    companyId: m['companyId'] as String,
+    companyName: m['companyName'] as String? ?? '',
+    title: m['title'] as String,
+    note: m['note'] as String?,
+    due: switch (m['due']) {
+      final String d => DateTime.tryParse(d),
+      _ => null,
+    },
+    // Bilinmeyen durum (yeni sunucu sürümü) yanıtlanamaz sayılır.
+    state: RequestState.values.where((s) => s.name == m['status']).firstOrNull ?? RequestState.closed,
+    cancelled: m['cancelled'] == true,
+    documentId: m['documentId'] as String?,
+    reply: m['reply'] as String?,
+    version: (m['version'] as num).toInt(),
+  );
+
+  final String id;
+  final String companyId;
+  final String companyName;
+  final String title;
+  final String? note;
+
+  /// İsteğe bağlı son gün (yalnız tarih).
+  final DateTime? due;
+  final RequestState state;
+
+  /// Yanıt gelmeden kapatıldı.
+  final bool cancelled;
+  final String? documentId;
+  final String? reply;
+
+  /// Yanıtta gönderilir: arada müşavir değiştirdiyse sunucu reddeder.
+  final int version;
+
+  bool get open => state == RequestState.open;
 }

@@ -19,7 +19,12 @@ class TeamScreen extends StatefulWidget {
 class _TeamScreenState extends State<TeamScreen> {
   late Future<List<OfficeTeam>> _teams = context.read<Ledger>().teams();
 
-  void _reload() => setState(() => _teams = context.read<Ledger>().teams());
+  void _reload() {
+    final next = context.read<Ledger>().teams();
+    setState(() {
+      _teams = next;
+    });
+  }
 
   Future<void> _invite(OfficeTeam office) async {
     await showInvite(context, office.id, InviteRole.staff);

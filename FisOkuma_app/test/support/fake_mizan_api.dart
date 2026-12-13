@@ -20,6 +20,7 @@ class FakeMizanApi {
   final images = <String, Uint8List>{}; // belge → JPEG
   final records = <String, Map<String, Map<String, dynamic>>>{}; // firma/tür → kimlik → içerik
   final resetCodes = <String, String>{}; // e-posta → gönderilen kod
+  final docRequests = <String, Map<String, Object?>>{}; // belge isteği (müşavirin istediği eksik belge)
   final _requests = <String, String>{}; // kullanıcı/istek kimliği → belge
   final requests = <String>[];
 
@@ -64,6 +65,26 @@ class FakeMizanApi {
       'version': ++_version,
     };
     members[id] = {};
+    return id;
+  }
+
+  /// Müşavir (web'de) firmadan belge ister; isteğin kimliği döner.
+  String addRequest(String company, String title, {String? note, String? due}) {
+    final id = 'r${++_seq}';
+    docRequests[id] = {
+      'id': id,
+      'companyId': company,
+      'companyName': companies[company]!['name'],
+      'title': title,
+      'note': note,
+      'due': due,
+      'status': 'open',
+      'cancelled': false,
+      'documentId': null,
+      'reply': null,
+      'createdAt': '2026-12-10T09:00:00+00:00',
+      'version': ++_version,
+    };
     return id;
   }
 
@@ -246,6 +267,27 @@ class FakeMizanApi {
         if (company == null) return _problem(400, 'Davet kodu geçersiz ya da süresi dolmuş.');
         members[company]!.add(uid);
         return _json(200, {'companyId': company, 'kind': 'company', 'name': companies[company]!['name']});
+      case ('GET', ['api', 'istekler']):
+        final firma = req.url.queryParameters['firma'];
+        return _json(200, [
+          for (final r in docRequests.values)
+            if (_sees(uid, r['companyId'] as String) && (firma == null || r['companyId'] == firma)) r,
+        ]);
+      case ('POST', ['api', 'istekler', final id, 'yanit']):
+        final r = docRequests[id];
+        if (r == null || !_sees(uid, r['companyId'] as String)) return _problem(404, null);
+        if (body['version'] != r['version']) return _problem(400, 'İstek bu arada değişti. Sayfayı yenileyip tekrar deneyin.');
+        if (r['status'] != 'open') return _problem(400, 'Bu istek artık yanıt beklemiyor.');
+        final docId = body['documentId'] as String?;
+        final reply = (body['reply'] as String?)?.trim();
+        if (docId == null && (reply == null || reply.isEmpty)) return _problem(400, 'Bir belge seçin ya da not yazın.');
+        if (docId != null && docs[docId]?['companyId'] != r['companyId']) return _problem(400, 'Seçilen belge bulunamadı.');
+        r
+          ..['status'] = 'answered'
+          ..['documentId'] = docId
+          ..['reply'] = reply == null || reply.isEmpty ? null : reply
+          ..['version'] = ++_version;
+        return _json(200, r);
       case ('GET', ['api', 'firmalar', final c, 'belgeler']):
         if (!_sees(uid, c)) return _problem(404, null);
         return _json(200, [

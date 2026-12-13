@@ -847,6 +847,54 @@ void main() {
       expect(vault.value, isNull);
     });
   });
+
+  group('belge istekleri', () {
+    test('mükellef isteği görür, belgeyle ya da notla yanıtlar; başka firmanın isteği görünmez', () async {
+      final other = server.addCompany('Başka Firma');
+      final withDoc = server.addRequest(companyId, 'Kasım kira faturası', note: 'Kasım ayının', due: '2026-12-20');
+      final withNote = server.addRequest(companyId, 'Banka ekstresi');
+      server.addRequest(other, 'Gizli istek');
+      final ledger = await signedIn();
+
+      final list = await ledger.requests(companyId);
+      expect(list.map((r) => r.title), ['Kasım kira faturası', 'Banka ekstresi']);
+      final first = list.first;
+      expect((first.open, first.note, first.due), (true, 'Kasım ayının', DateTime(2026, 12, 20)));
+      expect(server.requests.last, 'GET api/istekler?firma=$companyId');
+
+      // Boş yanıt ve sıradaki (sunucuda olmayan) belge kabul edilmez; sıradaki belge seçilecekler arasında yok.
+      expect(await ledger.answerRequest(first), 'Bir belge seçin ya da not yazın.');
+      server.offline = true;
+      final queued = await ledger.saveDoc(receipt());
+      server.offline = false;
+      expect(ledger.answerableDocs(companyId).map((d) => d.id), isNot(contains(queued)));
+      await _store(ledger).sync();
+      // Liste yenilenmeden önce eski (sıradaki) kimlik seçilemez; yenilenince sunucu kimliğiyle gelir.
+      expect(ledger.answerableDocs(companyId), isEmpty);
+      await ledger.load();
+      final sent = ledger.docsOf(companyId).single.id!;
+      expect(server.docs.keys, [sent]);
+      expect(ledger.answerableDocs(companyId).map((d) => d.id), [sent]);
+
+      expect(await ledger.answerRequest(first, documentId: sent), isNull);
+      expect((server.docRequests[withDoc]!['status'], server.docRequests[withDoc]!['documentId']), ('answered', sent));
+      // Eski sürümle ikinci yanıt reddedilir (sunucu iletisi gösterilir).
+      expect(await ledger.answerRequest(first, reply: 'tekrar'), contains('değişti'));
+
+      final note = (await ledger.requests(companyId)).firstWhere((r) => r.id == withNote);
+      expect(await ledger.answerRequest(note, reply: '  Bu ay hareket yok.  '), isNull);
+      expect(server.docRequests[withNote]!['reply'], 'Bu ay hareket yok.');
+      expect((await ledger.requests(companyId)).where((r) => r.open), isEmpty);
+    });
+
+    test('telefondaki kipte istek yok; bilinmeyen durum yanıtlanamaz sayılır', () async {
+      final phone = Ledger(local, null);
+      expect(await phone.requests('c1'), isEmpty);
+      expect(await phone.answerRequest(DocRequest.fromJson(const {'id': 'r1', 'companyId': 'c1', 'title': 'x', 'status': 'open', 'version': 1})),
+          'Önce hesapla giriş yap.');
+      expect(DocRequest.fromJson(const {'id': 'r1', 'companyId': 'c1', 'title': 'x', 'status': 'archived', 'version': 1}).open, isFalse);
+    });
+  });
 }
 
 ApiStore _store(Ledger ledger) => ledger.storeForTest as ApiStore;

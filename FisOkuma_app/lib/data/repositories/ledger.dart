@@ -309,6 +309,23 @@ class Ledger extends ChangeNotifier {
   Future<String?> setAssignment(String companyId, String staffId, {required bool assigned}) =>
       _apiCall((s) => s.setAssignment(companyId, staffId, assigned: assigned));
 
+  /// Müşavirin bu firmadan istediği belgeler (yalnız sunucuda; telefondaki kipte boş).
+  Future<List<DocRequest>> requests(String companyId) async => switch (_store) {
+    final ApiStore s => s.requests(companyId: companyId),
+    _ => const <DocRequest>[],
+  };
+
+  /// İsteğe yanıt olabilecek belgeler: firmanın sunucuda kimliği bilinen belgeleri, yeniden eskiye (sıradaki ya da
+  /// gönderilip kimliği değişmiş eski kayıt seçilmez; liste yenilenince yeni kimlikle gelir).
+  List<Doc> answerableDocs(String companyId) => switch (_store) {
+    final ApiStore s => [for (final d in docsOf(companyId)) if (s.isOnServer(d.id!)) d],
+    _ => const <Doc>[],
+  };
+
+  /// Açık isteği belgeyle ve/veya notla yanıtlar; hata metni ya da null.
+  Future<String?> answerRequest(DocRequest r, {String? documentId, String? reply}) =>
+      _apiCall((s) => s.answerRequest(r, documentId: documentId, reply: reply));
+
   Future<String?> _apiCall(Future<void> Function(ApiStore s) call) async {
     final s = _store;
     if (s is! ApiStore) return 'Önce hesapla giriş yap.';

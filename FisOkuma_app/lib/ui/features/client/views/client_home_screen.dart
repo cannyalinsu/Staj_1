@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../data/repositories/ledger.dart';
+import '../../../../data/services/api_store.dart' show DocRequest;
 import '../../../../domain/models/document.dart';
 import '../../../../domain/money.dart';
 import '../../../core/format.dart';
@@ -13,6 +14,7 @@ import '../../doc/views/add_doc_flow.dart';
 import '../../doc/views/doc_screen.dart';
 import '../../settings/views/settings_sheet.dart';
 import '../view_models/client_home_view_model.dart';
+import 'requests_screen.dart';
 
 /// Mükellefin ana ekranı.
 class ClientHomeScreen extends StatefulWidget {
@@ -25,6 +27,20 @@ class ClientHomeScreen extends StatefulWidget {
 
 class _ClientHomeScreenState extends State<ClientHomeScreen> {
   late final _vm = ClientHomeViewModel(context.read<Ledger>(), widget.companyId);
+
+  /// Müşavirin istediği belgeler (yalnız sunucuda); yüklenemezse kart görünmez.
+  late Future<List<DocRequest>> _requests = _loadRequests();
+
+  Future<List<DocRequest>> _loadRequests() => context.read<Ledger>().requests(widget.companyId).catchError((Object _) => <DocRequest>[]);
+
+  Future<void> _openRequests() async {
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => RequestsScreen(companyId: widget.companyId)));
+    if (!mounted) return;
+    final next = _loadRequests();
+    setState(() {
+      _requests = next;
+    });
+  }
 
   @override
   void dispose() {
@@ -77,7 +93,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
                   ),
                   trailing: IconButton(
                     tooltip: 'Defter ve beyanlar',
-                    onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => BooksScreen(companyId: widget.companyId))),
+                    onPressed: () =>
+                        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => BooksScreen(companyId: widget.companyId))),
                     icon: Icon(Icons.menu_book_rounded, color: p.ink),
                   ),
                 ),
@@ -96,6 +113,20 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
                           if (m.waiting > 0) ('${m.waiting} müşavirde', p.muted),
                           if (m.approved > 0) ('${m.approved} onaylı', p.ok),
                         ],
+                      ),
+                      FutureBuilder<List<DocRequest>>(
+                        future: _requests,
+                        builder: (context, s) {
+                          final open = [
+                            for (final r in s.data ?? const <DocRequest>[])
+                              if (r.open) r,
+                          ];
+                          if (open.isEmpty) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: _RequestsCard(requests: open, onTap: _openRequests),
+                          );
+                        },
                       ),
                       if (returned.isNotEmpty) ...[
                         const SectionLabel('MÜŞAVİRDEN DÖNENLER'),
@@ -147,7 +178,14 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
 }
 
 class _MonthCard extends StatelessWidget {
-  const _MonthCard({required this.title, required this.total, required this.vat, required this.sales, required this.count, required this.parts});
+  const _MonthCard({
+    required this.title,
+    required this.total,
+    required this.vat,
+    required this.sales,
+    required this.count,
+    required this.parts,
+  });
   final String title;
   final double total;
   final double vat;
@@ -169,13 +207,65 @@ class _MonthCard extends StatelessWidget {
           Text('İndirilecek KDV ${tl(vat)} · $count belge', style: AppText.body.copyWith(color: p.ink2, fontSize: 14)),
           if (sales > 0) Text('Satış ${tl(sales)}', style: AppText.body.copyWith(color: p.ok, fontSize: 14)),
           if (parts.isNotEmpty) ...[
-            Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Container(height: 1, color: p.line)),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Container(height: 1, color: p.line),
+            ),
             Wrap(
               spacing: 16,
               children: [for (final (t, c) in parts) Text(t, style: AppText.reason.copyWith(color: c))],
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Müşavirin istediği, yanıt bekleyen belgeler: ilk ikisinin adı ve sayı.
+class _RequestsCard extends StatelessWidget {
+  const _RequestsCard({required this.requests, required this.onTap});
+  final List<DocRequest> requests;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MizanPalette.of(context);
+    final names = requests.take(2).map((r) => r.title).join(', ');
+    final more = requests.length > 2 ? ' ve ${requests.length - 2} belge daha' : '';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Material(
+        color: p.warnSoft,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        requests.length == 1 ? 'MÜŞAVİRİN BİR BELGE İSTİYOR' : 'MÜŞAVİRİN ${requests.length} BELGE İSTİYOR',
+                        style: AppText.label.copyWith(color: p.warn),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '$names$more',
+                        style: AppText.body.copyWith(color: p.ink, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: p.ink2),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
