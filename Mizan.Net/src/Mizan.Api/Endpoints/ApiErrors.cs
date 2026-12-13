@@ -19,7 +19,7 @@ internal sealed class ApiErrors(IProblemDetailsService problems) : IExceptionHan
             // Kilitli dönem: istemci değişikliği bırakıp sunucudaki hâli yeniden indirir (yeniden denemesi anlamsız).
             Mizan.Domain.Books.RecordLockedException ex => (StatusCodes.Status409Conflict, "Dönem kilitli", ex.Message),
             DomainException ex => (StatusCodes.Status400BadRequest, "İşlem yapılamadı", ex.Message),
-            CompanyNotFoundException or DocumentNotFoundException or OfficeNotFoundException => (StatusCodes.Status404NotFound, "Bulunamadı", null),
+            CompanyNotFoundException or DocumentNotFoundException or OfficeNotFoundException or RequestNotFoundException => (StatusCodes.Status404NotFound, "Bulunamadı", null),
             _ => (0, null, null),
         };
         if (status == 0) return false;

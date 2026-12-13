@@ -1,0 +1,90 @@
+@page "/istekler/yeni"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits AppPage
+@using Mizan.Domain.Documents
+@using Mizan.Infrastructure.Documents
+@inject RequestService Requests
+@inject CompanyService Companies
+@inject NavigationManager Nav
+
+<PageTitle>Belge iste — Mizan</PageTitle>
+
+<nav class="crumbs"><a href="/istekler">Belge istekleri</a> / Yeni istek</nav>
+<h1>Belge iste</h1>
+<p class="muted">Mükellef isteği masasında ve "Belge istekleri" sayfasında görür; belgeyi yükleyerek ya da not yazarak yanıtlar.</p>
+
+@if (companies is { Count: 0 })
+{
+    <div class="empty"><p>Belge isteyebileceğiniz firma yok.</p></div>
+}
+else if (companies is not null)
+{
+    <form method="post" @formname="istek" @onsubmit="CreateAsync" class="form-card" data-test="istek-formu">
+        <AntiforgeryToken />
+        @if (error is not null)
+        {
+            <div class="alert" role="alert">@error</div>
+        }
+        <div class="field">
+            <label for="firma">Firma</label>
+            <select id="firma" name="Firma" required>
+                @foreach (var c in companies)
+                {
+                    <option value="@c.Id" selected="@(c.Id == (Firma ?? FirmaQuery))">@c.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="baslik">İstenen belge</label>
+            <input id="baslik" name="Baslik" value="@Baslik" maxlength="@DocumentRequest.TitleMax" required
+                   placeholder="Ör. Kasım ayı kira faturası" />
+        </div>
+        <div class="field">
+            <label for="not">Not</label>
+            <textarea id="not" name="Not" maxlength="@DocumentRequest.NoteMax" rows="3">@Not</textarea>
+        </div>
+        <div class="field">
+            <label for="son">Son gün</label>
+            <input id="son" type="date" name="SonGun" value="@SonGun?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn-primary btn-inline">İste</button>
+        </div>
+    </form>
+}
+
+@code {
+    private IReadOnlyList<CompanyRow>? companies;
+    private string? error;
+
+    [SupplyParameterFromQuery(Name = "firma")] private Guid? FirmaQuery { get; set; }
+    [SupplyParameterFromForm(FormName = "istek")] private Guid? Firma { get; set; }
+    [SupplyParameterFromForm(FormName = "istek")] private string? Baslik { get; set; }
+    [SupplyParameterFromForm(FormName = "istek")] private string? Not { get; set; }
+    [SupplyParameterFromForm(FormName = "istek")] private DateOnly? SonGun { get; set; }
+
+    protected override async Task OnInitializedAsync() =>
+        companies = [.. (await Companies.ListAsync(await UserIdAsync(), null, Aborted)).Where(c => c.Role.IsAdvisor())];
+
+    private async Task CreateAsync()
+    {
+        if (Firma is not { } companyId || companies?.Any(c => c.Id == companyId) != true)
+        {
+            error = "Firma seçin.";
+            return;
+        }
+        try
+        {
+            var id = await Requests.CreateAsync(await UserIdAsync(), companyId, Baslik ?? "", Not, SonGun, Aborted);
+            Nav.NavigateTo($"/istekler/{id}");
+        }
+        catch (CompanyNotFoundException)
+        {
+            error = "Firma seçin.";
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

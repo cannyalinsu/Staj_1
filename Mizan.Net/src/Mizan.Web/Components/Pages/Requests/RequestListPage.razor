@@ -1,0 +1,96 @@
+@page "/istekler"
+@attribute [Authorize]
+@inherits AppPage
+@using Mizan.Domain.Documents
+@using Mizan.Infrastructure.Documents
+@inject RequestService Requests
+
+<PageTitle>Belge istekleri — Mizan</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Belge istekleri</h1>
+        <p class="muted">@(advisor ? "Mükelleflerden istediğiniz eksik belgeler." : "Müşavirinizin sizden istediği belgeler: yükleyin ya da not yazın.")</p>
+    </div>
+    @if (advisor)
+    {
+        <div class="actions"><a class="btn-primary btn-inline" href="/istekler/yeni@(Firma is { } f ? $"?firma={f}" : "")">Yeni istek</a></div>
+    }
+</div>
+
+<nav class="tabs" aria-label="Durum">
+    @foreach (var (key, label) in Tabs)
+    {
+        <a class="tab @(key == tab ? "active" : null)" href="@Link(key)">@label</a>
+    }
+</nav>
+
+@if (rows is { Count: 0 })
+{
+    <p class="empty">@(tab == "acik" ? "Açık istek yok." : "Bu durumda istek yok.")</p>
+}
+else if (rows is not null)
+{
+    <table class="grid" data-test="istekler">
+        <thead><tr><th>Firma</th><th>İstenen belge</th><th>Son gün</th><th>Durum</th><th>Yanıt</th></tr></thead>
+        <tbody>
+            @foreach (var r in rows)
+            {
+                <tr>
+                    <td>@r.CompanyName</td>
+                    <td><a href="/istekler/@r.Request.Id">@r.Request.Title</a></td>
+                    <td class="num">@Labels.Date(r.Request.Due)</td>
+                    <td><span class="status status-@StatusCss(r.Request)">@StatusLabel(r.Request)</span></td>
+                    <td class="muted small">@(r.DocumentTitle ?? r.Request.Reply ?? "")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (rows.Count >= RequestService.ListLimit)
+    {
+        <p class="muted small">İlk @RequestService.ListLimit istek gösteriliyor.</p>
+    }
+}
+
+@code {
+    private static readonly (string Key, string Label)[] Tabs =
+        [("acik", "Açık"), ("yanitlandi", "Yanıtlanan"), ("kapali", "Kapalı"), ("tumu", "Tümü")];
+
+    private IReadOnlyList<RequestView>? rows;
+    private bool advisor;
+    private string tab = "acik";
+
+    [SupplyParameterFromQuery(Name = "durum")] private string? Durum { get; set; }
+    [SupplyParameterFromQuery(Name = "firma")] private Guid? Firma { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await UserAsync();
+        advisor = user.IsAdvisor();
+        tab = Tabs.Any(t => t.Key == Durum) ? Durum! : advisor ? "yanitlandi" : "acik";
+        RequestStatus? status = tab switch
+        {
+            "acik" => RequestStatus.Open,
+            "yanitlandi" => RequestStatus.Answered,
+            "kapali" => RequestStatus.Closed,
+            _ => null,
+        };
+        rows = await Requests.ListAsync(user.UserId(), status, Firma, Aborted);
+    }
+
+    private string Link(string key) => $"/istekler?durum={key}" + (Firma is { } f ? $"&firma={f}" : "");
+
+    public static string StatusLabel(DocumentRequest r) => r.Status switch
+    {
+        RequestStatus.Open => "Yanıt bekliyor",
+        RequestStatus.Answered => "Yanıtlandı",
+        _ => r.Cancelled ? "İptal" : "Tamamlandı",
+    };
+
+    public static string StatusCss(DocumentRequest r) => r.Status switch
+    {
+        RequestStatus.Open => "question",
+        RequestStatus.Answered => "sent",
+        _ => r.Cancelled ? "rejected" : "approved",
+    };
+}

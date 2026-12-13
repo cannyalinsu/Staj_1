@@ -8,6 +8,7 @@
 @using Mizan.Domain.Books
 @inject TimeProvider Clock
 @inject MemberPanelService Panel
+@inject RequestService Requests
 @using Mizan.Infrastructure.Books
 
 <PageTitle>Masa — Mizan</PageTitle>
@@ -29,6 +30,10 @@
         <a class="tile" href="/kuyruk">
             <span class="tile-value">@questions</span>
             <span class="tile-label">Yanıt beklenen soru</span>
+        </a>
+        <a class="tile" href="/istekler?durum=yanitlandi" data-test="yanitlanan-istek">
+            <span class="tile-value">@requestCounts.Answered</span>
+            <span class="tile-label">Yanıtlanan belge isteği</span>
         </a>
     </div>
 
@@ -74,6 +79,13 @@ else if (desk is not null)
     else
     {
         <div class="tiles">
+            @if (requestCounts.Open > 0)
+            {
+                <a class="tile tile-alert" href="/istekler?durum=acik" data-test="istenen-belge">
+                    <span class="tile-value">@requestCounts.Open</span>
+                    <span class="tile-label">Müşavirin istediği belge</span>
+                </a>
+            }
             <a class="tile @(desk.ToFix > 0 ? "tile-alert" : null)" href="/belgelerim?durum=duzeltilecek">
                 <span class="tile-value">@desk.ToFix</span>
                 <span class="tile-label">Yanıt bekleyen (soru, ret)</span>
@@ -167,6 +179,7 @@ else if (desk is not null)
     private int companyCount;
     private int waiting;
     private int questions;
+    private RequestCounts requestCounts = new(0, 0);
     private MemberDesk? desk;
     private IReadOnlyList<Reminder> reminders = [];
     private IReadOnlyList<Deadline> deadlines = [];
@@ -185,6 +198,7 @@ else if (desk is not null)
         var userId = user.UserId();
         advisor = user.IsAdvisor();
         companyCount = (await Companies.ListAsync(userId, null, Aborted)).Count;
+        requestCounts = await Requests.CountsAsync(userId, Aborted);
         if (advisor)
         {
             var summary = await Documents.SummaryAsync(userId, Aborted);

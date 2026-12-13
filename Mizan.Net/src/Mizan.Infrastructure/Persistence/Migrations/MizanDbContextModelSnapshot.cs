@@ -17,7 +17,7 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212125745_DonemSonu";
+    public override string LastMigrationId => "20261212135723_BelgeIstekleri";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -546,6 +546,72 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Documents");
             });
 
+        modelBuilder.Entity("Mizan.Domain.Documents.DocumentRequest", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("AnsweredAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("AnsweredBy")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("Cancelled")
+                    .HasColumnType("boolean");
+
+                b.Property<DateTimeOffset?>("ClosedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("DocumentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("Due")
+                    .HasColumnType("date");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<string>("Reply")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DocumentId");
+
+                b.HasIndex("CompanyId", "Status");
+
+                b.ToTable("DocumentRequests");
+            });
+
         modelBuilder.Entity("Mizan.Domain.Offices.Office", b =>
             {
                 b.Property<Guid>("Id")
@@ -888,6 +954,20 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("CompanyId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Documents.DocumentRequest", b =>
+            {
+                b.HasOne("Mizan.Domain.Companies.Company", null)
+                    .WithMany()
+                    .HasForeignKey("CompanyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Mizan.Domain.Documents.Document", null)
+                    .WithMany()
+                    .HasForeignKey("DocumentId")
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("Mizan.Domain.Offices.Office", b =>

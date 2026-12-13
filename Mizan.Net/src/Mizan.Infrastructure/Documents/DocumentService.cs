@@ -388,6 +388,9 @@ public sealed class DocumentService(MizanDbContext db, TimeProvider clock, IDocu
     {
         var doc = await TrackedAsync(userId, documentId, version, advisorOnly: false, ct).ConfigureAwait(false);
         doc.EnsureDeletable();
+        // Taslağa bağlı istekler aynı işlemde çözülür (yalnız belgeyle yanıtlanan yeniden açılır); FK SetNull yalnız yedek.
+        foreach (var request in await db.DocumentRequests.Where(r => r.DocumentId == documentId).ToListAsync(ct).ConfigureAwait(false))
+            request.DocumentRemoved();
         db.Documents.Remove(doc);
         await SaveAsync(ct).ConfigureAwait(false);
         if (doc.ImageId is { } image) images.Delete(doc.CompanyId, doc.Id, image, doc.FileKind);   // KVKK: kayıtla birlikte gider

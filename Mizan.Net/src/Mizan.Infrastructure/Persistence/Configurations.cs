@@ -148,6 +148,25 @@ internal sealed class ManualEntryConfiguration : IEntityTypeConfiguration<Mizan.
     }
 }
 
+internal sealed class DocumentRequestConfiguration : IEntityTypeConfiguration<DocumentRequest>
+{
+    public void Configure(EntityTypeBuilder<DocumentRequest> b)
+    {
+        b.Property(r => r.Title).HasMaxLength(DocumentRequest.TitleMax);
+        b.Property(r => r.Note).HasMaxLength(DocumentRequest.NoteMax);
+        b.Property(r => r.Reply).HasMaxLength(DocumentRequest.ReplyMax);
+        b.Property(r => r.Status).HasConversion<string>().HasMaxLength(16);
+        b.HasIndex(r => new { r.CompanyId, r.Status });
+
+        // Mükellef ve müşavir aynı isteğe aynı anda yazarsa ikincisi reddedilir (xmin).
+        b.Property<uint>(CompanyConfiguration.CompanyVersion).IsRowVersion();
+
+        // İstek defter kaydı değil: firma silinince gider; yanıttaki taslak belge silinirse bağ kalkar.
+        b.HasOne<Company>().WithMany().HasForeignKey(r => r.CompanyId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<Document>().WithMany().HasForeignKey(r => r.DocumentId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
 internal sealed class BankStatementConfiguration : IEntityTypeConfiguration<Mizan.Domain.Banking.BankStatement>
 {
     public void Configure(EntityTypeBuilder<Mizan.Domain.Banking.BankStatement> b)

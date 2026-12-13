@@ -102,6 +102,7 @@ secured.MapMeApi();
 secured.MapOfficeApi();
 secured.MapDocumentApi();
 secured.MapRecordApi();
+secured.MapRequestApi();
 
 await app.RunAsync().ConfigureAwait(false);
 

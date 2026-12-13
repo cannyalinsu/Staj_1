@@ -1,0 +1,160 @@
+@page "/istekler/{Id:guid}"
+@attribute [Authorize]
+@inherits AppPage
+@using Mizan.Domain.Documents
+@using Mizan.Infrastructure.Documents
+@inject RequestService Requests
+@inject DocumentService Documents
+@inject NavigationManager Nav
+
+@if (view is not null)
+{
+    var r = view.Request;
+    <PageTitle>@r.Title — Belge istekleri — Mizan</PageTitle>
+
+    <nav class="crumbs"><a href="/istekler">Belge istekleri</a> / @r.Title</nav>
+    <div class="page-head">
+        <div>
+            <h1>@r.Title</h1>
+            <p class="muted">@view.CompanyName · <span class="status status-@RequestListPage.StatusCss(r)" data-test="istek-durumu">@RequestListPage.StatusLabel(r)</span></p>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="alert" role="alert">@error</div>
+    }
+
+    <div class="card">
+        <dl class="facts">
+            <dt>Son gün</dt><dd class="num">@Labels.Date(r.Due)</dd>
+            <dt>Not</dt><dd>@(r.Note ?? "—")</dd>
+            @if (r.Status != RequestStatus.Open && r.AnsweredAt is not null)
+            {
+                <dt>Yanıt</dt>
+                <dd data-test="istek-yaniti">
+                    @if (r.DocumentId is { } docId)
+                    {
+                        <a href="@(view.Role.IsAdvisor() ? $"/belgeler/{docId}" : $"/belgelerim/{docId}")">@(view.DocumentTitle ?? "Belge")</a>
+                        @if (view.DocumentDraft)
+                        {
+                            <span class="muted small" data-test="yanit-taslak"> (taslak: mükellef henüz göndermedi)</span>
+                        }
+                    }
+                    @if (r.Reply is not null)
+                    {
+                        <p>@r.Reply</p>
+                    }
+                </dd>
+            }
+        </dl>
+    </div>
+
+    @if (view.CanAnswer)
+    {
+        <h2>Yanıtla</h2>
+        <p class="muted">Belge henüz yüklenmediyse <a href="/belge-yukle?istek=@r.Id">yükleyin</a>; yüklenince istek kendiliğinden yanıtlanır.
+            Yüklenmiş bir belgeyi seçebilir ya da yalnız not yazabilirsiniz.</p>
+        <form method="post" @formname="yanit" @onsubmit="AnswerAsync" class="form-card" data-test="yanit-formu">
+            <AntiforgeryToken />
+            <input type="hidden" name="Answer.Version" value="@view.Version" />
+            <div class="field">
+                <label for="belge">Belge</label>
+                <select id="belge" name="Answer.DocumentId">
+                    <option value="">— Belge yok, yalnız not —</option>
+                    @foreach (var d in docs)
+                    {
+                        <option value="@d.Document.Id">@d.Document.Title (@Labels.Date(d.Document.Date))</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="yanit">Not</label>
+                <textarea id="yanit" name="Answer.Reply" maxlength="@DocumentRequest.ReplyMax" rows="3"
+                          placeholder="Ör. Bu ay kira ödenmedi, fatura yok.">@Answer?.Reply</textarea>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn-primary btn-inline">Yanıtla</button>
+            </div>
+        </form>
+    }
+
+    @if (view.CanReview)
+    {
+        <div class="form-actions">
+            @if (r.Status == RequestStatus.Answered)
+            {
+                <form method="post" @formname="yeniden" @onsubmit="ReopenAsync">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="ReopenVersion" value="@view.Version" />
+                    <button type="submit" class="btn-secondary">Yetersiz, yeniden iste</button>
+                </form>
+            }
+            <form method="post" @formname="kapat" @onsubmit="CloseAsync">
+                <AntiforgeryToken />
+                <input type="hidden" name="CloseVersion" value="@view.Version" />
+                <button type="submit" class="btn-primary btn-inline">@(r.Status == RequestStatus.Answered ? "Tamamlandı, kapat" : "İsteği iptal et")</button>
+            </form>
+        </div>
+    }
+}
+
+@code {
+    private const int DocumentChoices = 50;
+
+    private RequestView? view;
+    private IReadOnlyList<DocumentRow> docs = [];
+    private string? error;
+
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "yanit")] private AnswerForm? Answer { get; set; }
+    [SupplyParameterFromForm(FormName = "kapat")] private uint? CloseVersion { get; set; }
+    [SupplyParameterFromForm(FormName = "yeniden")] private uint? ReopenVersion { get; set; }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var userId = await UserIdAsync();
+        view = await Requests.GetAsync(userId, Id, Aborted);
+        if (view is null)
+        {
+            Nav.NotFound();
+            return;
+        }
+        docs = view.CanAnswer ? await Documents.ListAsync(userId, view.Request.CompanyId, null, DocumentChoices, Aborted) : [];
+    }
+
+    private Task AnswerAsync() =>
+        RunAsync(async userId => await Requests.AnswerAsync(userId, Id, Answer?.DocumentId, Answer?.Reply, Answer?.Version ?? 0, Aborted));
+
+    private Task CloseAsync() => RunAsync(async userId => await Requests.CloseAsync(userId, Id, CloseVersion ?? 0, Aborted));
+
+    private Task ReopenAsync() => RunAsync(async userId => await Requests.ReopenAsync(userId, Id, ReopenVersion ?? 0, Aborted));
+
+    private async Task RunAsync(Func<Guid, Task> action)
+    {
+        try
+        {
+            await action(await UserIdAsync());
+            Nav.NavigateTo($"/istekler/{Id}");
+        }
+        catch (RequestNotFoundException)
+        {
+            Nav.NotFound();
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+            await LoadAsync();
+        }
+    }
+
+    private sealed class AnswerForm
+    {
+        public uint Version { get; set; }
+        public Guid? DocumentId { get; set; }
+        public string? Reply { get; set; }
+    }
+}
