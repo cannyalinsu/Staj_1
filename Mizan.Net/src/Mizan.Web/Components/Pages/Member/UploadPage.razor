@@ -20,7 +20,8 @@
     <div class="notice" role="status" data-test="istek-bilgisi">İstenen belge: <strong>@request.Request.Title</strong> (@request.CompanyName).
         Yüklediğiniz belge bu isteğe yanıt olarak gider.</div>
 }
-<p class="muted">Fişin fotoğrafını, e-fatura PDF'ini ya da XML'ini seçin. Ardından bilgileri kontrol edip müşavirinize gönderin.</p>
+<p class="muted">Fişin fotoğrafını, e-fatura PDF'ini ya da XML'ini seçin. Ardından bilgileri kontrol edip müşavirinize gönderin.
+    Çok sayıda e-Fatura XML'iniz ya da zip'iniz varsa <a href="/toplu-yukle" data-test="toplu-baglanti">toplu yükleyin</a>.</p>
 
 @if (companies is { Count: 0 })
 {

@@ -11,6 +11,12 @@ public static class UploadLimits
     /// <summary>Kullanıcı başına yükleme sıklığı (diski doldurma ve deneme yanılmaya karşı).</summary>
     public const string RateLimitPolicy = "belge-yukleme";
 
+    /// <summary>Toplu e-Fatura yüklemesinin istek sınırı (tüm dosyalar ve form alanları).</summary>
+    public const long BulkRequestBytes = InvoiceBatch.MaxRequestBytes + 64 * 1024;
+
+    /// <summary>Toplu yükleme sıklığı: kullanıcı başına dakikada birkaç (her biri yüzlerce belge yazar).</summary>
+    public const string BulkRateLimitPolicy = "toplu-yukleme";
+
     /// <summary>Dosyayı belleğe okur; boyut çağıran tarafından <see cref="DocumentFile.MaxBytes"/> ile sınırlanmış olmalı.</summary>
     public static async Task<byte[]> ReadAsync(IFormFile file, CancellationToken ct)
     {

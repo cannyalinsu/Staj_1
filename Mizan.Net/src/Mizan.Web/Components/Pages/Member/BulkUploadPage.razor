@@ -1,0 +1,146 @@
+@page "/toplu-yukle"
+@attribute [Authorize]
+@attribute [Microsoft.AspNetCore.Mvc.RequestSizeLimit(UploadLimits.BulkRequestBytes)]
+@attribute [Microsoft.AspNetCore.Mvc.RequestFormLimits(MultipartBodyLengthLimit = UploadLimits.BulkRequestBytes)]
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(UploadLimits.BulkRateLimitPolicy)]
+@inherits AppPage
+@inject CompanyService Companies
+@inject InvoiceImportService Import
+@using Mizan.Domain.Documents
+@using Mizan.Infrastructure.Documents
+
+<PageTitle>Toplu e-Fatura yükle — Mizan</PageTitle>
+
+<nav class="crumbs"><a href="/belge-yukle">Belge yükle</a> / Toplu e-Fatura</nav>
+<h1>Toplu e-Fatura yükle</h1>
+<p class="muted">e-Fatura ve e-Arşiv XML'lerini ya da bunları içeren zip dosyalarını seçin (GİB portalı ya da entegratör indirmesi).
+    Her fatura okunur ve doğrudan müşavirin onay kuyruğuna gider. Satış mı alış mı olduğu firmanın vergi numarasından anlaşılır;
+    daha önce yüklenmiş fatura atlanır.</p>
+
+@if (result is not null)
+{
+    <div class="notice" role="status" data-test="sonuc">
+        <strong>@Summary(result)</strong>
+        @if (result.Duplicates > 0) { <div>Daha önce yüklenmiş @result.Duplicates fatura atlandı.</div> }
+        @if (result.Skipped > 0) { <div>XML olmayan @result.Skipped dosya atlandı.</div> }
+        @if (result.Truncated) { <div data-test="kesildi">Bir yüklemede en çok @InvoiceBatch.MaxInvoices fatura alınır; kalanları ayrıca yükleyin.</div> }
+        @if (result.Added > 0 && uploadedFor is { } done)
+        {
+            <div><a href="@(advisor ? $"/firmalar/{done}/kuyruk" : "/belgelerim")">@(advisor ? "Onay kuyruğuna git" : "Belgelerime git")</a></div>
+        }
+    </div>
+    @if (result.Problems.Count > 0)
+    {
+        <section class="card">
+            <h2>Yüklenmeyen dosyalar (@result.ProblemCount)</h2>
+            <table class="grid" data-test="sorunlar">
+                <thead><tr><th>Dosya</th><th>Neden</th></tr></thead>
+                <tbody>
+                    @foreach (var p in result.Problems)
+                    {
+                        <tr><td class="mono">@p.File</td><td>@p.Message</td></tr>
+                    }
+                </tbody>
+            </table>
+            @if (result.ProblemCount > result.Problems.Count)
+            {
+                <p class="muted small">İlk @result.Problems.Count sorun gösteriliyor.</p>
+            }
+        </section>
+    }
+}
+
+@if (companies is { Count: 0 })
+{
+    <div class="empty"><p>Henüz bir firmaya bağlı değilsiniz. Müşavirinizden davet kodu isteyin.</p></div>
+}
+else if (companies is not null)
+{
+    <form method="post" @formname="toplu" @onsubmit="UploadAsync" enctype="multipart/form-data" class="form-card upload">
+        <AntiforgeryToken />
+        @if (error is not null)
+        {
+            <div class="alert" role="alert">@error</div>
+        }
+
+        @if (companies.Count == 1)
+        {
+            <input type="hidden" name="Firma" value="@companies[0].Id" />
+        }
+        else
+        {
+            <div class="field">
+                <label for="firma">Firma</label>
+                <select id="firma" name="Firma">
+                    @foreach (var c in companies)
+                    {
+                        <option value="@c.Id" selected="@(c.Id == (Firma ?? FirmaQuery))">@c.Name</option>
+                    }
+                </select>
+            </div>
+        }
+
+        <div class="field">
+            <label for="dosyalar">Dosyalar</label>
+            <input id="dosyalar" type="file" name="Dosyalar" accept=".xml,.zip" multiple required />
+            <small class="hint">Bir seferde en çok @InvoiceBatch.MaxInvoices fatura, toplam @(InvoiceBatch.MaxRequestBytes / (1024 * 1024)) MB.
+                Her XML en çok @(DocumentFile.MaxXmlBytes / (1024 * 1024)) MB. Zip içindeki XML olmayan dosyalar atlanır.</small>
+        </div>
+
+        <div class="form-actions">
+            <a class="btn-secondary" href="/belge-yukle">Tek belge yükle</a>
+            <button type="submit" class="btn-primary btn-inline">Yükle</button>
+        </div>
+    </form>
+}
+
+@code {
+    private IReadOnlyList<CompanyRow>? companies;
+    private string? error;
+    private InvoiceImportResult? result;
+    private Guid? uploadedFor;
+    private bool advisor;
+
+    [SupplyParameterFromForm(FormName = "toplu")] private Guid? Firma { get; set; }
+    [SupplyParameterFromForm(FormName = "toplu")] private IReadOnlyList<IFormFile>? Dosyalar { get; set; }
+    [SupplyParameterFromQuery(Name = "firma")] private Guid? FirmaQuery { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        companies = await Companies.ListAsync(await UserIdAsync(), null, Aborted);
+    }
+
+    private async Task UploadAsync()
+    {
+        var files = Dosyalar?.Where(f => f.Length > 0).ToList() ?? [];
+        if (files.Count == 0)
+        {
+            error = "Dosya seçin.";
+            return;
+        }
+        if (Firma is not { } companyId || companies?.Any(c => c.Id == companyId) != true)
+        {
+            error = "Firma seçin.";
+            return;
+        }
+        try
+        {
+            result = await Import.ImportAsync(await UserIdAsync(), companyId,
+                [.. files.Select(f => new ImportFile(f.FileName, f.OpenReadStream))], Aborted);
+            uploadedFor = companyId;
+            advisor = companies.Single(c => c.Id == companyId).Role.IsAdvisor();
+        }
+        catch (CompanyNotFoundException)
+        {
+            error = "Firma seçin.";
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private static string Summary(InvoiceImportResult r) => r.Added == 0
+        ? "Yeni fatura yüklenmedi."
+        : $"{r.Added} fatura yüklendi ({r.Sales} satış, {r.Purchases} alış) ve müşavirin kuyruğuna gitti.";
+}

@@ -71,6 +71,13 @@ builder.Services.AddRateLimiter(options =>
                 http.User.Identity?.IsAuthenticated == true ? "u:" + http.User.UserId() : "ip:" + http.Connection.RemoteIpAddress,
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = uploadsPerMinute, Window = TimeSpan.FromMinutes(1) })
             : RateLimitPartition.GetNoLimiter("sayfa"));
+    var bulkPerMinute = builder.Configuration.GetValue("Belge:DakikadaTopluYukleme", 3);
+    options.AddPolicy(UploadLimits.BulkRateLimitPolicy, http =>
+        HttpMethods.IsPost(http.Request.Method)
+            ? RateLimitPartition.GetFixedWindowLimiter(
+                http.User.Identity?.IsAuthenticated == true ? "u:" + http.User.UserId() : "ip:" + http.Connection.RemoteIpAddress,
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = bulkPerMinute, Window = TimeSpan.FromMinutes(1) })
+            : RateLimitPartition.GetNoLimiter("sayfa"));
     // Aktarım dosyası üretmek veritabanı ve bellek ister: kullanıcı başına dakikada sınırlı.
     var exportsPerMinute = builder.Configuration.GetValue("Aktarim:DakikadaIndirme", 20);
     options.AddPolicy(Mizan.Web.Exports.ExportEndpoints.RateLimitPolicy, http =>

@@ -89,4 +89,32 @@ internal static class TestFiles
         "<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\" " +
         "xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\" " +
         "xmlns:cac=\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\">" + body + "</Invoice>");
+    /// <summary>Taraflı, KDV'li UBL-TR faturası (100 + %20 KDV = 120 TL).</summary>
+    public static byte[] Invoice(string seller, string buyer, string number, string? uuid = null, string date = "2026-11-03") => Ubl(
+        "<cbc:ProfileID>TICARIFATURA</cbc:ProfileID>" +
+        $"<cbc:ID>{number}</cbc:ID>" + (uuid is null ? "" : $"<cbc:UUID>{uuid}</cbc:UUID>") +
+        $"<cbc:IssueDate>{date}</cbc:IssueDate><cbc:DocumentCurrencyCode>TRY</cbc:DocumentCurrencyCode>" +
+        $"<cac:AccountingSupplierParty><cac:Party><cac:PartyIdentification><cbc:ID schemeID=\"VKN\">{seller}</cbc:ID></cac:PartyIdentification>" +
+        "<cac:PartyName><cbc:Name>Satıcı A.Ş.</cbc:Name></cac:PartyName></cac:Party></cac:AccountingSupplierParty>" +
+        $"<cac:AccountingCustomerParty><cac:Party><cac:PartyIdentification><cbc:ID schemeID=\"VKN\">{buyer}</cbc:ID></cac:PartyIdentification>" +
+        "<cac:PartyName><cbc:Name>Alıcı Ltd.</cbc:Name></cac:PartyName></cac:Party></cac:AccountingCustomerParty>" +
+        "<cac:TaxTotal><cbc:TaxAmount>20.00</cbc:TaxAmount><cac:TaxSubtotal><cbc:TaxableAmount>100.00</cbc:TaxableAmount>" +
+        "<cbc:TaxAmount>20.00</cbc:TaxAmount><cbc:Percent>20</cbc:Percent><cac:TaxCategory><cac:TaxScheme><cbc:TaxTypeCode>0015</cbc:TaxTypeCode>" +
+        "</cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>" +
+        "<cac:LegalMonetaryTotal><cbc:TaxInclusiveAmount>120.00</cbc:TaxInclusiveAmount><cbc:PayableAmount>120.00</cbc:PayableAmount></cac:LegalMonetaryTotal>");
+
+    /// <summary>Verilen girdilerle zip arşivi.</summary>
+    public static byte[] Zip(params (string Name, byte[] Data)[] entries)
+    {
+        using var o = new MemoryStream();
+        using (var zip = new ZipArchive(o, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, data) in entries)
+            {
+                using var s = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
+                s.Write(data);
+            }
+        }
+        return o.ToArray();
+    }
 }
