@@ -5,6 +5,9 @@ WORKDIR /src
 COPY .editorconfig Directory.Build.props global.json Mizan.slnx ./
 COPY src/ src/
 RUN dotnet publish "src/${PROJE}/${PROJE}.csproj" -c Release -o /out -p:UseAppHost=false
+# Disk dolarken dosyalar boş yazılabilir (bir kez oldu: CSS 0 bayt, sayfa stilsiz): boş CSS/JS/model varsa dur.
+RUN bos=$(find /out -type f -size 0 \( -name '*.css' -o -name '*.js' -o -name '*.onnx' -o -name '*.dll' \)); \
+    if [ -n "$bos" ]; then echo "Boş yayın dosyası (disk dolu mu?):"; echo "$bos"; exit 1; fi
 
 # Debian tabanlı: Türkçe kültür için ICU, OCR (ONNX) ve SkiaSharp için glibc gerekir.
 FROM mcr.microsoft.com/dotnet/aspnet:11.0
