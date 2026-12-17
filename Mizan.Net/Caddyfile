@@ -1,0 +1,16 @@
+# Ters vekil: HTTPS burada biter, web ve API düz HTTP ile iç ağda.
+# Yerel kullanım: Caddy kendi sertifika yetkilisiyle sertifika üretir; tarayıcı yetkiliyi tanıyana dek uyarır.
+# Tanıtmak için (Windows): docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt mizan-yerel.crt
+#   sonra: certutil -user -addstore Root mizan-yerel.crt
+# Gerçek alan adında local_certs satırını sil: Let's Encrypt kullanılır.
+{
+	local_certs
+}
+
+{$MIZAN_ALAN:localhost} {
+	reverse_proxy web:8080
+}
+
+{$MIZAN_ALAN:localhost}:8443 {
+	reverse_proxy api:8080
+}

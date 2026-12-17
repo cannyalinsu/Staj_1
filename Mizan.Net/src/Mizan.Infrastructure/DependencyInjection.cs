@@ -50,8 +50,9 @@ public static class DependencyInjection
         services.AddScoped<Identity.RefreshSessions>();
         services.AddScoped<Identity.AccountDeletion>();
         services.AddScoped<Identity.PasswordReset>();
-        // E-posta: Eposta:Smtp:Host verilirse SMTP. Yoksa yalnız geliştirmede klasöre yazılır; başka ortamda
-        // uygulama açılmaz (kodlar sessizce diske yazılmasın, kullanıcı kodsuz kalmasın).
+        // E-posta: Eposta:Smtp:Host verilirse SMTP. Yoksa geliştirmede klasöre yazılır; başka ortamda yalnız
+        // Eposta:Klasor açıkça verilmişse (kendi sunucusu, yönetici kodu klasörden okur), değilse uygulama açılmaz
+        // (kodlar sessizce diske yazılmasın, kullanıcı kodsuz kalmasın).
         services.TryAddSingleton<MailOutbox>();
         services.TryAddSingleton<IMailTransport>(sp =>
         {
@@ -62,9 +63,9 @@ public static class DependencyInjection
                     ? new SmtpMailTransport(config)
                     : throw new InvalidOperationException("Eposta:Smtp:Gonderen tanımlı değil.");
             }
-            return sp.GetRequiredService<IHostEnvironment>().IsDevelopment()
+            return sp.GetRequiredService<IHostEnvironment>().IsDevelopment() || config["Eposta:Klasor"] is { Length: > 0 }
                 ? new FolderMailTransport(config, sp.GetRequiredService<TimeProvider>())
-                : throw new InvalidOperationException("Eposta:Smtp:Host tanımlı değil (geliştirme dışında e-posta SMTP ile gider).");
+                : throw new InvalidOperationException("Eposta:Smtp:Host tanımlı değil (geliştirme dışında e-posta SMTP ile gider ya da Eposta:Klasor açıkça verilir).");
         });
         services.AddHostedService<MailSender>();
         return services;

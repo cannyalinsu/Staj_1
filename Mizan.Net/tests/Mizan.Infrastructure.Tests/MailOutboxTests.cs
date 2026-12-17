@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Mizan.Infrastructure.Mail;
 
 namespace Mizan.Infrastructure.Tests;
@@ -28,6 +29,38 @@ public class MailOutboxTests
                 if (outbox.TryQueue(Mail, "u1", t.AddHours(h).AddMinutes(i * 2))) sent++;
         Assert.Equal(MailOutbox.PerDay, sent);                              // günde 10
         Assert.True(outbox.TryQueue(Mail, "u1", Now.AddDays(1).AddHours(2)));
+    }
+
+    [Fact]
+    public async Task KlasordekiEskiEpostalarSilinir()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mizan-eposta-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Now);
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection([new("Eposta:Klasor", folder)]).Build();
+            var transport = new FolderMailTransport(config, clock);
+            Directory.CreateDirectory(folder);
+            var old = Path.Combine(folder, "eski.txt");
+            var fresh = Path.Combine(folder, "yeni.txt");
+            var other = Path.Combine(folder, "baska.log");
+            foreach (var f in new[] { old, fresh, other }) await File.WriteAllTextAsync(f, "Kime: a@ornek.com", TestContext.Current.CancellationToken);
+            File.SetLastWriteTimeUtc(old, (Now - FolderMailTransport.MaxAge).UtcDateTime.AddMinutes(-1));
+            File.SetLastWriteTimeUtc(fresh, (Now - FolderMailTransport.MaxAge).UtcDateTime.AddMinutes(1));
+            File.SetLastWriteTimeUtc(other, Now.UtcDateTime.AddDays(-30));
+
+            await transport.SendAsync(Mail, TestContext.Current.CancellationToken);
+
+            Assert.False(File.Exists(old));
+            Assert.True(File.Exists(fresh));
+            Assert.True(File.Exists(other));   // yalnız e-posta dosyaları (.txt)
+            Assert.Equal(2, Directory.GetFiles(folder, "*.txt").Length);   // yeni.txt + gönderilen
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     private sealed class FlakyTransport : IMailTransport

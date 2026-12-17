@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using Mizan.Api.Endpoints;
 using Mizan.Domain.Companies;
 using Mizan.Infrastructure.Companies;
@@ -327,8 +328,20 @@ public class AccountApiTests(ApiFixture api)
     public void UretimdeSmtpYoksaUygulamaAcilmaz()
     {
         using var production = api.CreateApp(accountPerMinute: 10)
-            .WithWebHostBuilder(b => b.UseEnvironment("Production"));
+            .WithWebHostBuilder(b => b.UseEnvironment("Production").UseSetting("Eposta:Klasor", ""));
         var e = Assert.ThrowsAny<Exception>(() => production.CreateClient());
         Assert.Contains("Eposta:Smtp:Host", e.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UretimdeKlasorAcikcaVerilirseKodKlasoreYazilir()
+    {
+        // Kendi sunucusu (docker compose): SMTP yoksa yönetici kodu klasörden okur.
+        using var production = api.CreateApp(accountPerMinute: 10)
+            .WithWebHostBuilder(b => b.UseEnvironment("Production"));
+        using var client = production.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        using var r = await client.GetAsync(new Uri("/health", UriKind.Relative), Ct);
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.IsType<Mizan.Infrastructure.Mail.FolderMailTransport>(production.Services.GetRequiredService<Mizan.Infrastructure.Mail.IMailTransport>());
     }
 }

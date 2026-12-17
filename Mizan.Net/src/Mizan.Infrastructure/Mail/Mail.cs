@@ -73,6 +73,8 @@ public sealed partial class MailSender(MailOutbox outbox, IMailTransport transpo
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Gönderim olmasa da eski kod dosyaları açılışta temizlenir.
+        if (transport is FolderMailTransport folder) folder.DeleteOld();
         await foreach (var mail in outbox.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
         {
             try
@@ -111,9 +113,15 @@ public sealed class SmtpMailTransport(IConfiguration config) : IMailTransport
     }
 }
 
-/// <summary>Geliştirme: e-postalar klasöre metin dosyası olarak yazılır (Eposta:Klasor).</summary>
+/// <summary>
+/// Geliştirme ya da SMTP'siz kendi sunucusu: e-postalar klasöre metin dosyası olarak yazılır (Eposta:Klasor).
+/// Dosyada alıcı adresi ve kod düz metin: her gönderimde <see cref="MaxAge"/>'den eski dosyalar silinir (hesap
+/// silinince adres klasörde süresiz kalmasın; kod zaten bu süreden önce geçersiz).
+/// </summary>
 public sealed class FolderMailTransport(IConfiguration config, TimeProvider clock) : IMailTransport
 {
+    public static readonly TimeSpan MaxAge = TimeSpan.FromDays(1);
+
     public string Folder { get; } = config["Eposta:Klasor"] is { Length: > 0 } folder
         ? folder
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Mizan", "eposta");
@@ -125,5 +133,24 @@ public sealed class FolderMailTransport(IConfiguration config, TimeProvider cloc
         var name = clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..8] + ".txt";
         var text = $"Kime: {mail.To}\nKonu: {mail.Subject}\n\n{mail.Body}";
         await File.WriteAllTextAsync(Path.Combine(Folder, name), text, Encoding.UTF8, ct).ConfigureAwait(false);
+        DeleteOld();
+    }
+
+    /// <summary>Eski e-posta dosyalarını siler; silinemeyen (kilitli) bir sonrakinde yeniden denenir.</summary>
+    public void DeleteOld()
+    {
+        if (!Directory.Exists(Folder)) return;
+        var cutoff = clock.GetUtcNow().UtcDateTime - MaxAge;
+        foreach (var file in Directory.EnumerateFiles(Folder, "*.txt"))
+        {
+            try
+            {
+                if (File.GetLastWriteTimeUtc(file) < cutoff) File.Delete(file);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Başka süreç (web/API aynı klasör) siliyor ya da açık: sonraki gönderimde yeniden.
+            }
+        }
     }
 }

@@ -1,5 +1,9 @@
-# Geliştirme ortamı servisleri. Çalıştır: docker compose up -d
-# Şifre .env dosyasından gelir (git dışı); örnek: .env.example
+# Geliştirme: yalnız veritabanı.            docker compose up -d
+# Tek başına çalışma (web + API + HTTPS):   docker compose --profile uygulama up -d --build
+#   Web: https://localhost   API: https://localhost:8443
+# Şifreler .env dosyasından gelir (git dışı); örnek: .env.example
+# Yedek: mizan-db-data ve mizan-dosyalar. mizan-anahtar-* birimleri şifresiz oturum anahtarıdır: yedeğe koyma
+# (kaybolursa yalnız oturumlar düşer); ele geçen anahtarla her kullanıcı adına oturum üretilebilir.
 services:
   db:
     image: postgres:17-alpine
@@ -13,11 +17,112 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - mizan-db-data:/var/lib/postgresql/data
+    networks: [mizan]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U mizan -d mizan"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+  # Uygulama rolü (mizan_app, süper değil): her açılışta yeniden uygulanır, şifre değişikliği de geçer.
+  db-init:
+    profiles: [uygulama]
+    image: postgres:17-alpine
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      PGHOST: db
+      PGUSER: mizan
+      PGDATABASE: mizan
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      APP_PW: ${POSTGRES_APP_PASSWORD:-}
+    volumes:
+      - ./docker/uygulama-rolu.sql:/uygulama-rolu.sql:ro
+    entrypoint: ["sh", "-c", "test -n \"$$APP_PW\" || { echo '.env içinde POSTGRES_APP_PASSWORD tanımla'; exit 1; }; exec psql -q -v pw=\"$$APP_PW\" -f /uygulama-rolu.sql"]
+    networks: [mizan]
+
+  # Migration tablo sahibi rolüyle, tek seferlik; web ve API bitince açılır.
+  migrate:
+    profiles: [uygulama]
+    build: { context: ., args: { PROJE: Mizan.Api } }
+    image: mizan-api
+    depends_on: { db-init: { condition: service_completed_successfully } }
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Mizan: Host=db;Database=mizan;Username=mizan;Password=${POSTGRES_PASSWORD}
+      Veritabani__OtomatikGuncelle: "true"
+      Veritabani__YalnizGuncelle: "true"
+    restart: "no"
+    networks: [mizan]
+
+  web:
+    profiles: [uygulama]
+    build: { context: ., args: { PROJE: Mizan.Web } }
+    image: mizan-web
+    restart: unless-stopped
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    environment: &uygulama
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Mizan: Host=db;Database=mizan;Username=mizan_app;Password=${POSTGRES_APP_PASSWORD:-}
+      # Yalnız Caddy'nin adresinden gelen X-Forwarded-For/Proto okunur.
+      Vekil__Aglar: ${MIZAN_VEKIL_IP:-172.28.250.10}/32
+      Dosyalar__Klasor: /veri/dosyalar
+      Anahtarlar__Klasor: /veri/anahtarlar
+      # SMTP verilmezse şifre yenileme kodları klasöre yazılır (1 günden eskiler silinir):
+      #   docker compose exec web sh -c 'cat /veri/eposta/*.txt'
+      Eposta__Klasor: /veri/eposta
+      Eposta__Smtp__Host: ${SMTP_HOST:-}
+      Eposta__Smtp__Port: ${SMTP_PORT:-587}
+      Eposta__Smtp__Kullanici: ${SMTP_KULLANICI:-}
+      Eposta__Smtp__Sifre: ${SMTP_SIFRE:-}
+      Eposta__Smtp__Gonderen: ${SMTP_GONDEREN:-}
+    volumes:
+      - mizan-dosyalar:/veri/dosyalar
+      - mizan-anahtar-web:/veri/anahtarlar
+      - mizan-eposta:/veri/eposta
+    networks: [mizan]
+
+  api:
+    profiles: [uygulama]
+    build: { context: ., args: { PROJE: Mizan.Api } }
+    image: mizan-api
+    restart: unless-stopped
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    environment: *uygulama
+    volumes:
+      - mizan-dosyalar:/veri/dosyalar
+      - mizan-anahtar-api:/veri/anahtarlar
+      - mizan-eposta:/veri/eposta
+    networks: [mizan]
+
+  caddy:
+    profiles: [uygulama]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [web, api]
+    environment:
+      MIZAN_ALAN: ${MIZAN_ALAN:-localhost}
+    # Varsayılan yalnız bu bilgisayar; yerel ağa açmak için .env'de MIZAN_DINLE=0.0.0.0
+    ports:
+      - "${MIZAN_DINLE:-127.0.0.1}:80:80"
+      - "${MIZAN_DINLE:-127.0.0.1}:443:443"
+      - "${MIZAN_DINLE:-127.0.0.1}:8443:8443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - mizan-caddy:/data
+    networks:
+      mizan:
+        ipv4_address: ${MIZAN_VEKIL_IP:-172.28.250.10}
+
+networks:
+  mizan:
+    ipam:
+      config:
+        - subnet: ${MIZAN_AG:-172.28.250.0/24}
+
 volumes:
   mizan-db-data:
+  mizan-dosyalar:
+  mizan-anahtar-web:
+  mizan-anahtar-api:
+  mizan-eposta:
+  mizan-caddy:

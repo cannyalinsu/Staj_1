@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Mizan.Infrastructure;
+using Mizan.Infrastructure.Hosting;
 using Mizan.Infrastructure.Identity;
 using Mizan.Infrastructure.Persistence;
 using Mizan.Web.Account;
@@ -16,6 +17,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddInfrastructure();
+builder.Services.AddSelfHosting(builder.Configuration, "Mizan.Web");
 
 // Kimlik: çerezle oturum. Giriş/kayıt sayfaları statik SSR'dir (SignInManager HttpContext ister).
 builder.Services.AddCascadingAuthenticationState();
@@ -52,7 +54,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 // Giriş ve kayıt formu gönderimleri IP başına sınırlı (hesap kilidine ek, parola deneme saldırısına karşı).
 // Politika sayfa bileşenine bağlıdır ([EnableRateLimiting]); /giris/ gibi yol varyantları da aynı uç noktaya düşer.
-// Ters vekil arkasında gerçek IP için forwarded headers yayından önce ayarlanmalı.
+// Ters vekil arkasında gerçek IP: Vekil:Aglar (SelfHosting).
 var formPostsPerMinute = builder.Configuration.GetValue("Hesap:DakikadaFormGonderimi", 10);
 builder.Services.AddRateLimiter(options =>
 {
@@ -93,7 +95,10 @@ builder.Services.AddAntiforgery(options => options.Cookie.SecurePolicy = CookieS
 builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
 
 var app = builder.Build();
+await app.Services.MigrateIfEnabledAsync(app.Configuration).ConfigureAwait(false);
+if (SelfHosting.MigrationOnly(app.Configuration)) return;
 
+app.UseProxyHeaders(app.Configuration);
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);

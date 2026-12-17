@@ -3,12 +3,14 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Identity;
 using Mizan.Api.Endpoints;
 using Mizan.Infrastructure;
+using Mizan.Infrastructure.Hosting;
 using Mizan.Infrastructure.Identity;
 using Mizan.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddInfrastructure();
+builder.Services.AddSelfHosting(builder.Configuration, "Mizan.Api");
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiErrors>();
@@ -61,7 +63,10 @@ builder.Services.AddRateLimiter(o =>
 });
 
 var app = builder.Build();
+await app.Services.MigrateIfEnabledAsync(app.Configuration).ConfigureAwait(false);
+if (SelfHosting.MigrationOnly(app.Configuration)) return;
 
+app.UseProxyHeaders(app.Configuration);
 app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
