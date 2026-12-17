@@ -94,6 +94,27 @@ services:
       - mizan-eposta:/veri/eposta
     networks: [mizan]
 
+  # Gece yedeği (YEDEK_ZAMAN, cron biçimi): veritabanı + belge dosyaları → MIZAN_YEDEK klasörü (bu bilgisayarda).
+  # Elle yedek: docker compose exec yedek sh /yedekle.sh   Geri yükleme: docker/geri-yukle.sh başındaki adımlar.
+  # Yedeği başka bir diske de kopyala: bilgisayar giderse bu klasör de gider.
+  yedek:
+    profiles: [uygulama]
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Europe/Istanbul
+      YEDEK_ZAMAN: ${MIZAN_YEDEK_ZAMAN:-0 3 * * *}
+      YEDEK_GUN: ${MIZAN_YEDEK_GUN:-14}
+    volumes:
+      - ${MIZAN_YEDEK:-./yedekler}:/yedekler
+      - mizan-dosyalar:/veri/dosyalar
+      - ./docker/yedekle.sh:/yedekle.sh:ro
+      - ./docker/geri-yukle.sh:/geri-yukle.sh:ro
+    entrypoint: ["sh", "-c", "echo \"$$YEDEK_ZAMAN sh /yedekle.sh > /proc/1/fd/1 2>&1\" > /etc/crontabs/root && exec crond -f -l 8"]
+    networks: [mizan]
+
   caddy:
     profiles: [uygulama]
     image: caddy:2-alpine

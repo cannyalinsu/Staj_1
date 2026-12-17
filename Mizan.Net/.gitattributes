@@ -1,0 +1,2 @@
+# Kabuk betikleri container içinde çalışır: Windows satır sonu (CRLF) sh'yi bozar.
+*.sh text eol=lf
