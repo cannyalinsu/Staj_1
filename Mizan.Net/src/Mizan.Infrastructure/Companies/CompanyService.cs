@@ -157,6 +157,8 @@ public sealed class CompanyService(MizanDbContext db, TimeProvider clock)
             || await db.ManualEntries.AnyAsync(e => e.CompanyId == companyId, ct).ConfigureAwait(false)
             || await db.BankStatements.AnyAsync(s => s.CompanyId == companyId, ct).ConfigureAwait(false);
         if (hasBooks) throw HasBooks();
+        if (await db.FeeEntries.AnyAsync(e => e.CompanyId == companyId, ct).ConfigureAwait(false))
+            throw new DomainException("Ücret hareketi olan firma silinemez; önce Ücretler sayfasından hareketleri silin.");
 
         db.Entry(found.Company).Property<uint>(CompanyConfiguration.CompanyVersion).OriginalValue = version;
         db.Companies.Remove(found.Company);

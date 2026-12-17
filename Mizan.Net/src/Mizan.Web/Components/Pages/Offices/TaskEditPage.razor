@@ -1,0 +1,189 @@
+@page "/isler/yeni"
+@page "/isler/{Id:guid}"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits AppPage
+@using System.Globalization
+@using Mizan.Domain.Offices
+@using Mizan.Infrastructure.Offices
+@inject TaskService Tasks
+@inject NavigationManager Nav
+
+@* İş ekleme ve düzenleme. Çalışan yalnız kendine, atandığı firma için iş açar. *@
+@if (offices is not null)
+{
+    <PageTitle>@(Id is null ? "Yeni iş" : "İşi düzenle") — Mizan</PageTitle>
+
+    <div class="page-head">
+        <div>
+            <div class="page-pretitle"><a href="/isler">İşler</a></div>
+            <h1>@(Id is null ? "Yeni iş" : "İşi düzenle")</h1>
+        </div>
+    </div>
+
+    @if (errors.Count > 0)
+    {
+        <div class="alert alert-danger" role="alert"><ul>@foreach (var e in errors) { <li>@e</li> }</ul></div>
+    }
+
+    @if (offices.Count == 0)
+    {
+        <div class="mz-empty"><p>Bir büroya üye değilsiniz.</p></div>
+    }
+    else
+    {
+        var office = offices.FirstOrDefault(o => o.Id.ToString() == Input!.Office) ?? offices[0];
+        <form method="post" @formname="is" @onsubmit="SaveAsync" class="card card-body" data-test="is-formu">
+            <AntiforgeryToken />
+            <input type="hidden" name="Input.Version" value="@Input!.Version" />
+            <div class="form-grid">
+                <div class="field wide">
+                    <label for="title">Başlık</label>
+                    <input id="title" name="Input.Title" value="@Input.Title" maxlength="@OfficeTask.TitleMax" required placeholder="Ör. Kasım KDV beyannamesi" />
+                </div>
+                @if (offices.Count > 1 && Id is null)
+                {
+                    <div class="field">
+                        <label for="office">Büro</label>
+                        <select id="office" name="Input.Office">
+                            @foreach (var o in offices) { <option value="@o.Id" selected="@(o.Id == office.Id)">@o.Name</option> }
+                        </select>
+                    </div>
+                }
+                else
+                {
+                    <input type="hidden" name="Input.Office" value="@office.Id" />
+                }
+                <div class="field">
+                    <label for="company">Firma</label>
+                    <select id="company" name="Input.Company">
+                        <option value="">— Firma yok —</option>
+                        @foreach (var c in office.Companies) { <option value="@c.Id" selected="@(c.Id.ToString() == Input.Company)">@c.Name</option> }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="assignee">Sorumlu</label>
+                    <select id="assignee" name="Input.Assignee">
+                        @if (office.IsOwner) { <option value="">— Atanmadı —</option> }
+                        @foreach (var p in office.People) { <option value="@p.Id" selected="@(p.Id.ToString() == Input.Assignee)">@p.Name</option> }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="due">Son gün</label>
+                    <input id="due" type="date" name="Input.Due" value="@Input.Due" />
+                </div>
+                <div class="field wide">
+                    <label for="note">Not</label>
+                    <textarea id="note" name="Input.Note" maxlength="@OfficeTask.NoteMax" rows="3">@Input.Note</textarea>
+                </div>
+            </div>
+            @if (offices.Count > 1 && Id is null) { <p class="muted small">Büroyu değiştirince firma ve sorumlu listesi kaydettikten sonra o büroya göre denetlenir.</p> }
+            <div class="form-actions">
+                <a href="/isler" class="btn btn-link px-0">Vazgeç</a>
+                <button type="submit" class="btn btn-primary">Kaydet</button>
+            </div>
+        </form>
+
+        @if (Id is not null)
+        {
+            <form method="post" @formname="is-sil" @onsubmit="DeleteAsync" class="card card-body danger-zone">
+                <AntiforgeryToken />
+                <input type="hidden" name="DeleteVersion" value="@Input.Version" />
+                <button type="submit" class="btn btn-outline-danger">İşi sil</button>
+            </form>
+        }
+    }
+}
+
+@code {
+    private IReadOnlyList<TaskOffice>? offices;
+    private readonly List<string> errors = [];
+
+    [Parameter] public Guid? Id { get; set; }
+    [SupplyParameterFromForm(FormName = "is")] private TaskForm? Input { get; set; }
+    [SupplyParameterFromForm(FormName = "is-sil")] private uint? DeleteVersion { get; set; }
+
+    public sealed class TaskForm
+    {
+        public uint Version { get; set; }
+        public string? Title { get; set; }
+        public string? Note { get; set; }
+        public string? Due { get; set; }
+        public string? Office { get; set; }
+        public string? Company { get; set; }
+        public string? Assignee { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var userId = await UserIdAsync();
+        if (Id is { } id)
+        {
+            var row = await Tasks.GetAsync(userId, id, Aborted);
+            if (row is null || !row.CanEdit)
+            {
+                Nav.NotFound();
+                return;
+            }
+            Input ??= new TaskForm
+            {
+                Version = row.Version, Title = row.Title, Note = row.Note, Office = row.OfficeId.ToString(),
+                Due = row.Due?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Company = row.CompanyId?.ToString(), Assignee = row.AssigneeId?.ToString(),
+            };
+        }
+        offices = await Tasks.OfficesAsync(userId, Aborted);
+        Input ??= new TaskForm { Assignee = userId.ToString() };
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Input is null || offices is null) return;
+        DateOnly? due = null;
+        if (!string.IsNullOrWhiteSpace(Input.Due))
+        {
+            if (DateOnly.TryParseExact(Input.Due, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) due = d;
+            else errors.Add("Son gün geçersiz.");
+        }
+        Guid? company = Guid.TryParse(Input.Company, out var c) ? c : null;
+        Guid? assignee = Guid.TryParse(Input.Assignee, out var a) ? a : null;
+        if (!Guid.TryParse(Input.Office, out var officeId)) errors.Add("Büro seçin.");
+        if (errors.Count > 0) return;
+        var input = new TaskInput(Input.Title, Input.Note, due, company, assignee);
+        try
+        {
+            var userId = await UserIdAsync();
+            if (Id is { } id) await Tasks.UpdateAsync(userId, id, input, Input.Version, Aborted);
+            else await Tasks.CreateAsync(userId, officeId, input, Aborted);
+        }
+        catch (TaskNotFoundException)
+        {
+            Nav.NotFound();
+            return;
+        }
+        catch (DomainException ex)
+        {
+            errors.Add(ex.Message);
+            return;
+        }
+        Nav.NavigateTo("/isler");
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Id is not { } id || DeleteVersion is not { } v) return;
+        try
+        {
+            await Tasks.DeleteAsync(await UserIdAsync(), id, v, Aborted);
+        }
+        catch (TaskNotFoundException)
+        {
+            Nav.NotFound();
+            return;
+        }
+        catch (DomainException ex)
+        {
+            errors.Add(ex.Message);
+            return;
+        }
+        Nav.NavigateTo("/isler");
+    }
+}

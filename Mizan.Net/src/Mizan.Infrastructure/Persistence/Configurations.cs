@@ -167,6 +167,60 @@ internal sealed class DocumentRequestConfiguration : IEntityTypeConfiguration<Do
     }
 }
 
+internal sealed class FilingConfiguration : IEntityTypeConfiguration<Mizan.Domain.Offices.Filing>
+{
+    public void Configure(EntityTypeBuilder<Mizan.Domain.Offices.Filing> b)
+    {
+        b.Property(f => f.Kind).HasConversion<string>().HasMaxLength(16);
+        b.Property(f => f.State).HasConversion<string>().HasMaxLength(16);
+        b.Property(f => f.Note).HasMaxLength(Mizan.Domain.Offices.Filing.NoteMax);
+        b.HasIndex(f => new { f.CompanyId, f.Kind, f.Period }).IsUnique();
+        // Takip işareti defter kaydı değil: firma silinince gider.
+        b.HasOne<Company>().WithMany().HasForeignKey(f => f.CompanyId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class ClientFeeConfiguration : IEntityTypeConfiguration<Mizan.Domain.Offices.ClientFee>
+{
+    public void Configure(EntityTypeBuilder<Mizan.Domain.Offices.ClientFee> b)
+    {
+        b.HasKey(f => f.CompanyId);
+        b.Property(f => f.Amount).HasPrecision(18, 2);
+        b.HasOne<Company>().WithOne().HasForeignKey<Mizan.Domain.Offices.ClientFee>(f => f.CompanyId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class FeeEntryConfiguration : IEntityTypeConfiguration<Mizan.Domain.Offices.FeeEntry>
+{
+    public void Configure(EntityTypeBuilder<Mizan.Domain.Offices.FeeEntry> b)
+    {
+        b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Amount).HasPrecision(18, 2);
+        b.Property(e => e.Note).HasMaxLength(Mizan.Domain.Offices.FeeEntry.NoteMax);
+        b.HasIndex(e => new { e.CompanyId, e.Date });
+        // Aylık tahakkuk firma ve ay başına tek (iki sekmeden aynı anda basılsa da).
+        b.HasIndex(e => new { e.CompanyId, e.Period }).IsUnique().HasFilter("\"Period\" IS NOT NULL");
+        // Ücret hareketi olan firma silinmez (büronun alacak kaydı sessizce kaybolmasın).
+        b.HasOne<Company>().WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class OfficeTaskConfiguration : IEntityTypeConfiguration<Mizan.Domain.Offices.OfficeTask>
+{
+    public void Configure(EntityTypeBuilder<Mizan.Domain.Offices.OfficeTask> b)
+    {
+        b.Property(t => t.Title).HasMaxLength(Mizan.Domain.Offices.OfficeTask.TitleMax);
+        b.Property(t => t.Note).HasMaxLength(Mizan.Domain.Offices.OfficeTask.NoteMax);
+        b.Property<uint>(CompanyConfiguration.CompanyVersion).IsRowVersion();
+        b.HasIndex(t => new { t.OfficeId, t.DoneAt });
+        b.HasIndex(t => t.AssigneeId);
+        b.HasOne<Office>().WithMany().HasForeignKey(t => t.OfficeId).OnDelete(DeleteBehavior.Cascade);
+        // Firma silinince iş kalır, firma bağı kalkar; sorumlu hesabını silerse iş sahipsiz kalır.
+        b.HasOne<Company>().WithMany().HasForeignKey(t => t.CompanyId).OnDelete(DeleteBehavior.SetNull);
+        b.HasOne<AppUser>().WithMany().HasForeignKey(t => t.AssigneeId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
 internal sealed class BankStatementConfiguration : IEntityTypeConfiguration<Mizan.Domain.Banking.BankStatement>
 {
     public void Configure(EntityTypeBuilder<Mizan.Domain.Banking.BankStatement> b)

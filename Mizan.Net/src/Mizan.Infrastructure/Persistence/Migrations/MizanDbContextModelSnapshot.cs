@@ -17,7 +17,7 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212135723_BelgeIstekleri";
+    public override string LastMigrationId => "20261217044147_BuroIsleri";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -612,6 +612,113 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("DocumentRequests");
             });
 
+        modelBuilder.Entity("Mizan.Domain.Offices.ClientFee", b =>
+            {
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<DateOnly>("Since")
+                    .HasColumnType("date");
+
+                b.HasKey("CompanyId");
+
+                b.ToTable("ClientFees");
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Offices.FeeEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("Date")
+                    .HasColumnType("date");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Note")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateOnly?>("Period")
+                    .HasColumnType("date");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CompanyId", "Date");
+
+                b.HasIndex("CompanyId", "Period")
+                    .IsUnique()
+                    .HasFilter("\"Period\" IS NOT NULL");
+
+                b.ToTable("FeeEntries");
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Offices.Filing", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("FiledOn")
+                    .HasColumnType("date");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Note")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<DateOnly>("Period")
+                    .HasColumnType("date");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("UpdatedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CompanyId", "Kind", "Period")
+                    .IsUnique();
+
+                b.ToTable("Filings");
+            });
+
         modelBuilder.Entity("Mizan.Domain.Offices.Office", b =>
             {
                 b.Property<Guid>("Id")
@@ -633,6 +740,63 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("Offices");
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Offices.OfficeTask", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("AssigneeId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("CompanyId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("DoneAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DoneBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("Due")
+                    .HasColumnType("date");
+
+                b.Property<string>("Note")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<Guid>("OfficeId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AssigneeId");
+
+                b.HasIndex("CompanyId");
+
+                b.HasIndex("OfficeId", "DoneAt");
+
+                b.ToTable("OfficeTasks");
             });
 
         modelBuilder.Entity("Mizan.Domain.Offices.StaffInvite", b =>
@@ -970,6 +1134,33 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.SetNull);
             });
 
+        modelBuilder.Entity("Mizan.Domain.Offices.ClientFee", b =>
+            {
+                b.HasOne("Mizan.Domain.Companies.Company", null)
+                    .WithOne()
+                    .HasForeignKey("Mizan.Domain.Offices.ClientFee", "CompanyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Offices.FeeEntry", b =>
+            {
+                b.HasOne("Mizan.Domain.Companies.Company", null)
+                    .WithMany()
+                    .HasForeignKey("CompanyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Offices.Filing", b =>
+            {
+                b.HasOne("Mizan.Domain.Companies.Company", null)
+                    .WithMany()
+                    .HasForeignKey("CompanyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Mizan.Domain.Offices.Office", b =>
             {
                 b.OwnsMany("Mizan.Domain.Offices.OfficeMember", "Members", b1 =>
@@ -1002,6 +1193,25 @@ partial class MizanDbContextModelSnapshot : ModelSnapshot
                     });
 
                 b.Navigation("Members");
+            });
+
+        modelBuilder.Entity("Mizan.Domain.Offices.OfficeTask", b =>
+            {
+                b.HasOne("Mizan.Infrastructure.Identity.AppUser", null)
+                    .WithMany()
+                    .HasForeignKey("AssigneeId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Mizan.Domain.Companies.Company", null)
+                    .WithMany()
+                    .HasForeignKey("CompanyId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Mizan.Domain.Offices.Office", null)
+                    .WithMany()
+                    .HasForeignKey("OfficeId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Mizan.Domain.Offices.StaffInvite", b =>

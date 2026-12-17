@@ -25,6 +25,10 @@ public sealed class MizanDbContext(DbContextOptions<MizanDbContext> options)
     public DbSet<Mizan.Domain.Banking.BankStatement> BankStatements => Set<Mizan.Domain.Banking.BankStatement>();
     public DbSet<Mizan.Domain.Banking.BankLine> BankLines => Set<Mizan.Domain.Banking.BankLine>();
     public DbSet<DocumentRequest> DocumentRequests => Set<DocumentRequest>();
+    public DbSet<Mizan.Domain.Offices.Filing> Filings => Set<Mizan.Domain.Offices.Filing>();
+    public DbSet<Mizan.Domain.Offices.ClientFee> ClientFees => Set<Mizan.Domain.Offices.ClientFee>();
+    public DbSet<Mizan.Domain.Offices.FeeEntry> FeeEntries => Set<Mizan.Domain.Offices.FeeEntry>();
+    public DbSet<Mizan.Domain.Offices.OfficeTask> OfficeTasks => Set<Mizan.Domain.Offices.OfficeTask>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

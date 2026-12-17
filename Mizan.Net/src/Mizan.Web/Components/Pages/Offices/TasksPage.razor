@@ -1,0 +1,106 @@
+@page "/isler"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits AppPage
+@using Mizan.Infrastructure.Offices
+@inject TaskService Tasks
+@inject TimeProvider Clock
+@inject NavigationManager Nav
+
+@* Büro içi işler: sahip hepsini, çalışan kendisine atananları görür. *@
+<PageTitle>İşler — Mizan</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>İşler</h1>
+        <p class="muted">Büro içi görevler: kim, hangi firma için, ne zamana kadar.</p>
+    </div>
+    <div class="actions"><a class="btn btn-primary" href="/isler/yeni" data-test="yeni-is"><Icon Name="plus" />Yeni iş</a></div>
+</div>
+
+<nav class="tabs" aria-label="İş süzgeci">
+    <a class="tab @(filter == TaskFilter.Open ? "active" : null)" href="/isler">Açık</a>
+    <a class="tab @(filter == TaskFilter.Mine ? "active" : null)" href="/isler?goster=benim">Bana atanan</a>
+    <a class="tab @(filter == TaskFilter.Done ? "active" : null)" href="/isler?goster=biten">Tamamlanan</a>
+</nav>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+@if (rows is not null)
+{
+    @if (rows.Count == 0)
+    {
+        <div class="mz-empty"><p>@(filter == TaskFilter.Done ? "Tamamlanan iş yok." : "Açık iş yok.")</p></div>
+    }
+    else
+    {
+        <form method="post" @formname="is-durum" @onsubmit="ToggleAsync">
+            <AntiforgeryToken />
+            <table class="table table-vcenter mz-table" data-test="is-listesi">
+                <thead><tr><th></th><th>İş</th><th>Firma</th><th>Sorumlu</th><th>Son gün</th></tr></thead>
+                <tbody>
+                    @foreach (var t in rows)
+                    {
+                        <tr>
+                            <td style="width: 1%">
+                                <button type="submit" name="Toggle" value="@($"{t.Id}|{t.Version}|{(t.DoneAt is null ? "bitti" : "ac")}")"
+                                        class="btn btn-sm @(t.DoneAt is null ? "btn-outline-success" : "btn-link")">@(t.DoneAt is null ? "Tamamla" : "Yeniden aç")</button>
+                            </td>
+                            <td>
+                                @if (t.CanEdit) { <a href="/isler/@t.Id">@t.Title</a> } else { @t.Title }
+                                @if (!string.IsNullOrEmpty(t.Note)) { <div class="muted small">@t.Note</div> }
+                            </td>
+                            <td>@if (t.CompanyId is { } c) { <a href="/firmalar/@c">@t.CompanyName</a> } else { <span class="muted">—</span> }</td>
+                            <td>@(t.AssigneeName ?? "—")</td>
+                            <td class="num @(t.DoneAt is null && t.Due < today ? "text-danger" : null)">
+                                @if (t.DoneAt is { } done) { <span class="muted">bitti @Labels.Date(DateOnly.FromDateTime(done.ToOffset(TimeSpan.FromHours(3)).DateTime))</span> }
+                                else { @Labels.Date(t.Due) }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </form>
+        @if (rows.Count >= TaskService.MaxList) { <p class="muted small">İlk @TaskService.MaxList iş gösteriliyor.</p> }
+    }
+}
+
+@code {
+    private IReadOnlyList<TaskRow>? rows;
+    private TaskFilter filter;
+    private DateOnly today;
+    private string? error;
+
+    [SupplyParameterFromQuery(Name = "goster")] private string? Goster { get; set; }
+    [SupplyParameterFromForm(FormName = "is-durum")] private string? Toggle { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        today = DateOnly.FromDateTime(Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime);
+        filter = Goster switch { "benim" => TaskFilter.Mine, "biten" => TaskFilter.Done, _ => TaskFilter.Open };
+        rows = await Tasks.ListAsync(await UserIdAsync(), filter, Aborted);
+    }
+
+    private async Task ToggleAsync()
+    {
+        var parts = (Toggle ?? "").Split('|');
+        if (parts.Length != 3 || !Guid.TryParse(parts[0], out var id) || !uint.TryParse(parts[1], out var version)) return;
+        try
+        {
+            await Tasks.SetDoneAsync(await UserIdAsync(), id, parts[2] == "bitti", version, Aborted);
+        }
+        catch (TaskNotFoundException)
+        {
+            error = "İş bulunamadı.";
+            return;
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+            return;
+        }
+        Nav.NavigateTo(Nav.Uri);
+    }
+}

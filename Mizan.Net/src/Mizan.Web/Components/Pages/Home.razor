@@ -9,6 +9,7 @@
 @inject TimeProvider Clock
 @inject MemberPanelService Panel
 @inject RequestService Requests
+@inject Mizan.Infrastructure.Offices.TaskService Tasks
 @using Mizan.Infrastructure.Books
 
 <PageTitle>Masa — Mizan</PageTitle>
@@ -38,6 +39,11 @@
             <span class="tile-icon"><Icon Name="clipboard-list" /></span>
             <span class="tile-value">@requestCounts.Answered</span>
             <span class="tile-label">Yanıtlanan belge isteği</span>
+        </a>
+        <a class="tile @(myTasks.Overdue > 0 ? "tile-alert" : null)" href="/isler?goster=benim" data-test="islerim">
+            <span class="tile-icon"><Icon Name="list-check" /></span>
+            <span class="tile-value">@myTasks.Open</span>
+            <span class="tile-label">Bana atanan iş@(myTasks.Overdue > 0 ? $" ({myTasks.Overdue} gecikmiş)" : "")</span>
         </a>
     </div>
 
@@ -189,6 +195,7 @@ else if (desk is not null)
     private int waiting;
     private int questions;
     private RequestCounts requestCounts = new(0, 0);
+    private (int Open, int Overdue) myTasks;
     private MemberDesk? desk;
     private IReadOnlyList<Reminder> reminders = [];
     private IReadOnlyList<Deadline> deadlines = [];
@@ -210,6 +217,7 @@ else if (desk is not null)
         requestCounts = await Requests.CountsAsync(userId, Aborted);
         if (advisor)
         {
+            myTasks = await Tasks.MineAsync(userId, DateOnly.FromDateTime(Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime), Aborted);
             var summary = await Documents.SummaryAsync(userId, Aborted);
             waiting = summary.Sum(s => s.Waiting);
             questions = summary.Sum(s => s.Questions);

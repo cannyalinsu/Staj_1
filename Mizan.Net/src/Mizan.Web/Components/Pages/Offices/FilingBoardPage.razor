@@ -1,0 +1,166 @@
+@page "/beyan-durumu"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits AppPage
+@using System.Globalization
+@using Mizan.Domain.Books
+@using Mizan.Domain.Offices
+@using Mizan.Infrastructure.Offices
+@using Mizan.Web.Exports
+@inject FilingService Filings
+@inject TimeProvider Clock
+@inject NavigationManager Nav
+
+@* Beyan durum çizelgesi: firmalar × dönemin beyanları. Gönderim GİB'de; burada yalnız "verildi" işareti. *@
+<PageTitle>Beyan durumu — Mizan</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Beyan durumu</h1>
+        <p class="muted">@TaxCalendar.Period(period.Year, period.Month) dönemi. Beyanı GİB'de verdikten sonra burada işaretleyin; işaret yalnız takip içindir.</p>
+    </div>
+</div>
+
+<form method="get" class="mz-toolbar">
+    <label for="ay">Dönem</label>
+    <input id="ay" type="month" name="ay" value="@ExportEndpoints.Month(period)" />
+    <button type="submit" class="btn">Göster</button>
+    <span class="ms-auto d-flex gap-2">
+        <a class="btn" href="/beyan-durumu?ay=@ExportEndpoints.Month(period.AddMonths(-1))">‹ Önceki ay</a>
+        <a class="btn" href="/beyan-durumu?ay=@ExportEndpoints.Month(period.AddMonths(1))">Sonraki ay ›</a>
+    </span>
+</form>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+@if (board is not null)
+{
+    var cells = board.Rows.SelectMany(r => r.Cells).Where(c => c.Applies).ToList();
+    <div class="row row-cards mb-3" data-test="beyan-ozet">
+        <div class="col-sm-4"><div class="card card-body"><div class="text-secondary">Verildi ya da gerekmez</div><div class="h2 m-0">@cells.Count(c => c.State is not null)</div></div></div>
+        <div class="col-sm-4"><div class="card card-body"><div class="text-secondary">Bekliyor</div><div class="h2 m-0">@cells.Count(c => c.State is null && c.Due >= today)</div></div></div>
+        <div class="col-sm-4"><div class="card card-body"><div class="text-secondary">Son günü geçti</div><div class="h2 m-0 text-danger">@cells.Count(c => c.State is null && c.Due < today)</div></div></div>
+    </div>
+
+    @if (board.Truncated)
+    {
+        <div class="alert alert-info">İlk @FilingService.MaxCompanies firma gösteriliyor.</div>
+    }
+
+    @if (board.Rows.Count == 0)
+    {
+        <div class="mz-empty"><p>Müşaviri olduğunuz firma yok.</p></div>
+    }
+    else
+    {
+        <form method="post" @formname="beyan" @onsubmit="SetAsync" data-test="beyan-cizelgesi">
+            <AntiforgeryToken />
+            <input type="hidden" name="Ay" value="@ExportEndpoints.Month(period)" />
+            <div class="mz-toolbar">
+                <label for="gun">Verildiği gün</label>
+                <input id="gun" type="date" name="Gun" value="@today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+                <span class="muted small">"Verildi" düğmeleri bu günü yazar.</span>
+            </div>
+            <table class="table table-vcenter mz-table filing-board">
+                <thead>
+                    <tr>
+                        <th>Firma</th>
+                        @foreach (var k in board.Columns)
+                        {
+                            <th>@FilingRules.Label(k)</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in board.Rows)
+                    {
+                        <tr>
+                            <td><a href="/firmalar/@row.CompanyId">@row.CompanyName</a></td>
+                            @foreach (var c in row.Cells)
+                            {
+                                var key = $"{row.CompanyId}|{c.Kind}";
+                                <td>
+                                    @if (!c.Applies)
+                                    {
+                                        <span class="muted">—</span>
+                                    }
+                                    else if (c.State == FilingState.Filed)
+                                    {
+                                        <span class="badge bg-green-lt" title="@c.Note">Verildi @Labels.Date(c.FiledOn)</span>
+                                        <button type="submit" name="Hucre" value="@key|geri" class="btn btn-link btn-sm p-0 ms-1">geri al</button>
+                                    }
+                                    else if (c.State == FilingState.NotRequired)
+                                    {
+                                        <span class="badge bg-secondary-lt">Gerekmez</span>
+                                        <button type="submit" name="Hucre" value="@key|geri" class="btn btn-link btn-sm p-0 ms-1">geri al</button>
+                                    }
+                                    else
+                                    {
+                                        <div class="@(c.Due < today ? "text-danger" : "muted") small">@(c.Due < today ? "Gecikti" : "Son gün") @Labels.Date(c.Due)</div>
+                                        <button type="submit" name="Hucre" value="@key|verildi" class="btn btn-sm btn-outline-success">Verildi</button>
+                                        <button type="submit" name="Hucre" value="@key|gerekmez" class="btn btn-sm btn-link px-1">Gerekmez</button>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </form>
+    }
+}
+
+@code {
+    private FilingBoard? board;
+    private DateOnly period;
+    private DateOnly today;
+    private string? error;
+
+    [SupplyParameterFromQuery(Name = "ay")] private string? AyQuery { get; set; }
+    [SupplyParameterFromForm(FormName = "beyan")] private string? Ay { get; set; }
+    [SupplyParameterFromForm(FormName = "beyan")] private string? Gun { get; set; }
+    [SupplyParameterFromForm(FormName = "beyan")] private string? Hucre { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        today = DateOnly.FromDateTime(Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime);
+        // Varsayılan: geçen ay (beyanlar bir önceki ayın).
+        period = ExportEndpoints.ParseMonth(Ay ?? AyQuery) ?? new DateOnly(today.Year, today.Month, 1).AddMonths(-1);
+        board = await Filings.BoardAsync(await UserIdAsync(), period, Aborted);
+    }
+
+    private async Task SetAsync()
+    {
+        var parts = (Hucre ?? "").Split('|');
+        if (parts.Length != 3 || !Guid.TryParse(parts[0], out var companyId) || !Enum.TryParse<FilingKind>(parts[1], out var kind)
+            || !Enum.IsDefined(kind))
+        {
+            error = "Geçersiz istek.";
+            return;
+        }
+        FilingState? state = parts[2] switch { "verildi" => FilingState.Filed, "gerekmez" => FilingState.NotRequired, _ => null };
+        DateOnly? day = DateOnly.TryParseExact(Gun, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+        if (state == FilingState.Filed && day is null)
+        {
+            error = "Verildiği günü yazın.";
+            return;
+        }
+        try
+        {
+            await Filings.SetAsync(await UserIdAsync(), companyId, kind, period, state, day, null, Aborted);
+        }
+        catch (CompanyNotFoundException)
+        {
+            error = "Firma bulunamadı.";
+            return;
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+            return;
+        }
+        Nav.NavigateTo($"/beyan-durumu?ay={ExportEndpoints.Month(period)}");
+    }
+}

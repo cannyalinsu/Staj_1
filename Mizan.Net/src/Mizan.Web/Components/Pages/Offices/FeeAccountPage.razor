@@ -1,0 +1,174 @@
+@page "/ucretler/{Id:guid}"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits AppPage
+@using System.Globalization
+@using Mizan.Domain.Offices
+@using Mizan.Infrastructure.Offices
+@using Mizan.Web.Exports
+@inject FeeService Fees
+@inject TimeProvider Clock
+@inject NavigationManager Nav
+
+@* Bir firmanın ücret hesabı: aylık ücret, elle tahakkuk/tahsilat, hareketler. Yalnız büro sahibi. *@
+@if (account is not null)
+{
+    <PageTitle>@account.CompanyName ücret hesabı — Mizan</PageTitle>
+
+    <div class="page-head">
+        <div>
+            <div class="page-pretitle"><a href="/ucretler">Ücretler</a></div>
+            <h1>@account.CompanyName</h1>
+            <p class="muted">Bakiye: <strong class="@(account.Balance > 0 ? "text-danger" : null)" data-test="bakiye">@Labels.Amount(account.Balance)</strong>
+                @(account.Balance > 0 ? "(firma borçlu)" : account.Balance < 0 ? "(fazla ödeme)" : "")</p>
+        </div>
+    </div>
+
+    @if (errors.Count > 0)
+    {
+        <div class="alert alert-danger" role="alert"><ul>@foreach (var e in errors) { <li>@e</li> }</ul></div>
+    }
+
+    <div class="export-grid">
+        <form method="post" @formname="plan" @onsubmit="SavePlanAsync" class="card card-body" data-test="ucret-plani">
+            <AntiforgeryToken />
+            <h2>Aylık ücret</h2>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="fee">Tutar (KDV dahil)</label>
+                    <input id="fee" class="amount" name="PlanAmount" value="@(PlanAmount ?? Text(account.MonthlyFee))" inputmode="decimal" placeholder="Boş: ücret yok" />
+                </div>
+                <div class="field">
+                    <label for="since">İlk ay</label>
+                    <input id="since" type="month" name="PlanSince" value="@(PlanSince ?? ExportEndpoints.Month(account.Since ?? thisMonth))" required />
+                </div>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Kaydet</button></div>
+        </form>
+
+        <form method="post" @formname="hareket" @onsubmit="AddAsync" class="card card-body" data-test="ucret-hareketi">
+            <AntiforgeryToken />
+            <h2>Hareket ekle</h2>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="kind">Tür</label>
+                    <select id="kind" name="EntryKind">
+                        <option value="Payment" selected="@(EntryKind != "Charge")">Tahsilat</option>
+                        <option value="Charge" selected="@(EntryKind == "Charge")">Tahakkuk (ek ücret)</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="date">Tarih</label>
+                    <input id="date" type="date" name="EntryDate" value="@(EntryDate ?? today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))" required />
+                </div>
+                <div class="field">
+                    <label for="amount">Tutar</label>
+                    <input id="amount" class="amount" name="EntryAmount" value="@EntryAmount" inputmode="decimal" required />
+                </div>
+                <div class="field wide">
+                    <label for="note">Açıklama</label>
+                    <input id="note" name="EntryNote" value="@EntryNote" maxlength="@FeeEntry.NoteMax" placeholder="Ör. Havale" />
+                </div>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Ekle</button></div>
+        </form>
+    </div>
+
+    <h2 class="section-title">Hareketler</h2>
+    @if (account.Entries.Count == 0)
+    {
+        <div class="mz-empty"><p>Hareket yok.</p></div>
+    }
+    else
+    {
+        @if (account.Truncated) { <div class="alert alert-info">Son @FeeService.MaxEntries hareket gösteriliyor; bakiye hepsinden hesaplanır.</div> }
+        <form method="post" @formname="sil" @onsubmit="DeleteAsync">
+            <AntiforgeryToken />
+            <table class="table table-vcenter mz-table" data-test="ucret-hareketleri">
+                <thead><tr><th>Tarih</th><th>Tür</th><th>Açıklama</th><th class="right">Tahakkuk</th><th class="right">Tahsilat</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var e in account.Entries)
+                    {
+                        <tr>
+                            <td class="num">@Labels.Date(e.Date)</td>
+                            <td>@(e.Kind == FeeKind.Charge ? (e.Period is null ? "Ek tahakkuk" : "Aylık tahakkuk") : "Tahsilat")</td>
+                            <td>@e.Note</td>
+                            <td class="num right">@(e.Kind == FeeKind.Charge ? Labels.Amount(e.Amount) : "")</td>
+                            <td class="num right">@(e.Kind == FeeKind.Payment ? Labels.Amount(e.Amount) : "")</td>
+                            <td class="right"><button type="submit" name="DeleteId" value="@e.Id" class="btn btn-link btn-sm text-danger p-0">sil</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </form>
+    }
+}
+
+@code {
+    private FeeAccount? account;
+    private DateOnly today;
+    private DateOnly thisMonth;
+    private readonly List<string> errors = [];
+
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "plan")] private string? PlanAmount { get; set; }
+    [SupplyParameterFromForm(FormName = "plan")] private string? PlanSince { get; set; }
+    [SupplyParameterFromForm(FormName = "hareket")] private string? EntryKind { get; set; }
+    [SupplyParameterFromForm(FormName = "hareket")] private string? EntryDate { get; set; }
+    [SupplyParameterFromForm(FormName = "hareket")] private string? EntryAmount { get; set; }
+    [SupplyParameterFromForm(FormName = "hareket")] private string? EntryNote { get; set; }
+    [SupplyParameterFromForm(FormName = "sil")] private Guid? DeleteId { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        today = DateOnly.FromDateTime(Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime);
+        thisMonth = new DateOnly(today.Year, today.Month, 1);
+        account = await Fees.AccountAsync(await UserIdAsync(), Id, Aborted);
+        if (account is null) Nav.NotFound();
+    }
+
+    private async Task SavePlanAsync()
+    {
+        if (account is null) return;
+        if (!MemberDocumentForm.TryParseAmount(PlanAmount, out var amount)) errors.Add("Tutarı 1.234,56 biçiminde yazın.");
+        if (ExportEndpoints.ParseMonth(PlanSince) is not { } since) errors.Add("İlk ay geçersiz.");
+        else if (errors.Count == 0) await RunAsync(async userId => await Fees.SetPlanAsync(userId, Id, amount, since, Aborted));
+    }
+
+    private async Task AddAsync()
+    {
+        if (account is null) return;
+        if (!MemberDocumentForm.TryParseAmount(EntryAmount, out var amount) || amount is null) errors.Add("Tutarı 1.234,56 biçiminde yazın.");
+        if (!DateOnly.TryParseExact(EntryDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) errors.Add("Tarih geçersiz.");
+        if (errors.Count > 0) return;
+        var kind = EntryKind == "Charge" ? FeeKind.Charge : FeeKind.Payment;
+        await RunAsync(async userId => await Fees.AddAsync(userId, Id, kind, date, amount!.Value, EntryNote, Aborted));
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (account is null || DeleteId is not { } entryId) return;
+        await RunAsync(async userId => await Fees.DeleteAsync(userId, Id, entryId, Aborted));
+    }
+
+    private async Task RunAsync(Func<Guid, Task> action)
+    {
+        try
+        {
+            await action(await UserIdAsync());
+        }
+        catch (CompanyNotFoundException)
+        {
+            Nav.NotFound();
+            return;
+        }
+        catch (DomainException ex)
+        {
+            errors.Add(ex.Message);
+            return;
+        }
+        Nav.NavigateTo($"/ucretler/{Id}");
+    }
+
+    private static string? Text(decimal? d) => d?.ToString("#,##0.00", CultureInfo.GetCultureInfo("tr-TR"));
+}

@@ -1,0 +1,107 @@
+@page "/ucretler"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits AppPage
+@using System.Globalization
+@using Mizan.Domain.Books
+@using Mizan.Infrastructure.Offices
+@using Mizan.Web.Exports
+@inject FeeService Fees
+@inject TimeProvider Clock
+@inject NavigationManager Nav
+
+@* Müşavirlik ücreti takibi: firma başına aylık ücret, tahakkuk, tahsilat, bakiye. Yalnız büro sahibinin firmaları. *@
+<PageTitle>Ücretler — Mizan</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Ücretler</h1>
+        <p class="muted">Firmalardan alınan müşavirlik ücreti: aylık tahakkuk, tahsilat ve kalan bakiye. Yalnız büro sahibi görür.</p>
+    </div>
+</div>
+
+@if (message is not null)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+@if (rows is not null)
+{
+    @if (rows.Count == 0)
+    {
+        <div class="mz-empty"><p>Sahibi olduğunuz büroda firma yok.</p></div>
+    }
+    else
+    {
+        <form method="post" @formname="tahakkuk" @onsubmit="AccrueAsync" class="mz-toolbar" data-test="tahakkuk">
+            <AntiforgeryToken />
+            <label for="ay">Ay</label>
+            <input id="ay" type="month" name="Ay" value="@ExportEndpoints.Month(thisMonth)" required />
+            <button type="submit" class="btn btn-primary">Ayın ücretlerini tahakkuk et</button>
+            <span class="muted small">Aylık ücreti olan her firmaya o ay için bir kez borç yazar.</span>
+        </form>
+
+        <table class="table table-vcenter mz-table" data-test="ucret-listesi">
+            <thead><tr><th>Firma</th><th class="right">Aylık ücret</th><th class="right">Tahakkuk</th><th class="right">Tahsilat</th><th class="right">Bakiye</th><th>Son tahsilat</th></tr></thead>
+            <tbody>
+                @foreach (var r in rows)
+                {
+                    <tr>
+                        <td><a href="/ucretler/@r.CompanyId">@r.CompanyName</a></td>
+                        <td class="num right">@(r.MonthlyFee is { } f ? Labels.Amount(f) : "—")</td>
+                        <td class="num right">@Labels.Amount(r.Charged)</td>
+                        <td class="num right">@Labels.Amount(r.Paid)</td>
+                        <td class="num right @(r.Balance > 0 ? "text-danger" : null)">@Labels.Amount(r.Balance)</td>
+                        <td class="num">@Labels.Date(r.LastPayment)</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr><td>Toplam</td><td class="num right">@Labels.Amount(rows.Sum(r => r.MonthlyFee ?? 0))</td>
+                    <td class="num right">@Labels.Amount(rows.Sum(r => r.Charged))</td><td class="num right">@Labels.Amount(rows.Sum(r => r.Paid))</td>
+                    <td class="num right">@Labels.Amount(rows.Sum(r => r.Balance))</td><td></td></tr>
+            </tfoot>
+        </table>
+    }
+}
+
+@code {
+    private IReadOnlyList<FeeRow>? rows;
+    private DateOnly thisMonth;
+    private string? message;
+    private string? error;
+
+    [SupplyParameterFromForm(FormName = "tahakkuk")] private string? Ay { get; set; }
+    [SupplyParameterFromQuery(Name = "eklendi")] private int? Added { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = DateOnly.FromDateTime(Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime);
+        thisMonth = new DateOnly(today.Year, today.Month, 1);
+        if (Added is { } n) message = n == 0 ? "Tahakkuk edilecek ücret kalmamış." : $"{n} firmaya ücret tahakkuk ettirildi.";
+        rows = await Fees.OverviewAsync(await UserIdAsync(), Aborted);
+    }
+
+    private async Task AccrueAsync()
+    {
+        if (ExportEndpoints.ParseMonth(Ay) is not { } month)
+        {
+            error = "Ay geçersiz.";
+            return;
+        }
+        int added;
+        try
+        {
+            added = await Fees.AccrueAsync(await UserIdAsync(), month, Aborted);
+        }
+        catch (DomainException ex)
+        {
+            error = ex.Message;
+            return;
+        }
+        Nav.NavigateTo($"/ucretler?eklendi={added}");
+    }
+}

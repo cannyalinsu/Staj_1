@@ -38,6 +38,9 @@ public static class DependencyInjection
         services.TryAddSingleton<IDocumentReader, DocumentReader>();
         services.AddScoped<InviteService>();
         services.AddScoped<Offices.OfficeService>();
+        services.AddScoped<Offices.FilingService>();
+        services.AddScoped<Offices.FeeService>();
+        services.AddScoped<Offices.TaskService>();
         services.AddScoped<Books.BooksService>();
         services.AddScoped<Books.JournalService>();
         services.AddScoped<Books.YearEndService>();
