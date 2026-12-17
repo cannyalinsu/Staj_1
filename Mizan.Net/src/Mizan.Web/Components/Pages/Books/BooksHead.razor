@@ -1,5 +1,10 @@
 @* Defter sayfalarının başlığı: firma sekmeleri (Defterler etkin) ve altında defter alt sekmeleri. *@
-<CompanyHead CompanyId="CompanyId" CompanyName="@CompanyName" Title="@Title" Subtitle="@Subtitle" Active="defter" />
+<CompanyHead CompanyId="CompanyId" CompanyName="@CompanyName" Title="@Title" Subtitle="@Subtitle" Active="defter">
+    @if (Active is not ("fisler" or "banka" or "donem-sonu"))
+    {
+        <button type="button" class="btn" data-print><Icon Name="printer" />Yazdır</button>
+    }
+</CompanyHead>
 <nav class="subtabs" aria-label="Defterler">
     @foreach (var (path, label) in Tabs)
     {

@@ -29,6 +29,10 @@ else if (Data is not null)
         </select>
         @if (tab == "muavin") { <input type="hidden" name="hesap" value="@account" /> }
         <button type="submit" class="btn">Göster</button>
+        <span class="ms-auto d-flex gap-2" data-test="rapor-indir">
+            <a class="btn" href="@Mizan.Web.Books.BookReportEndpoints.Url(Id, tab, year, month, tab == "muavin" ? account : null)"><Icon Name="table-export" />Excel</a>
+            <a class="btn" href="@Mizan.Web.Books.BookReportEndpoints.Url(Id, tab, year, month, tab == "muavin" ? account : null, csv: true)">CSV</a>
+        </span>
     </form>
 
     <nav class="tabs" aria-label="Defter görünümü">

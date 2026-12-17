@@ -248,3 +248,17 @@ fieldset.conf-missing { border-color: var(--tblr-red); }
 .vat-lines th:first-child { width: 7rem; }
 /* Başlık altı açıklama ile ilk kart arasında boşluk */
 .page-body h1 + p.muted { margin-bottom: 1.25rem; }
+
+/* Yazdırma (defter, mizan, muavin): menü, sekme, form ve düğmeler basılmaz; tablo sayfaya sığar, başlık her sayfada. */
+@media print {
+    aside.navbar, header.navbar, .tabs, .subtabs, .mz-toolbar, .actions, .btn, form, .alert-info { display: none !important; }
+    .page-wrapper { margin: 0 !important; }
+    .page-body, .container-xl { padding: 0 !important; max-width: none !important; }
+    body { background: #fff !important; font-size: 10pt; }
+    .mz-table { font-size: 9pt; }
+    .mz-table thead { display: table-header-group; }
+    .mz-table tr { break-inside: avoid; }
+    a { color: inherit !important; text-decoration: none !important; }
+    .print-only { display: block !important; }
+}
+.print-only { display: none; }

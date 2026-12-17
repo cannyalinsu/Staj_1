@@ -151,4 +151,35 @@ public class ManualPagesTests(WebAppFixture fx)
         Assert.Contains("Kilit yok", after, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(after, "href=\"/fisler/"));
     }
+
+    [Fact]
+    public async Task DefterRaporlariExcelVeCsvIninYabanciya404()
+    {
+        using var owner = await fx.NewOwnerAsync();
+        var companyId = await CreateCompanyAsync(owner);
+        using (var r = await SubmitFormAsync(owner, $"/firmalar/{companyId}/fisler/yeni", Fields("2026-11-30", "1.250,50", "1.250,50")))
+            Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+
+        Assert.Contains("/defter/indir?sekme=mizan&yil=2026&ay=11", await PageAsync(owner, $"/firmalar/{companyId}/defter?sekme=mizan&yil=2026&ay=11"),
+            StringComparison.Ordinal);
+        foreach (var view in new[] { "yevmiye", "mizan", "tablolar", "fisler" })
+        {
+            using var xlsx = await owner.GetAsync(new Uri($"/firmalar/{companyId}/defter/indir?sekme={view}&yil=2026&ay=11", UriKind.Relative), Ct);
+            Assert.Equal(HttpStatusCode.OK, xlsx.StatusCode);
+            Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsx.Content.Headers.ContentType!.MediaType);
+            Assert.Equal($"{view}-2026-11.xlsx", xlsx.Content.Headers.ContentDisposition!.FileNameStar ?? xlsx.Content.Headers.ContentDisposition.FileName);
+        }
+
+        using var csv = await owner.GetAsync(new Uri($"/firmalar/{companyId}/defter/indir?sekme=muavin&yil=2026&ay=0&hesap=770&bicim=csv", UriKind.Relative), Ct);
+        Assert.Equal(HttpStatusCode.OK, csv.StatusCode);
+        var text = await csv.Content.ReadAsStringAsync(Ct);
+        Assert.Contains("Tarih (770 ", text, StringComparison.Ordinal);
+        Assert.Equal("30.11.2026;Fiş · Kasım banka masrafı;1250,50;0,00;1250,50;B", text.Split('\n')[1]);
+
+        using var bad = await owner.GetAsync(new Uri($"/firmalar/{companyId}/defter/indir?sekme=hepsi&yil=2026&ay=0", UriKind.Relative), Ct);
+        Assert.Equal(HttpStatusCode.NotFound, bad.StatusCode);
+        using var stranger = await fx.NewOwnerAsync();
+        using var other = await stranger.GetAsync(new Uri($"/firmalar/{companyId}/defter/indir?sekme=yevmiye&yil=2026&ay=0", UriKind.Relative), Ct);
+        Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
+    }
 }

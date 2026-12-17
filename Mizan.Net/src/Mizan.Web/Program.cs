@@ -1,3 +1,4 @@
+using Mizan.Web.Books;
 using Mizan.Web.Documents;
 using Mizan.Web.Exports;
 using System.Threading.RateLimiting;
@@ -118,6 +119,7 @@ app.MapRazorComponents<App>()
 app.MapAccountEndpoints();
 app.MapDocumentImages();
 app.MapExports();
+app.MapBookReports();
 if (app.Environment.IsDevelopment()) app.MapDemoDocuments();
 
 await app.RunAsync().ConfigureAwait(false);

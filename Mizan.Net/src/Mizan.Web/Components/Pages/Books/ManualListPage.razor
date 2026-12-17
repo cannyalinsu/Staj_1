@@ -61,7 +61,10 @@
             <input id="yil" type="number" name="yil" min="2000" max="2100" value="@year" class="num year-input" />
             <button type="submit" class="btn">Göster</button>
         </form>
-        <a class="btn btn-primary" href="/firmalar/@Id/fisler/yeni">Yeni fiş</a>
+        <span class="d-flex gap-2">
+            <a class="btn" href="@Mizan.Web.Books.BookReportEndpoints.Url(Id, "fisler", year, 0, null)" data-test="fis-indir"><Icon Name="table-export" />Excel</a>
+            <a class="btn btn-primary" href="/firmalar/@Id/fisler/yeni">Yeni fiş</a>
+        </span>
     </div>
 
     @if (rows.Count == 0)
