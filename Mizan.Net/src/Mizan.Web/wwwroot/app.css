@@ -246,3 +246,5 @@ fieldset.conf-missing { border-color: var(--tblr-red); }
 .lines th:nth-child(3), .lines th:nth-child(4) { width: 10rem; }
 .lines th:nth-child(5) { width: 30%; }
 .vat-lines th:first-child { width: 7rem; }
+/* Başlık altı açıklama ile ilk kart arasında boşluk */
+.page-body h1 + p.muted { margin-bottom: 1.25rem; }
