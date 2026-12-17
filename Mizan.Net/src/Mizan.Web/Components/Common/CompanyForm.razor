@@ -5,7 +5,7 @@
 @* Firma ekleme ve düzenleme formu. Alan adları "Input.*": form bu bileşende bağlanır. *@
 @if (Error is not null)
 {
-    <div class="alert" role="alert">@Error</div>
+    <div class="alert alert-danger" role="alert">@Error</div>
 }
 
 <EditForm Model="Input" FormName="@FormName" OnValidSubmit="SubmitAsync" method="post" Enhance="false" class="form-card">
@@ -75,8 +75,8 @@
     </div>
 
     <div class="form-actions">
-        <a class="btn-secondary" href="@CancelHref">Vazgeç</a>
-        <button type="submit" class="btn-primary btn-inline">@SubmitText</button>
+        <a class="btn" href="@CancelHref">Vazgeç</a>
+        <button type="submit" class="btn btn-primary">@SubmitText</button>
     </div>
 </EditForm>
 

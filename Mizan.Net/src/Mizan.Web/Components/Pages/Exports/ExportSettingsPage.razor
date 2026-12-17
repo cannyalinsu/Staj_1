@@ -24,17 +24,17 @@
 }
 else if (office is null)
 {
-    <div class="notice">Dosya biçimlerini yalnız büro sahibi değiştirebilir. İndirdiğiniz dosyalar büronuzun ayarıyla hazırlanır.</div>
+    <div class="alert alert-info">Dosya biçimlerini yalnız büro sahibi değiştirebilir. İndirdiğiniz dosyalar büronuzun ayarıyla hazırlanır.</div>
 }
 else
 {
     @if (Kaydedildi == 1 && errors.Count == 0)
     {
-        <div class="notice" role="status">Ayar kaydedildi.</div>
+        <div class="alert alert-info" role="status">Ayar kaydedildi.</div>
     }
     @if (errors.Count > 0)
     {
-        <div class="alert" role="alert"><ul>@foreach (var e in errors) { <li>@e</li> }</ul></div>
+        <div class="alert alert-danger" role="alert"><ul>@foreach (var e in errors) { <li>@e</li> }</ul></div>
     }
 
     <form method="post" @formname="ayar" @onsubmit="SaveAsync" class="form-card export-settings">
@@ -106,8 +106,8 @@ else
         <ListOptions Prefix="Input.VatList" DecimalComma="Input.VatListDecimalComma" DateSeparatorValue="@Input.VatListDateSeparator" />
 
         <div class="form-actions">
-            <button type="submit" name="Input.Action" value="sifirla" class="btn-secondary">Varsayılana dön</button>
-            <button type="submit" name="Input.Action" value="kaydet" class="btn-primary btn-inline">Kaydet</button>
+            <button type="submit" name="Input.Action" value="sifirla" class="btn">Varsayılana dön</button>
+            <button type="submit" name="Input.Action" value="kaydet" class="btn btn-primary">Kaydet</button>
         </div>
     </form>
 }

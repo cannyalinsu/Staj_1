@@ -19,7 +19,7 @@
 
 @if (result is not null)
 {
-    <div class="notice" role="status" data-test="sonuc">
+    <div class="alert alert-info" role="status" data-test="sonuc">
         <strong>@Summary(result)</strong>
         @if (result.Duplicates > 0) { <div>Daha önce yüklenmiş @result.Duplicates fatura atlandı.</div> }
         @if (result.Skipped > 0) { <div>XML olmayan @result.Skipped dosya atlandı.</div> }
@@ -31,9 +31,9 @@
     </div>
     @if (result.Problems.Count > 0)
     {
-        <section class="card">
+        <section class="card card-body">
             <h2>Yüklenmeyen dosyalar (@result.ProblemCount)</h2>
-            <table class="grid" data-test="sorunlar">
+            <table class="table table-vcenter mz-table" data-test="sorunlar">
                 <thead><tr><th>Dosya</th><th>Neden</th></tr></thead>
                 <tbody>
                     @foreach (var p in result.Problems)
@@ -52,7 +52,7 @@
 
 @if (companies is { Count: 0 })
 {
-    <div class="empty"><p>Henüz bir firmaya bağlı değilsiniz. Müşavirinizden davet kodu isteyin.</p></div>
+    <div class="mz-empty"><p>Henüz bir firmaya bağlı değilsiniz. Müşavirinizden davet kodu isteyin.</p></div>
 }
 else if (companies is not null)
 {
@@ -60,7 +60,7 @@ else if (companies is not null)
         <AntiforgeryToken />
         @if (error is not null)
         {
-            <div class="alert" role="alert">@error</div>
+            <div class="alert alert-danger" role="alert">@error</div>
         }
 
         @if (companies.Count == 1)
@@ -88,8 +88,8 @@ else if (companies is not null)
         </div>
 
         <div class="form-actions">
-            <a class="btn-secondary" href="/belge-yukle">Tek belge yükle</a>
-            <button type="submit" class="btn-primary btn-inline">Yükle</button>
+            <a class="btn" href="/belge-yukle">Tek belge yükle</a>
+            <button type="submit" class="btn btn-primary">Yükle</button>
         </div>
     </form>
 }

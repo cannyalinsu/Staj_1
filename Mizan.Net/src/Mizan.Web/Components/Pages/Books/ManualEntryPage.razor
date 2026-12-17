@@ -15,25 +15,25 @@
 {
     <PageTitle>@(FisId is null ? "Yeni fiş" : "Fiş") — @companyName — Mizan</PageTitle>
 
-    <nav class="crumbs"><a href="/firmalar">Firmalar</a> / <a href="/firmalar/@companyId">@companyName</a> /
-        <a href="/firmalar/@companyId/fisler">Elle fişler</a> / @(FisId is null ? "Yeni fiş" : "Fiş")</nav>
-    <h1>@(FisId is null ? "Yeni fiş" : "Fişi düzenle")</h1>
+    <CompanyHead CompanyId="companyId" CompanyName="@companyName" Title="@(FisId is null ? "Yeni fiş" : "Fişi düzenle")" Active="defter">
+        <a class="btn" href="/firmalar/@companyId/fisler"><Icon Name="arrow-left" />Elle fişler</a>
+    </CompanyHead>
 
     @if (system)
     {
-        <div class="notice" role="status" data-test="sistem-fisi">Bu fiş yıl sonu kapanışının parçası (@Labels.Of(kind)); tek tek değiştirilemez.
+        <div class="alert alert-info" role="status" data-test="sistem-fisi">Bu fiş yıl sonu kapanışının parçası (@Labels.Of(kind)); tek tek değiştirilemez.
             <a href="/firmalar/@companyId/donem-sonu?yil=@(kind == ManualKind.Opening ? date.Year - 1 : date.Year)">Dönem sonu sayfasından</a> geri alınır.</div>
     }
     else if (locked)
     {
-        <div class="notice" role="status">Bu fiş kilitli dönemde; değiştirilemez ve silinemez.</div>
+        <div class="alert alert-info" role="status">Bu fiş kilitli dönemde; değiştirilemez ve silinemez.</div>
     }
     @if (errors.Count > 0)
     {
-        <div class="alert" role="alert"><ul>@foreach (var e in errors) { <li>@e</li> }</ul></div>
+        <div class="alert alert-danger" role="alert"><ul>@foreach (var e in errors) { <li>@e</li> }</ul></div>
     }
 
-    <form method="post" @formname="fis" @onsubmit="SaveAsync" class="card" data-test="fis-formu">
+    <form method="post" @formname="fis" @onsubmit="SaveAsync" class="card card-body" data-test="fis-formu">
         <AntiforgeryToken />
         <input type="hidden" name="Input.Version" value="@Input.Version" />
         <div class="form-grid">
@@ -48,7 +48,7 @@
             </div>
         </div>
 
-        <table class="grid lines" data-test="fis-satirlari">
+        <table class="table table-vcenter mz-table lines" data-test="fis-satirlari">
             <thead><tr><th>Hesap</th><th>Hesap adı</th><th class="right">Borç</th><th class="right">Alacak</th><th>Satır açıklaması</th></tr></thead>
             <tbody>
                 @for (var i = 0; i < Input.Lines.Count; i++)
@@ -82,19 +82,19 @@
         @if (!locked)
         {
             <div class="form-actions">
-                <button type="submit" name="Input.Action" value="satir" class="btn-link" formnovalidate>Satır ekle</button>
-                <a href="/firmalar/@companyId/fisler" class="btn-link-plain">Vazgeç</a>
-                <button type="submit" name="Input.Action" value="kaydet" class="btn-primary btn-inline">Kaydet</button>
+                <button type="submit" name="Input.Action" value="satir" class="btn btn-link" formnovalidate>Satır ekle</button>
+                <a href="/firmalar/@companyId/fisler" class="btn btn-link px-0">Vazgeç</a>
+                <button type="submit" name="Input.Action" value="kaydet" class="btn btn-primary">Kaydet</button>
             </div>
         }
     </form>
 
     @if (FisId is not null && !locked)
     {
-        <form method="post" @formname="fis-sil" @onsubmit="DeleteAsync" class="card danger-zone">
+        <form method="post" @formname="fis-sil" @onsubmit="DeleteAsync" class="card card-body danger-zone">
             <AntiforgeryToken />
             <input type="hidden" name="DeleteVersion" value="@version" />
-            <button type="submit" class="btn-danger">Fişi sil</button>
+            <button type="submit" class="btn btn-outline-danger">Fişi sil</button>
         </form>
     }
 }

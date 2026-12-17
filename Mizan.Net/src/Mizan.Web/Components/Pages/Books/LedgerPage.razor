@@ -8,13 +8,13 @@
 
 @if (Error is not null)
 {
-    <div class="alert" role="alert">@Error</div>
+    <div class="alert alert-danger" role="alert">@Error</div>
 }
 else if (Data is not null)
 {
     <BooksHead CompanyId="Id" CompanyName="@CompanyName" Title="Defter ve mizan" Active="defter" Subtitle="@PeriodName" />
 
-    <form method="get" class="toolbar">
+    <form method="get" class="mz-toolbar">
         <input type="hidden" name="sekme" value="@tab" />
         <label for="yil">Yıl</label>
         <input id="yil" type="number" name="yil" min="2000" max="2100" value="@year" class="num year-input" />
@@ -28,7 +28,7 @@ else if (Data is not null)
             }
         </select>
         @if (tab == "muavin") { <input type="hidden" name="hesap" value="@account" /> }
-        <button type="submit" class="btn-secondary">Göster</button>
+        <button type="submit" class="btn">Göster</button>
     </form>
 
     <nav class="tabs" aria-label="Defter görünümü">
@@ -40,18 +40,18 @@ else if (Data is not null)
 
     @if (closingHidden && tab is "mizan" or "tablolar")
     {
-        <div class="notice" data-test="kapanis-haric">Yıl sonu kapanış kayıtları (yansıtma, 690, devir, kapanış fişi) yevmiyede ve muavinde var;
+        <div class="alert alert-info" data-test="kapanis-haric">Yıl sonu kapanış kayıtları (yansıtma, 690, devir, kapanış fişi) yevmiyede ve muavinde var;
             mizan ve mali tablolar kapanış öncesini gösterir.</div>
     }
     @if (Data.Unreadable > 0)
     {
-        <div class="notice">Mobil uygulamadan gelen @Data.Unreadable yan kayıt okunamadı; hesaba katılmadı.</div>
+        <div class="alert alert-info">Mobil uygulamadan gelen @Data.Unreadable yan kayıt okunamadı; hesaba katılmadı.</div>
     }
 
     @switch (tab)
     {
         case "mizan":
-            <table class="grid" data-test="mizan">
+            <table class="table table-vcenter mz-table" data-test="mizan">
                 <thead><tr><th>Hesap</th><th>Hesap adı</th><th class="right">Borç</th><th class="right">Alacak</th><th class="right">Bakiye</th></tr></thead>
                 <tbody>
                     @foreach (var r in trial)
@@ -70,11 +70,11 @@ else if (Data is not null)
                         <td class="num right">@Labels.Amount(trial.Sum(r => r.Credit))</td><td></td></tr>
                 </tfoot>
             </table>
-            @if (trial.Count == 0) { <p class="empty">Bu dönemde kayıt yok.</p> }
+            @if (trial.Count == 0) { <p class="mz-empty">Bu dönemde kayıt yok.</p> }
             break;
 
         case "muavin":
-            <form method="get" class="toolbar">
+            <form method="get" class="mz-toolbar">
                 <input type="hidden" name="sekme" value="muavin" />
                 <input type="hidden" name="yil" value="@year" />
                 <input type="hidden" name="ay" value="@month" />
@@ -85,9 +85,9 @@ else if (Data is not null)
                         <option value="@r.Account" selected="@(r.Account == account)">@r.Account @r.Name</option>
                     }
                 </select>
-                <button type="submit" class="btn-secondary">Göster</button>
+                <button type="submit" class="btn">Göster</button>
             </form>
-            <table class="grid" data-test="muavin">
+            <table class="table table-vcenter mz-table" data-test="muavin">
                 <thead><tr><th>Tarih</th><th>Açıklama</th><th class="right">Borç</th><th class="right">Alacak</th><th class="right">Bakiye</th></tr></thead>
                 <tbody>
                     @foreach (var (line, balance) in ledger)
@@ -102,7 +102,7 @@ else if (Data is not null)
                     }
                 </tbody>
             </table>
-            @if (ledger.Count == 0) { <p class="empty">Bu hesapta bu dönemde hareket yok.</p> }
+            @if (ledger.Count == 0) { <p class="mz-empty">Bu hesapta bu dönemde hareket yok.</p> }
             break;
 
         case "tablolar":
@@ -111,7 +111,7 @@ else if (Data is not null)
                 var income = Ledger.Income(trial);
                 var sheet = Ledger.Balance(trial);
                 <div class="export-grid">
-                    <section class="card">
+                    <section class="card card-body">
                         <h2>Gelir tablosu (özet)</h2>
                         <dl class="facts" data-test="gelir-tablosu">
                             <dt>Satışlar</dt><dd class="num">@Labels.Amount(income.Sales)</dd>
@@ -122,7 +122,7 @@ else if (Data is not null)
                         </dl>
                         <p class="muted small">Satılan malın maliyeti dönem sonu stok sayımıyla bulunur; burada yok.</p>
                     </section>
-                    <section class="card">
+                    <section class="card card-body">
                         <h2>Bilanço (özet)</h2>
                         <dl class="facts" data-test="bilanco">
                             @foreach (var (group, name) in Ledger.BalanceGroups)
@@ -140,7 +140,7 @@ else if (Data is not null)
             {
                 var summary = Ledger.BookSummary(Data.Documents, year);
                 <h2 class="section-title">@(Data.Company.BookType == BookType.Freelance ? "Serbest meslek kazanç defteri" : "İşletme defteri") özeti — @year</h2>
-                <table class="grid" data-test="isletme">
+                <table class="table table-vcenter mz-table" data-test="isletme">
                     <thead><tr><th>Ay</th><th class="right">Gelir (KDV hariç)</th><th class="right">Gider (KDV hariç)</th><th class="right">Fark</th></tr></thead>
                     <tbody>
                         @foreach (var m in summary)
@@ -161,9 +161,9 @@ else if (Data is not null)
         default:
             @if (journal.Count > MaxRows)
             {
-                <div class="notice">Bu dönemde @journal.Count satır var; ilk @MaxRows satır gösteriliyor. Ay seçerek daraltın.</div>
+                <div class="alert alert-info">Bu dönemde @journal.Count satır var; ilk @MaxRows satır gösteriliyor. Ay seçerek daraltın.</div>
             }
-            <table class="grid" data-test="yevmiye">
+            <table class="table table-vcenter mz-table" data-test="yevmiye">
                 <thead><tr><th>Tarih</th><th>Hesap</th><th>Açıklama</th><th class="right">Borç</th><th class="right">Alacak</th></tr></thead>
                 <tbody>
                     @foreach (var line in journal.Take(MaxRows))
@@ -193,7 +193,7 @@ else if (Data is not null)
                         <td class="num right">@Labels.Amount(journal.Sum(l => l.Entry.Credit))</td></tr>
                 </tfoot>
             </table>
-            @if (journal.Count == 0) { <p class="empty">Bu dönemde kayıt yok.</p> }
+            @if (journal.Count == 0) { <p class="mz-empty">Bu dönemde kayıt yok.</p> }
             break;
     }
 }

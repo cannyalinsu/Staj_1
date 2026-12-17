@@ -19,15 +19,15 @@
 
     @if (message is not null)
     {
-        <div class="notice" role="status" data-test="banka-sonuc">@message</div>
+        <div class="alert alert-info" role="status" data-test="banka-sonuc">@message</div>
     }
     @if (error is not null)
     {
-        <div class="alert" role="alert">@error</div>
+        <div class="alert alert-danger" role="alert">@error</div>
     }
     @if (problems.Count > 0)
     {
-        <div class="alert" role="alert" data-test="banka-sorunlar">
+        <div class="alert alert-danger" role="alert" data-test="banka-sorunlar">
             <ul>
                 @foreach (var p in problems.Take(20))
                 {
@@ -41,15 +41,15 @@
         </div>
     }
 
-    <section class="card">
+    <section class="card card-body">
         <h2>Ekstre yükle</h2>
-        <form method="post" @formname="ekstre" @onsubmit="ImportAsync" enctype="multipart/form-data" class="toolbar">
+        <form method="post" @formname="ekstre" @onsubmit="ImportAsync" enctype="multipart/form-data" class="mz-toolbar">
             <AntiforgeryToken />
             <label for="hesap">Banka hesabı</label>
             <input id="hesap" name="Hesap" value="@(Hesap ?? view.DefaultAccount)" class="num" maxlength="21" required
                    pattern="102(\.[0-9]{1,5}){0,3}" title="102 ya da alt hesabı, ör. 102.01" />
             <input type="file" name="Dosya" accept="@StatementFile.Accept" required aria-label="Ekstre dosyası" />
-            <button type="submit" class="btn-secondary">Yükle</button>
+            <button type="submit" class="btn">Yükle</button>
         </form>
         <p class="muted small">Bankanın internet şubesinden alınan Excel (.xlsx) ya da CSV dosyası, en çok 2 MB. Eski Excel (.xls) ve PDF okunmaz.
             Tarih, açıklama ve tutar (ya da borç/alacak) sütunları adından tanınır; borç hesaptan çıkış, alacak hesaba giriştir.
@@ -65,7 +65,7 @@
 
     @if (view.Lines.Count == 0)
     {
-        <p class="empty">@(status switch
+        <p class="mz-empty">@(status switch
         {
             BankLineStatus.Pending => "İşlenmeyi bekleyen hareket yok.",
             BankLineStatus.Posted => "Fişe dönüşmüş hareket yok.",
@@ -88,7 +88,7 @@
         <form method="post" @formname="hareketler" @onsubmit="ActAsync">
             <AntiforgeryToken />
             <div class="table-scroll">
-                <table class="grid" data-test="hareketler">
+                <table class="table table-vcenter mz-table" data-test="hareketler">
                     <thead>
                         <tr>
                             @if (status != BankLineStatus.Posted)
@@ -137,7 +137,7 @@
                                     <td class="small">
                                         @if (line.Suggestion.Kind != SuggestionKind.None)
                                         {
-                                            <span class="mark @(line.Suggestion.Sure ? "mark-sure" : "mark-unsure")">@KindLabel(line.Suggestion.Kind)</span>
+                                            <span class="mz-mark @(line.Suggestion.Sure ? "mark-sure" : "mark-unsure")">@KindLabel(line.Suggestion.Kind)</span>
                                             <span class="muted">@line.Suggestion.Reason</span>
                                         }
                                     </td>
@@ -158,12 +158,12 @@
             <div class="form-actions">
                 @if (status == BankLineStatus.Pending)
                 {
-                    <button type="submit" name="Form.Action" value="yoksay" class="btn-secondary">Seçilenleri yoksay</button>
-                    <button type="submit" name="Form.Action" value="isle" class="btn-primary btn-inline">Seçilenleri fişe dönüştür</button>
+                    <button type="submit" name="Form.Action" value="yoksay" class="btn">Seçilenleri yoksay</button>
+                    <button type="submit" name="Form.Action" value="isle" class="btn btn-primary">Seçilenleri fişe dönüştür</button>
                 }
                 else if (status == BankLineStatus.Ignored)
                 {
-                    <button type="submit" name="Form.Action" value="geri" class="btn-secondary">Seçilenleri bekleyene al</button>
+                    <button type="submit" name="Form.Action" value="geri" class="btn">Seçilenleri bekleyene al</button>
                 }
             </div>
         </form>
@@ -171,11 +171,11 @@
 
     @if (view.Statements.Count > 0)
     {
-        <section class="card">
+        <section class="card card-body">
             <h2>Yüklenen ekstreler</h2>
             <form method="post" @formname="ekstre-sil" @onsubmit="DeleteAsync">
                 <AntiforgeryToken />
-                <table class="grid" data-test="ekstreler">
+                <table class="table table-vcenter mz-table" data-test="ekstreler">
                     <thead><tr><th>Dosya</th><th>Hesap</th><th>Dönem</th><th class="right">Hareket</th><th class="right">İşlenen</th><th></th></tr></thead>
                     <tbody>
                         @foreach (var s in view.Statements)
@@ -189,7 +189,7 @@
                                 <td>
                                     @if (s.Posted == 0)
                                     {
-                                        <button type="submit" name="SilinecekEkstre" value="@s.Id" class="btn-link">Sil</button>
+                                        <button type="submit" name="SilinecekEkstre" value="@s.Id" class="btn btn-link">Sil</button>
                                     }
                                 </td>
                             </tr>

@@ -2,8 +2,8 @@
 @using Mizan.Web.Exports
 @* Bir aktarım dosyasının indirme bağlantıları: Excel ve metin (CSV). *@
 <div class="download-row">
-    <a class="btn-primary btn-inline" href="@ExportEndpoints.Url(Company, Kind, Month, ExportFormat.Xlsx, IncludeExported)" download>Excel (.xlsx)</a>
-    <a class="btn-secondary" href="@ExportEndpoints.Url(Company, Kind, Month, ExportFormat.Csv, IncludeExported)" download>Metin (.csv)</a>
+    <a class="btn btn-primary" href="@ExportEndpoints.Url(Company, Kind, Month, ExportFormat.Xlsx, IncludeExported)" download>Excel (.xlsx)</a>
+    <a class="btn" href="@ExportEndpoints.Url(Company, Kind, Month, ExportFormat.Csv, IncludeExported)" download>Metin (.csv)</a>
 </div>
 
 @code {

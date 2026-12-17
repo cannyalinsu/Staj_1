@@ -15,11 +15,11 @@
 
 @if (rows is { Count: 0 })
 {
-    <div class="empty"><p>Bekleyen belge yok.</p></div>
+    <div class="mz-empty"><p>Bekleyen belge yok.</p></div>
 }
 else if (rows is not null)
 {
-    <table class="grid">
+    <table class="table table-vcenter mz-table">
         <thead>
             <tr><th>Firma</th><th class="right">Onay bekleyen</th><th class="right">Yanıt beklenen soru</th></tr>
         </thead>

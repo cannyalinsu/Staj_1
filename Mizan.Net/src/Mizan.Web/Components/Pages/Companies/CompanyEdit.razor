@@ -8,12 +8,11 @@
 {
     <PageTitle>@company.Name düzenle — Mizan</PageTitle>
 
-    <nav class="crumbs"><a href="/firmalar">Firmalar</a> / <a href="/firmalar/@company.Id">@company.Name</a> / Düzenle</nav>
-    <h1>Firma bilgilerini düzenle</h1>
+    <CompanyHead CompanyId="company.Id" CompanyName="@company.Name" Title="Firma bilgilerini düzenle" Active="duzenle" Full="company.CanEdit" />
 
     @if (!company.CanEdit)
     {
-        <div class="empty"><p>Firma bilgilerini yalnız müşavir bürosu değiştirebilir.</p></div>
+        <div class="mz-empty"><p>Firma bilgilerini yalnız müşavir bürosu değiştirebilir.</p></div>
     }
     else
     {
@@ -23,18 +22,18 @@
 
     @if (company.Role == CompanyRole.OfficeOwner)
     {
-        <form method="post" @formname="firma-sil" @onsubmit="DeleteAsync" class="card">
+        <form method="post" @formname="firma-sil" @onsubmit="DeleteAsync" class="card card-body">
             <AntiforgeryToken />
             <h2>Firmayı sil</h2>
             <p class="muted">Yalnız belgesi, kaydı (demirbaş, personel, cari) ve bağlı mükellefi olmayan firma silinir; örneğin yanlış açılan firma.
                 Çalışan atamaları ve kullanılmamış davet kodları da gider.</p>
             @if (deleteError is not null)
             {
-                <div class="alert" role="alert">@deleteError</div>
+                <div class="alert alert-danger" role="alert">@deleteError</div>
             }
             <input type="hidden" name="DeleteVersion" value="@company.Version" />
             <label><input type="checkbox" name="DeleteConfirm" value="true" required /> Silmek istediğimi onaylıyorum</label>
-            <div class="danger-zone"><button type="submit" class="btn-danger">Firmayı sil</button></div>
+            <div class="danger-zone"><button type="submit" class="btn btn-outline-danger">Firmayı sil</button></div>
         </form>
     }
 }

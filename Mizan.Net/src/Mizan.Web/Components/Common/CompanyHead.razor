@@ -1,0 +1,61 @@
+@* Firma sayfalarının ortak başlığı: üstte firma adı, altında firma sekmeleri. Her firma sayfası aynı sekmeleri gösterir;
+   kullanıcı firmanın neresinde olduğunu ve başka bölüme nasıl geçeceğini tek bakışta görür. *@
+<div class="company-head">
+    <div class="page-head">
+        <div>
+            <div class="page-pretitle">
+                <a href="/firmalar">Firmalar</a>
+                @if (Title is not null)
+                {
+                    <span class="sep" aria-hidden="true">/</span><a href="/firmalar/@CompanyId">@CompanyName</a>
+                }
+            </div>
+            <h1>@(Title ?? CompanyName)</h1>
+            @if (Subtitle is not null) { <p class="muted">@Subtitle</p> }
+        </div>
+        @if (ChildContent is not null)
+        {
+            <div class="actions">@ChildContent</div>
+        }
+    </div>
+    <nav class="tabs company-tabs" aria-label="Firma bölümleri">
+        @foreach (var t in Tabs())
+        {
+            <a class="tab @(t.Key == Active ? "active" : null)" href="@t.Href" aria-current="@(t.Key == Active ? "page" : null)">
+                <Icon Name="@t.Icon" Class="tab-icon" />@t.Label
+            </a>
+        }
+    </nav>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid CompanyId { get; set; }
+    [Parameter, EditorRequired] public string CompanyName { get; set; } = "";
+    /// <summary>Sayfanın adı; verilmezse firma adı başlık olur (firma özeti).</summary>
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Subtitle { get; set; }
+    /// <summary>Etkin sekme: "", "kuyruk", "defter", "aktarim", "kayitlar", "duzenle".</summary>
+    [Parameter, EditorRequired] public string Active { get; set; } = "";
+    /// <summary>Firmanın müşaviri mi (büro sahibi ya da atanmış çalışan). Değilse yalnız özet ve kayıtlar görünür.</summary>
+    [Parameter] public bool Full { get; set; } = true;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private IEnumerable<(string Key, string Label, string Icon, string Href)> Tabs()
+    {
+        var root = $"/firmalar/{CompanyId}";
+        yield return ("", "Özet", "building", root);
+        if (Full)
+        {
+            yield return ("kuyruk", "Onay kuyruğu", "inbox", root + "/kuyruk");
+            yield return ("defter", "Defterler", "book-2", root + "/defter");
+            yield return ("aktarim", "Aktarım", "table-export", root + "/aktarim");
+            yield return ("istekler", "Belge istekleri", "clipboard-list", $"/istekler?durum=tumu&firma={CompanyId}");
+            yield return ("toplu", "Toplu e-Fatura", "upload", $"/toplu-yukle?firma={CompanyId}");
+        }
+        yield return ("kayitlar", "Demirbaş, personel, cari", "files", root + "/kayitlar");
+        if (Full)
+        {
+            yield return ("duzenle", "Düzenle", "pencil", root + "/duzenle");
+        }
+    }
+}

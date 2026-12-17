@@ -8,26 +8,26 @@
 
 @if (Error is not null)
 {
-    <div class="alert" role="alert">@Error</div>
+    <div class="alert alert-danger" role="alert">@Error</div>
 }
 else if (Data is not null)
 {
     <BooksHead CompanyId="Id" CompanyName="@CompanyName" Title="Beyanname taslakları" Active="beyanname" Subtitle="@MonthName(month)" />
 
-    <form method="get" class="toolbar">
+    <form method="get" class="mz-toolbar">
         <label for="ay">Dönem</label>
         <input id="ay" type="month" name="ay" value="@MonthText(month)" required />
         <label class="choice"><input type="checkbox" name="bekleyen" value="1" checked="@pending" /> Onay bekleyenleri de say (tahmin)</label>
-        <button type="submit" class="btn-secondary">Göster</button>
+        <button type="submit" class="btn">Göster</button>
     </form>
 
     @if (waiting > 0 && !pending)
     {
-        <div class="notice">Bu dönemde @waiting belge onay bekliyor; taslağa girmedi. <a href="/firmalar/@Id/kuyruk">Onay kuyruğu</a></div>
+        <div class="alert alert-info">Bu dönemde @waiting belge onay bekliyor; taslağa girmedi. <a href="/firmalar/@Id/kuyruk">Onay kuyruğu</a></div>
     }
     @if (Data.Employees.Count == 0)
     {
-        <div class="notice">Mobil uygulamada personel kaydı yok; muhtasarda ücret bölümü boş.</div>
+        <div class="alert alert-info">Mobil uygulamada personel kaydı yok; muhtasarda ücret bölümü boş.</div>
     }
 
     <div class="export-grid">
@@ -35,7 +35,7 @@ else if (Data is not null)
         <ReturnDraftView Draft="muhtasar" Test="muhtasar" />
     </div>
 
-    <section class="card">
+    <section class="card card-body">
         <h2>Form Ba-Bs</h2>
         <p class="muted">Aynı kişiyle ayda KDV hariç @Labels.Amount(limit) ve üstü işlemler (sınır teyit edilmeli). Taslak ve reddedilen belge sayılmaz.</p>
         @foreach (var (sale, title) in new[] { (false, "Form Ba (alışlar)"), (true, "Form Bs (satışlar)") })
@@ -48,7 +48,7 @@ else if (Data is not null)
             }
             else
             {
-                <table class="grid" data-test="@(sale ? "bs" : "ba")">
+                <table class="table table-vcenter mz-table" data-test="@(sale ? "bs" : "ba")">
                     <thead><tr><th>Unvan</th><th>VKN / TCKN</th><th class="right">Belge sayısı</th><th class="right">KDV hariç tutar</th></tr></thead>
                     <tbody>
                         @foreach (var r in rows)

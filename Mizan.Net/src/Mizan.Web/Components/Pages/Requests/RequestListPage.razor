@@ -14,7 +14,7 @@
     </div>
     @if (advisor)
     {
-        <div class="actions"><a class="btn-primary btn-inline" href="/istekler/yeni@(Firma is { } f ? $"?firma={f}" : "")">Yeni istek</a></div>
+        <div class="actions"><a class="btn btn-primary" href="/istekler/yeni@(Firma is { } f ? $"?firma={f}" : "")">Yeni istek</a></div>
     }
 </div>
 
@@ -27,11 +27,11 @@
 
 @if (rows is { Count: 0 })
 {
-    <p class="empty">@(tab == "acik" ? "Açık istek yok." : "Bu durumda istek yok.")</p>
+    <p class="mz-empty">@(tab == "acik" ? "Açık istek yok." : "Bu durumda istek yok.")</p>
 }
 else if (rows is not null)
 {
-    <table class="grid" data-test="istekler">
+    <table class="table table-vcenter mz-table" data-test="istekler">
         <thead><tr><th>Firma</th><th>İstenen belge</th><th>Son gün</th><th>Durum</th><th>Yanıt</th></tr></thead>
         <tbody>
             @foreach (var r in rows)
@@ -40,7 +40,7 @@ else if (rows is not null)
                     <td>@r.CompanyName</td>
                     <td><a href="/istekler/@r.Request.Id">@r.Request.Title</a></td>
                     <td class="num">@Labels.Date(r.Request.Due)</td>
-                    <td><span class="status status-@StatusCss(r.Request)">@StatusLabel(r.Request)</span></td>
+                    <td><span class="mz-status status-@StatusCss(r.Request)">@StatusLabel(r.Request)</span></td>
                     <td class="muted small">@(r.DocumentTitle ?? r.Request.Reply ?? "")</td>
                 </tr>
             }

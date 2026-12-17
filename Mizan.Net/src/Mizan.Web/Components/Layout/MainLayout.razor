@@ -1,51 +1,80 @@
 @inherits LayoutComponentBase
 @using Mizan.Web.Account
 
-@* Uygulama kabuğu: solda modül menüsü, üstte kullanıcı çubuğu, ortada çalışma alanı. *@
-<div class="shell">
-    <nav class="sidebar" aria-label="Ana menü">
-        <a class="sidebar-brand" href="/">Mizan</a>
+@* Uygulama kabuğu (Tabler dikey düzen): solda modül menüsü, üstte kullanıcı çubuğu, ortada çalışma alanı.
+   Dar ekranda menü üstte, düğmeyle açılır (Tabler JS). *@
+<div class="page">
+    <aside class="navbar navbar-vertical navbar-expand-lg" data-bs-theme="dark">
+        <div class="container-fluid">
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#ana-menu"
+                    aria-controls="ana-menu" aria-expanded="false" aria-label="Menüyü aç">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <a class="navbar-brand navbar-brand-autodark brand" href="/">Mizan</a>
+            <div class="collapse navbar-collapse" id="ana-menu">
+                <nav aria-label="Ana menü">
+                    <ul class="navbar-nav pt-lg-3">
+                        <li class="nav-item"><MenuLink Href="/" Icon="layout-dashboard" Exact>Masa</MenuLink></li>
+                        <AuthorizeView Policy="@AppPolicies.Advisor">
+                            <Authorized>
+                                <li class="nav-item"><MenuLink Href="/kuyruk" Icon="inbox">Onay kuyruğu</MenuLink></li>
+                                <li class="nav-item"><MenuLink Href="/istekler" Icon="file-search">Belge istekleri</MenuLink></li>
+                                <li class="menu-group">Mükellefler</li>
+                                <li class="nav-item"><MenuLink Href="/firmalar" Icon="building">Firmalar</MenuLink></li>
+                                <li class="nav-item"><MenuLink Href="/aktarim-ayarlari" Icon="table-export">Aktarım biçimleri</MenuLink></li>
+                                <li class="nav-item"><MenuLink Href="/buro" Icon="users">Büro</MenuLink></li>
+                            </Authorized>
+                            <NotAuthorized>
+                                <li class="menu-group">Belgeler</li>
+                                <li class="nav-item"><MenuLink Href="/belge-yukle" Icon="upload">Belge yükle</MenuLink></li>
+                                <li class="nav-item"><MenuLink Href="/belgelerim" Icon="files">Belgelerim</MenuLink></li>
+                                <li class="nav-item"><MenuLink Href="/istekler" Icon="file-search">Belge istekleri</MenuLink></li>
+                                <li class="nav-item"><MenuLink Href="/katil" Icon="ticket">Davet kodu gir</MenuLink></li>
+                            </NotAuthorized>
+                        </AuthorizeView>
+                    </ul>
+                </nav>
+                <AuthorizeView>
+                    <Authorized>
+                        <div class="d-lg-none border-top mt-3 pt-3 pb-2">
+                            <form action="@AccountPaths.Logout" method="post">
+                                <AntiforgeryToken />
+                                <button type="submit" class="nav-link btn btn-link text-start w-100">
+                                    <span class="nav-link-icon"><Icon Name="logout" /></span>
+                                    <span class="nav-link-title">Çıkış (@context.User.DisplayName())</span>
+                                </button>
+                            </form>
+                        </div>
+                    </Authorized>
+                </AuthorizeView>
+            </div>
+        </div>
+    </aside>
 
-        <div class="nav-group">Genel</div>
-        <NavLink class="nav-item" href="/" Match="NavLinkMatch.All">Masa</NavLink>
-        <AuthorizeView Policy="@AppPolicies.Advisor">
-            <Authorized>
-                <NavLink class="nav-item" href="/kuyruk">Onay kuyruğu</NavLink>
-                <NavLink class="nav-item" href="/istekler">Belge istekleri</NavLink>
-
-                <div class="nav-group">Mükellefler</div>
-                <NavLink class="nav-item" href="/firmalar">Firmalar</NavLink>
-                <NavLink class="nav-item" href="/aktarim-ayarlari">Aktarım biçimleri</NavLink>
-                <NavLink class="nav-item" href="/buro">Büro</NavLink>
-            </Authorized>
-            <NotAuthorized>
-                <div class="nav-group">Belgeler</div>
-                <NavLink class="nav-item" href="/belge-yukle">Belge yükle</NavLink>
-                <NavLink class="nav-item" href="/belgelerim">Belgelerim</NavLink>
-                <NavLink class="nav-item" href="/istekler">Belge istekleri</NavLink>
-                <NavLink class="nav-item" href="/katil">Davet kodu gir</NavLink>
-            </NotAuthorized>
-        </AuthorizeView>
-    </nav>
-
-    <div class="workspace">
-        <header class="topbar">
-            <AuthorizeView>
-                <Authorized>
-                    <div class="topbar-user">
-                        <span class="avatar" aria-hidden="true">@Initial(context.User.DisplayName())</span>
-                        <span>@context.User.DisplayName()</span>
-                        <form action="@AccountPaths.Logout" method="post">
-                            <AntiforgeryToken />
-                            <button type="submit" class="btn-link">Çıkış</button>
-                        </form>
-                    </div>
-                </Authorized>
-            </AuthorizeView>
+    <div class="page-wrapper">
+        <header class="navbar navbar-expand-md d-none d-lg-flex d-print-none">
+            <div class="container-xl justify-content-end">
+                <AuthorizeView>
+                    <Authorized>
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="avatar avatar-sm rounded-circle" aria-hidden="true">@Initial(context.User.DisplayName())</span>
+                            <span class="fw-medium">@context.User.DisplayName()</span>
+                            <form action="@AccountPaths.Logout" method="post" class="m-0">
+                                <AntiforgeryToken />
+                                <button type="submit" class="btn btn-ghost-secondary btn-sm">
+                                    <Icon Name="logout" Class="me-1" />Çıkış
+                                </button>
+                            </form>
+                        </div>
+                    </Authorized>
+                </AuthorizeView>
+            </div>
         </header>
-        <main class="content">
-            @Body
-        </main>
+        <div class="page-body">
+            <main class="container-xl">
+                @Body
+            </main>
+        </div>
     </div>
 </div>
 

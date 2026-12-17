@@ -1,12 +1,12 @@
 @using Mizan.Domain.Books
 @* Beyanname taslağı: bölüm bölüm satırlar, son gün ve ödenecek tutar. *@
-<section class="card return-draft" data-test="@Test">
+<section class="card card-body return-draft" data-test="@Test">
     <h2>@Draft.Title</h2>
     <p class="muted">@Draft.Period · son gün <span class="num">@Labels.Date(Draft.Due)</span></p>
     @foreach (var section in Draft.Sections)
     {
         <h3 class="section-title">@section.Title</h3>
-        <table class="grid">
+        <table class="table table-vcenter mz-table">
             <tbody>
                 @foreach (var row in section.Rows)
                 {

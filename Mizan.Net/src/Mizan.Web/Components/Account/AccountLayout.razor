@@ -1,19 +1,31 @@
 @inherits LayoutComponentBase
 
-@* Giriş/kayıt düzeni: solda tanıtım şeridi, sağda form. Dar ekranda yalnız form. *@
-<div class="auth">
-    <aside class="auth-side" aria-hidden="true">
-        <div class="auth-brand">Mizan</div>
-        <p class="auth-tagline">Fiş, fatura ve defter<br />tek masada.</p>
-        <ul class="auth-points">
-            <li>Mükellef fişini, faturasını yükler</li>
-            <li>Müşavir onaylar, yevmiye kaydı önerilir</li>
-            <li>Defter, KDV, Ba-Bs ve bordro taslakları</li>
-        </ul>
-    </aside>
-    <main class="auth-main">
-        <div class="auth-card">
-            @Body
+@* Giriş/kayıt düzeni (Tabler ortalanmış sayfa): solda form kartı, sağda tanıtım. Dar ekranda yalnız form. *@
+<div class="page page-center auth">
+    <div class="container container-normal py-4">
+        <div class="row align-items-center g-4">
+            <div class="col-lg">
+                <div class="container-tight">
+                    <div class="text-center mb-4">
+                        <a href="/" class="brand brand-lg">Mizan</a>
+                    </div>
+                    <div class="card card-md">
+                        <main class="card-body">
+                            @Body
+                        </main>
+                    </div>
+                </div>
+            </div>
+            <aside class="col-lg d-none d-lg-block" aria-hidden="true">
+                <div class="auth-side">
+                    <p class="auth-tagline">Fiş, fatura ve defter<br />tek masada.</p>
+                    <ul class="auth-points">
+                        <li><Icon Name="upload" />Mükellef fişini, faturasını yükler</li>
+                        <li><Icon Name="circle-check" />Müşavir onaylar, yevmiye kaydı önerilir</li>
+                        <li><Icon Name="book-2" />Defter, KDV, Ba-Bs ve bordro taslakları</li>
+                    </ul>
+                </div>
+            </aside>
         </div>
-    </main>
+    </div>
 </div>

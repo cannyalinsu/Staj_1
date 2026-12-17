@@ -1,0 +1,12 @@
+@* Sol menü bağlantısı: simge + başlık; geçerli sayfada "active" (Tabler nav-link). *@
+<NavLink class="nav-link" href="@Href" Match="@(Exact ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+    <span class="nav-link-icon d-md-none d-lg-inline-block"><Icon Name="@Icon" /></span>
+    <span class="nav-link-title">@ChildContent</span>
+</NavLink>
+
+@code {
+    [Parameter, EditorRequired] public string Href { get; set; } = "";
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter] public bool Exact { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

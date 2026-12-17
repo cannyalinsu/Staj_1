@@ -17,7 +17,7 @@
 <h1>Belge yükle</h1>
 @if (request is not null)
 {
-    <div class="notice" role="status" data-test="istek-bilgisi">İstenen belge: <strong>@request.Request.Title</strong> (@request.CompanyName).
+    <div class="alert alert-info" role="status" data-test="istek-bilgisi">İstenen belge: <strong>@request.Request.Title</strong> (@request.CompanyName).
         Yüklediğiniz belge bu isteğe yanıt olarak gider.</div>
 }
 <p class="muted">Fişin fotoğrafını, e-fatura PDF'ini ya da XML'ini seçin. Ardından bilgileri kontrol edip müşavirinize gönderin.
@@ -25,7 +25,7 @@
 
 @if (companies is { Count: 0 })
 {
-    <div class="empty"><p>Henüz bir firmaya bağlı değilsiniz. Müşavirinizden davet kodu isteyin.</p></div>
+    <div class="mz-empty"><p>Henüz bir firmaya bağlı değilsiniz. Müşavirinizden davet kodu isteyin.</p></div>
 }
 else if (companies is not null)
 {
@@ -33,7 +33,7 @@ else if (companies is not null)
         <AntiforgeryToken />
         @if (error is not null)
         {
-            <div class="alert" role="alert">@error</div>
+            <div class="alert alert-danger" role="alert">@error</div>
         }
 
         @if (request is not null)
@@ -74,8 +74,8 @@ else if (companies is not null)
         </div>
 
         <div class="form-actions">
-            <a class="btn-secondary" href="/belgelerim/yeni">Dosyasız, elle gir</a>
-            <button type="submit" class="btn-primary btn-inline">Yükle ve devam et</button>
+            <a class="btn" href="/belgelerim/yeni">Dosyasız, elle gir</a>
+            <button type="submit" class="btn btn-primary">Yükle ve devam et</button>
         </div>
     </form>
 }

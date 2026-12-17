@@ -10,18 +10,12 @@
 {
     <PageTitle>@inbox.CompanyName kuyruğu — Mizan</PageTitle>
 
-    <nav class="crumbs"><a href="/kuyruk">Onay kuyruğu</a> / @inbox.CompanyName</nav>
-    <div class="page-head">
-        <div>
-            <h1>@inbox.CompanyName</h1>
-            <p class="muted">@inbox.Waiting.Count belge onay bekliyor · @inbox.Questions.Count soru yanıt bekliyor</p>
-        </div>
-        <a class="btn-secondary" href="/firmalar/@Id">Firma bilgileri</a>
-    </div>
+    <CompanyHead CompanyId="Id" CompanyName="@inbox.CompanyName" Title="Onay kuyruğu" Active="kuyruk"
+                 Subtitle="@($"{inbox.Waiting.Count} belge onay bekliyor · {inbox.Questions.Count} soru yanıt bekliyor")" />
 
     @if (Approved is not null)
     {
-        <div class="notice" role="status">
+        <div class="alert alert-info" role="status">
             @Approved belge onaylandı.
             @if (Skipped is > 0)
             {
@@ -31,23 +25,23 @@
     }
     @if (error is not null)
     {
-        <div class="alert" role="alert">@error</div>
+        <div class="alert alert-danger" role="alert">@error</div>
     }
 
     @if (inbox.Waiting.Count == 0)
     {
-        <div class="empty"><p>Onay bekleyen belge yok.</p></div>
+        <div class="mz-empty"><p>Onay bekleyen belge yok.</p></div>
     }
     else
     {
         <form method="post" @formname="toplu-onay" @onsubmit="ApproveAsync">
             <AntiforgeryToken />
-            <div class="toolbar">
+            <div class="mz-toolbar">
                 <span class="muted">Sorunsuz belgeler seçili geldi. Uyarılı olanları açıp inceleyin.</span>
                 <span class="spacer"></span>
-                <button type="submit" class="btn-primary btn-inline">Seçilenleri onayla</button>
+                <button type="submit" class="btn btn-primary">Seçilenleri onayla</button>
             </div>
-            <table class="grid">
+            <table class="table table-vcenter mz-table">
                 <thead>
                     <tr>
                         <th class="check-col"><span class="sr-only">Seç</span></th>
@@ -82,7 +76,7 @@
     @if (inbox.Questions.Count > 0)
     {
         <h2 class="section-title">Mükellefin yanıtı beklenen sorular</h2>
-        <table class="grid">
+        <table class="table table-vcenter mz-table">
             <thead><tr><th></th><th>Tarih</th><th>Karşı taraf</th><th class="right">Toplam</th><th>Soru</th></tr></thead>
             <tbody>
                 @foreach (var row in inbox.Questions)

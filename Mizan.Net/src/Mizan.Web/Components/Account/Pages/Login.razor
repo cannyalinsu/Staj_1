@@ -15,12 +15,12 @@
 
 @if (Reset == 1)
 {
-    <div class="notice" role="status">Şifren değişti. Tüm cihazlardaki oturumlar kapandı; yeni şifrenle giriş yap.</div>
+    <div class="alert alert-info" role="status">Şifren değişti. Tüm cihazlardaki oturumlar kapandı; yeni şifrenle giriş yap.</div>
 }
 
 @if (failed)
 {
-    <div class="alert" role="alert">
+    <div class="alert alert-danger" role="alert">
         Giriş yapılamadı. E-posta ve şifreyi kontrol edin. Arka arkaya 5 hatalı denemede hesap 15 dakika kilitlenir.
     </div>
 }
@@ -44,7 +44,7 @@
         <InputCheckbox @bind-Value="Input.RememberMe" /> Bu bilgisayarda oturumu açık tut
     </label>
 
-    <button type="submit" class="btn-primary">Giriş yap</button>
+    <button type="submit" class="btn btn-primary w-100">Giriş yap</button>
 </EditForm>
 
 <p class="auth-switch"><a href="@AccountPaths.ForgotPassword">Şifremi unuttum</a></p>

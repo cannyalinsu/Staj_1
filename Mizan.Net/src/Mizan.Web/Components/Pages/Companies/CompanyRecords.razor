@@ -14,35 +14,30 @@
 {
     <PageTitle>@company.Name @Title(kind).ToLower(Tr) — Mizan</PageTitle>
 
-    <nav class="crumbs"><a href="/firmalar">Firmalar</a> / <a href="/firmalar/@Id">@company.Name</a> / Kayıtlar</nav>
-    <div class="page-head">
-        <div>
-            <h1>@company.Name</h1>
-            <p class="muted">Mükellefin mobil uygulamada girdiği kayıtlar. Değişiklikler telefondan yapılır.</p>
-        </div>
-    </div>
+    <CompanyHead CompanyId="Id" CompanyName="@company.Name" Title="Demirbaş, personel, cari" Active="kayitlar" Full="company.CanEdit"
+                 Subtitle="Mükellefin mobil uygulamada girdiği kayıtlar. Değişiklikler telefondan yapılır." />
 
-    <nav class="tabs" aria-label="Kayıt türü">
+    <nav class="subtabs" aria-label="Kayıt türü">
         @foreach (var k in Kinds)
         {
-            <a href="/firmalar/@Id/kayitlar/@Slug(k)" class="@(k == kind ? "tab active" : "tab")" aria-current="@(k == kind ? "page" : null)">@Title(k)</a>
+            <a href="/firmalar/@Id/kayitlar/@Slug(k)" class="@(k == kind ? "subtab active" : "subtab")" aria-current="@(k == kind ? "page" : null)">@Title(k)</a>
         }
     </nav>
 
     @if (unreadable > 0)
     {
-        <div class="alert" role="status">@unreadable kayıt okunamadı (mobil uygulamanın daha yeni ya da bozuk bir sürümünden gelmiş olabilir).</div>
+        <div class="alert alert-danger" role="status">@unreadable kayıt okunamadı (mobil uygulamanın daha yeni ya da bozuk bir sürümünden gelmiş olabilir).</div>
     }
 
     @if (assets is not null)
     {
         @if (assets.Count == 0)
         {
-            <div class="empty"><p>Demirbaş kaydı yok.</p></div>
+            <div class="mz-empty"><p>Demirbaş kaydı yok.</p></div>
         }
         else
         {
-            <table class="grid">
+            <table class="table table-vcenter mz-table">
                 <thead><tr><th>Demirbaş</th><th>Alış tarihi</th><th class="right">Maliyet</th><th class="right">Ömür</th><th>Amortisman</th><th class="right">@thisYear amortismanı</th><th class="right">Birikmiş (@thisYear sonu)</th><th class="right">Net değer</th></tr></thead>
                 <tbody>
                     @foreach (var a in assets)
@@ -70,12 +65,12 @@
     {
         @if (employees.Count == 0)
         {
-            <div class="empty"><p>Personel kaydı yok.</p></div>
+            <div class="mz-empty"><p>Personel kaydı yok.</p></div>
         }
         else
         {
             var working = employees.Where(e => Working(e)).ToList();
-            <table class="grid">
+            <table class="table table-vcenter mz-table">
                 <thead><tr><th>Ad soyad</th><th>T.C. kimlik no</th><th>Görev</th><th class="right">Aylık brüt</th><th>Giriş</th><th>Çıkış</th><th>SGK teşviki</th></tr></thead>
                 <tbody>
                     @foreach (var e in employees)
@@ -99,11 +94,11 @@
     {
         @if (moves.Count == 0)
         {
-            <div class="empty"><p>Cari hareket yok.</p></div>
+            <div class="mz-empty"><p>Cari hareket yok.</p></div>
         }
         else
         {
-            <table class="grid">
+            <table class="table table-vcenter mz-table">
                 <thead><tr><th>Tarih</th><th>Karşı taraf</th><th>Hareket</th><th>Araç</th><th class="right">Tutar</th><th>Vade</th><th>Belge no</th><th>Durum</th><th>Not</th></tr></thead>
                 <tbody>
                     @foreach (var m in moves)

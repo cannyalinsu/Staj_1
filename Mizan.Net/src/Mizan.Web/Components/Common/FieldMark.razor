@@ -2,7 +2,7 @@
 @* Okunan alanın güven rozeti: Okundu (yeşil), Emin değil (sarı), Okunamadı (kırmızı). Elle girilen alanda görünmez. *@
 @if (Level != Confidence.None)
 {
-    <span class="mark mark-@Level.ToString().ToLowerInvariant()" title="@Hint">@Text</span>
+    <span class="mz-mark mark-@Level.ToString().ToLowerInvariant()" title="@Hint">@Text</span>
 }
 
 @code {

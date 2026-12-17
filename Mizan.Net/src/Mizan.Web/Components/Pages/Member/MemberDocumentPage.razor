@@ -27,7 +27,7 @@
         </div>
         @if (d is not null)
         {
-            <span class="status status-@d.Status.ToString().ToLowerInvariant()">@Labels.Of(d.Status)</span>
+            <span class="mz-status status-@d.Status.ToString().ToLowerInvariant()">@Labels.Of(d.Status)</span>
         }
     </div>
 
@@ -35,37 +35,37 @@
     {
         @if (d is null || d.Source == DocSource.Manual)
         {
-            <div class="notice" role="status">Dosya yüklendi ama okunamadı. Daha net fotoğraf yükleyin ya da bilgileri belgeden bakarak girin.</div>
+            <div class="alert alert-info" role="status">Dosya yüklendi ama okunamadı. Daha net fotoğraf yükleyin ya da bilgileri belgeden bakarak girin.</div>
         }
         else
         {
-            <div class="notice" role="status">Dosya yüklendi; bilgiler @d.Source.Label().ToLower(Tr). Kontrol edip müşavirinize gönderin.</div>
+            <div class="alert alert-info" role="status">Dosya yüklendi; bilgiler @d.Source.Label().ToLower(Tr). Kontrol edip müşavirinize gönderin.</div>
         }
     }
     @if (Editable && d is not null && FieldConfidence.Count(d) is var (unsure, missing) && unsure + missing > 0)
     {
-        <div class="notice legend-marks" role="note">
+        <div class="alert alert-info legend-marks" role="note">
             @if (unsure > 0) { <span><FieldMark Level="Confidence.Unsure" /> alanları belgeyle karşılaştırın.</span> }
             @if (missing > 0) { <span><FieldMark Level="Confidence.Missing" /> alanları belgeden bakarak girin.</span> }
         </div>
     }
     @if (Kaydedildi == 1 && error is null)
     {
-        <div class="notice" role="status">Taslak kaydedildi.</div>
+        <div class="alert alert-info" role="status">Taslak kaydedildi.</div>
     }
     @if (error is not null)
     {
-        <div class="alert" role="alert">@error</div>
+        <div class="alert alert-danger" role="alert">@error</div>
     }
     @if (errors.Count > 0)
     {
-        <div class="alert" role="alert">
+        <div class="alert alert-danger" role="alert">
             <ul>@foreach (var e in errors) { <li>@e</li> }</ul>
         </div>
     }
     @if (d?.Note is not null)
     {
-        <div class="@(d.Status == DocStatus.Rejected ? "alert" : "notice")">
+        <div class="alert @(d.Status == DocStatus.Rejected ? "alert-danger" : "alert-info")">
             <strong>@(d.Status == DocStatus.Rejected ? "Ret nedeni" : "Müşavirinizin sorusu"):</strong> @d.Note
             @if (Editable)
             {
@@ -138,7 +138,7 @@
                 <fieldset class="vat-lines @Css("lines")">
                     <legend>KDV satırları<FieldMark Level="@Conf("lines")" /></legend>
                     <small class="hint">KDV'yi boş bırakırsanız matrah ve orandan hesaplanır. Kullanmadığınız satırları boş bırakın.</small>
-                    <table class="grid compact">
+                    <table class="table table-vcenter mz-table compact">
                         <thead><tr><th>Oran</th><th class="right">Matrah</th><th class="right">KDV</th></tr></thead>
                         <tbody>
                             @for (var i = 0; i < Input.Lines.Count; i++)
@@ -189,14 +189,14 @@
                 </div>
 
                 <div class="form-actions">
-                    <button type="submit" name="Input.Action" value="kaydet" class="btn-secondary">Taslak kaydet</button>
-                    <button type="submit" name="Input.Action" value="gonder" class="btn-primary btn-inline">Müşavire gönder</button>
+                    <button type="submit" name="Input.Action" value="kaydet" class="btn">Taslak kaydet</button>
+                    <button type="submit" name="Input.Action" value="gonder" class="btn btn-primary">Müşavire gönder</button>
                 </div>
             </form>
         }
         else if (d is not null)
         {
-            <section class="card">
+            <section class="card card-body">
                 <h2>Belge bilgileri</h2>
                 <dl class="facts">
                     <dt>Tür</dt><dd>@Labels.Of(d.Type) · @Labels.Of(d.Direction)</dd>
@@ -219,7 +219,7 @@
         <div class="doc-side">
             @if (d is not null)
             {
-                <section class="card doc-image">
+                <section class="card card-body doc-image">
                     <h2>Dosya</h2>
                     @if (d.HasImage)
                     {
@@ -243,12 +243,12 @@
                             <input type="hidden" name="FileVersion" value="@view!.Version" />
                             <label for="dosya">@(d.HasFile ? "Dosyayı değiştir" : "Dosya ekle")</label>
                             <input id="dosya" type="file" name="NewFile" accept="@DocumentFile.Accept" required />
-                            <button type="submit" class="btn-secondary">Yükle</button>
+                            <button type="submit" class="btn">Yükle</button>
                         </form>
                     }
                 </section>
 
-                <section class="card">
+                <section class="card card-body">
                     <h2>Denetim</h2>
                     @if (view!.Issues.Count == 0)
                     {
@@ -267,10 +267,10 @@
 
                 @if (d.Status == DocStatus.Draft)
                 {
-                    <form method="post" @formname="sil" @onsubmit="DeleteAsync" class="card danger-zone">
+                    <form method="post" @formname="sil" @onsubmit="DeleteAsync" class="card card-body danger-zone">
                         <AntiforgeryToken />
                         <input type="hidden" name="DeleteVersion" value="@view.Version" />
-                        <button type="submit" class="btn-danger">Taslağı sil</button>
+                        <button type="submit" class="btn btn-outline-danger">Taslağı sil</button>
                     </form>
                 }
             }

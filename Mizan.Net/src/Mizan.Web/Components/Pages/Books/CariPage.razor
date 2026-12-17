@@ -7,7 +7,7 @@
 
 @if (Error is not null)
 {
-    <div class="alert" role="alert">@Error</div>
+    <div class="alert alert-danger" role="alert">@Error</div>
 }
 else if (Data is not null)
 {
@@ -18,11 +18,11 @@ else if (Data is not null)
 
     @if (accounts.Count == 0)
     {
-        <p class="empty">Vadeli belge ya da cari hareket yok.</p>
+        <p class="mz-empty">Vadeli belge ya da cari hareket yok.</p>
     }
     else
     {
-        <table class="grid" data-test="cari">
+        <table class="table table-vcenter mz-table" data-test="cari">
             <thead><tr><th>Unvan</th><th>VKN / TCKN</th><th class="right">Hareket</th><th>Son hareket</th><th class="right">Bakiye</th></tr></thead>
             <tbody>
                 @foreach (var a in accounts)
@@ -45,7 +45,7 @@ else if (Data is not null)
         @if (selected is not null)
         {
             <h2 class="section-title">@selected.Name — ekstre</h2>
-            <table class="grid" data-test="ekstre">
+            <table class="table table-vcenter mz-table" data-test="ekstre">
                 <thead><tr><th>Tarih</th><th>Açıklama</th><th>Durum</th><th class="right">Borç (bize)</th><th class="right">Alacak</th><th class="right">Bakiye</th></tr></thead>
                 <tbody>
                     @{ var running = 0m; }

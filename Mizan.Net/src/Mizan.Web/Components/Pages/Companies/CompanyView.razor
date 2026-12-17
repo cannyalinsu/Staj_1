@@ -13,34 +13,18 @@
 {
     <PageTitle>@company.Name — Mizan</PageTitle>
 
-    <nav class="crumbs"><a href="/firmalar">Firmalar</a> / @company.Name</nav>
-    <div class="page-head">
-        <div>
-            <h1>@company.Name</h1>
-            <p class="muted">@Labels.Of(company.BookType) · <span class="num">@company.TaxId</span></p>
-        </div>
-        <div class="actions">
-            @if (company.CanEdit)
-            {
-                <a class="btn-primary btn-inline" href="/firmalar/@company.Id/kuyruk">Onay kuyruğu</a>
-            }
-            @if (company.CanEdit)
-            {
-                <a class="btn-secondary" href="/firmalar/@company.Id/defter">Defterler</a>
-                <a class="btn-secondary" href="/firmalar/@company.Id/fisler">Elle fişler</a>
-                <a class="btn-secondary" href="/firmalar/@company.Id/aktarim">Aktarım</a>
-                <a class="btn-secondary" href="/toplu-yukle?firma=@company.Id">Toplu e-Fatura</a>
-                <a class="btn-secondary" href="/istekler?durum=tumu&firma=@company.Id">Belge istekleri</a>
-            }
-            <a class="btn-secondary" href="/firmalar/@company.Id/kayitlar">Demirbaş, personel, cari</a>
-            @if (company.CanEdit)
-            {
-                <a class="btn-secondary" href="/firmalar/@company.Id/duzenle">Düzenle</a>
-            }
-        </div>
-    </div>
+    <CompanyHead CompanyId="company.Id" CompanyName="@company.Name" Active="" Full="company.CanEdit"
+                 Subtitle="@($"{Labels.Of(company.BookType)} · {company.TaxId}")">
+        @if (company.CanEdit)
+        {
+            <a class="btn btn-primary" href="/firmalar/@company.Id/kuyruk"><Icon Name="inbox" />Onay kuyruğu</a>
+            <a class="btn" href="/istekler/yeni?firma=@company.Id"><Icon Name="clipboard-list" />Belge iste</a>
+        }
+    </CompanyHead>
 
-    <section class="card">
+    <div class="row row-cards">
+    <div class="col-lg-7">
+    <section class="card card-body">
         <h2>Firma bilgileri</h2>
         <dl class="facts">
             <dt>VKN / TCKN</dt><dd class="num">@company.TaxId</dd>
@@ -56,10 +40,10 @@
 
     @if (company.CanEdit)
     {
-        <section class="card">
+        <section class="card card-body">
             <h2>Vergi takvimi</h2>
             <p class="muted">Önümüzdeki @CalendarDays gün; hafta sonu pazartesiye kayar, resmî tatil ve uzatmalar ayrıca izlenmeli.</p>
-            <table class="grid" data-test="takvim">
+            <table class="table table-vcenter mz-table" data-test="takvim">
                 <tbody>
                     @foreach (var d in TaxCalendar.Deadlines(Today, company.BookType, CalendarDays))
                     {
@@ -68,8 +52,12 @@
                 </tbody>
             </table>
         </section>
-
-        <section class="card invite">
+    }
+    </div>
+    <div class="col-lg-5">
+    @if (company.CanEdit)
+    {
+        <section class="card card-body invite">
             <h2>Mükellef daveti</h2>
             @if (invite is not null)
             {
@@ -80,22 +68,22 @@
             }
             else
             {
-                @if (inviteError is not null) { <div class="alert">@inviteError</div> }
+                @if (inviteError is not null) { <div class="alert alert-danger">@inviteError</div> }
                 <p class="muted">Kod 7 gün geçerli ve tek kullanımlıktır. Sistemde yalnız özeti saklanır.</p>
             }
             <form method="post" @formname="davet" @onsubmit="CreateInviteAsync">
                 <AntiforgeryToken />
-                <button type="submit" class="btn-secondary">@(invite is null ? "Davet kodu oluştur" : "Yeni kod oluştur")</button>
+                <button type="submit" class="btn">@(invite is null ? "Davet kodu oluştur" : "Yeni kod oluştur")</button>
             </form>
         </section>
     }
 
     @if (staff is not null)
     {
-        <section class="card">
+        <section class="card card-body">
             <h2>Çalışan ataması</h2>
-            @if (assignMessage is not null) { <div class="notice" role="status">@assignMessage</div> }
-            @if (assignError is not null) { <div class="alert" role="alert">@assignError</div> }
+            @if (assignMessage is not null) { <div class="alert alert-info" role="status">@assignMessage</div> }
+            @if (assignError is not null) { <div class="alert alert-danger" role="alert">@assignError</div> }
             @if (staff.Count == 0)
             {
                 <p class="muted">Büroda çalışan yok. <a href="/buro">Büro</a> sayfasından çalışan davet edin.</p>
@@ -105,7 +93,7 @@
                 <p class="muted">Atanan çalışan bu firmayı görür, belgelerini onaylar ve aktarım alır.</p>
                 <form method="post" @formname="atama" @onsubmit="AssignAsync">
                     <AntiforgeryToken />
-                    <table class="grid">
+                    <table class="table table-vcenter mz-table">
                         <thead><tr><th>Çalışan</th><th>E-posta</th><th>Durum</th><th></th></tr></thead>
                         <tbody>
                             @foreach (var s in staff)
@@ -116,7 +104,7 @@
                                     <td>@(s.Assigned ? "Atandı" : "Atanmadı")</td>
                                     <td class="right">
                                         <button type="submit" name="Assign" value="@($"{s.UserId}:{(s.Assigned ? 0 : 1)}")"
-                                                class="@(s.Assigned ? "btn-link" : "btn-secondary")">@(s.Assigned ? "Atamayı kaldır" : "Ata")</button>
+                                                class="btn btn-sm @(s.Assigned ? "btn-link" : "btn-outline-primary")">@(s.Assigned ? "Atamayı kaldır" : "Ata")</button>
                                     </td>
                                 </tr>
                             }
@@ -127,12 +115,15 @@
         </section>
     }
 
+    </div>
+    </div>
+
     @if (Env.IsDevelopment())
     {
         <form method="post" action="@DemoPath" class="dev-box">
             <AntiforgeryToken />
             <span>Geliştirme ortamı: mobil uygulama bağlanana kadar kuyruğu denemek için</span>
-            <button type="submit" class="btn-secondary">Örnek belgeler gönder</button>
+            <button type="submit" class="btn">Örnek belgeler gönder</button>
         </form>
     }
 }

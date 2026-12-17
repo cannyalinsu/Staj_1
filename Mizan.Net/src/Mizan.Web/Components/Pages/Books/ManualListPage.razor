@@ -17,14 +17,14 @@
 
     @if (message is not null)
     {
-        <div class="notice" role="status">@message</div>
+        <div class="alert alert-info" role="status">@message</div>
     }
     @if (error is not null)
     {
-        <div class="alert" role="alert">@error</div>
+        <div class="alert alert-danger" role="alert">@error</div>
     }
 
-    <section class="card" data-test="donem-kilidi">
+    <section class="card card-body" data-test="donem-kilidi">
         <h2>Dönem kilidi</h2>
         @if (periodLock.LockedThrough is { } through)
         {
@@ -38,14 +38,14 @@
         <p class="muted" data-test="kilit-kapsam">Kilit elle fişleri, belge onayını ve mobil demirbaş, personel, cari kayıtlarını kapsar: kilitli dönemin amortismanını, bordrosunu ya da cari hareketini değiştiren kayıt reddedilir (ad düzeltmesi ve açık döneme düşen değişiklik serbest).</p>
         @if (periodLock.CanChange)
         {
-            <form method="post" @formname="kilit" @onsubmit="LockAsync" class="toolbar">
+            <form method="post" @formname="kilit" @onsubmit="LockAsync" class="mz-toolbar">
                 <AntiforgeryToken />
                 <label for="kilit-ay">Şu ayın sonuna kadar</label>
                 <input id="kilit-ay" type="month" name="LockMonth" value="@DefaultLockMonth" required />
-                <button type="submit" name="LockAction" value="kilitle" class="btn-secondary">Kilitle</button>
+                <button type="submit" name="LockAction" value="kilitle" class="btn">Kilitle</button>
                 @if (periodLock.LockedThrough is not null)
                 {
-                    <button type="submit" name="LockAction" value="kaldir" class="btn-link" formnovalidate>Kilidi kaldır</button>
+                    <button type="submit" name="LockAction" value="kaldir" class="btn btn-link" formnovalidate>Kilidi kaldır</button>
                 }
             </form>
         }
@@ -56,21 +56,21 @@
     </section>
 
     <div class="page-head">
-        <form method="get" class="toolbar">
+        <form method="get" class="mz-toolbar">
             <label for="yil">Yıl</label>
             <input id="yil" type="number" name="yil" min="2000" max="2100" value="@year" class="num year-input" />
-            <button type="submit" class="btn-secondary">Göster</button>
+            <button type="submit" class="btn">Göster</button>
         </form>
-        <a class="btn-primary btn-inline" href="/firmalar/@Id/fisler/yeni">Yeni fiş</a>
+        <a class="btn btn-primary" href="/firmalar/@Id/fisler/yeni">Yeni fiş</a>
     </div>
 
     @if (rows.Count == 0)
     {
-        <p class="empty">Bu yıl elle fiş yok. Açılış, mahsup, banka masrafı gibi belgesiz kayıtlar buradan girilir.</p>
+        <p class="mz-empty">Bu yıl elle fiş yok. Açılış, mahsup, banka masrafı gibi belgesiz kayıtlar buradan girilir.</p>
     }
     else
     {
-        <table class="grid" data-test="fisler">
+        <table class="table table-vcenter mz-table" data-test="fisler">
             <thead><tr><th>Tarih</th><th>Açıklama</th><th class="right">Satır</th><th class="right">Tutar</th><th></th></tr></thead>
             <tbody>
                 @foreach (var r in rows)

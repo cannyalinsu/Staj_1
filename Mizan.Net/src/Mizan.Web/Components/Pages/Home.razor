@@ -20,31 +20,35 @@
 
     <div class="tiles">
         <a class="tile" href="/firmalar">
+            <span class="tile-icon"><Icon Name="building" /></span>
             <span class="tile-value">@companyCount</span>
             <span class="tile-label">Firma</span>
         </a>
         <a class="tile" href="/kuyruk">
+            <span class="tile-icon"><Icon Name="inbox" /></span>
             <span class="tile-value">@waiting</span>
             <span class="tile-label">Onay bekleyen belge</span>
         </a>
         <a class="tile" href="/kuyruk">
+            <span class="tile-icon"><Icon Name="message-question" /></span>
             <span class="tile-value">@questions</span>
             <span class="tile-label">Yanıt beklenen soru</span>
         </a>
         <a class="tile" href="/istekler?durum=yanitlandi" data-test="yanitlanan-istek">
+            <span class="tile-icon"><Icon Name="clipboard-list" /></span>
             <span class="tile-value">@requestCounts.Answered</span>
             <span class="tile-label">Yanıtlanan belge isteği</span>
         </a>
     </div>
 
     <div class="export-grid">
-        <section class="card">
+        <section class="card card-body">
             <h2>Hatırlatmalar</h2>
             <ReminderList Items="reminders" />
         </section>
-        <section class="card">
+        <section class="card card-body">
             <h2>Yaklaşan son günler</h2>
-            <table class="grid" data-test="takvim">
+            <table class="table table-vcenter mz-table" data-test="takvim">
                 <tbody>
                     @foreach (var d in deadlines)
                     {
@@ -64,14 +68,14 @@ else if (desk is not null)
             <p class="muted">Fiş ve faturalarınızı yükleyin; müşavirinize buradan gider.</p>
         </div>
         <div class="actions">
-            <a class="btn-primary btn-inline" href="/belge-yukle">Belge yükle</a>
-            <a class="btn-secondary" href="/belgelerim/yeni">Elle gir</a>
+            <a class="btn btn-primary" href="/belge-yukle">Belge yükle</a>
+            <a class="btn" href="/belgelerim/yeni">Elle gir</a>
         </div>
     </div>
 
     @if (companyCount == 0)
     {
-        <div class="empty">
+        <div class="mz-empty">
             <p>Henüz bir firmaya bağlı değilsiniz.</p>
             <p>Müşavirinizden davet kodu isteyin ve <a href="/katil">Davet kodu gir</a> sayfasında girin; firmanız burada görünür.</p>
         </div>
@@ -82,23 +86,28 @@ else if (desk is not null)
             @if (requestCounts.Open > 0)
             {
                 <a class="tile tile-alert" href="/istekler?durum=acik" data-test="istenen-belge">
+                    <span class="tile-icon"><Icon Name="clipboard-list" /></span>
                     <span class="tile-value">@requestCounts.Open</span>
                     <span class="tile-label">Müşavirin istediği belge</span>
                 </a>
             }
             <a class="tile @(desk.ToFix > 0 ? "tile-alert" : null)" href="/belgelerim?durum=duzeltilecek">
+                <span class="tile-icon"><Icon Name="message-question" /></span>
                 <span class="tile-value">@desk.ToFix</span>
                 <span class="tile-label">Yanıt bekleyen (soru, ret)</span>
             </a>
             <a class="tile" href="/belgelerim?durum=taslak">
+                <span class="tile-icon"><Icon Name="pencil" /></span>
                 <span class="tile-value">@desk.Drafts</span>
                 <span class="tile-label">Taslak</span>
             </a>
             <a class="tile" href="/belgelerim?durum=musavirde">
+                <span class="tile-icon"><Icon Name="send" /></span>
                 <span class="tile-value">@desk.Waiting</span>
                 <span class="tile-label">Müşavirde</span>
             </a>
             <a class="tile" href="/belgelerim?durum=onaylanan">
+                <span class="tile-icon"><Icon Name="circle-check" /></span>
                 <span class="tile-value">@desk.Approved</span>
                 <span class="tile-label">Onaylanan</span>
             </a>
@@ -106,7 +115,7 @@ else if (desk is not null)
 
         @if (reminders.Count > 0)
         {
-            <section class="card">
+            <section class="card card-body">
                 <h2>Hatırlatmalar</h2>
                 <ReminderList Items="reminders" />
             </section>
@@ -114,7 +123,7 @@ else if (desk is not null)
 
         @if (panelError is not null)
         {
-            <div class="notice" role="status">@panelError</div>
+            <div class="alert alert-info" role="status">@panelError</div>
         }
         @if (panel.Count > 0)
         {
@@ -122,7 +131,7 @@ else if (desk is not null)
             <div class="export-grid" data-test="firmalarim">
                 @foreach (var c in panel)
                 {
-                    <section class="card" data-test="firma-ozeti">
+                    <section class="card card-body" data-test="firma-ozeti">
                         <h3>@c.Name</h3>
                         <p class="muted small">@Labels.Of(c.BookType)@(c.OfficeName is null ? "" : " · " + c.OfficeName)</p>
                         <dl class="facts">
@@ -154,7 +163,7 @@ else if (desk is not null)
         @if (desk.Attention.Count > 0)
         {
             <h2 class="section-title">Müşavirinizin soruları</h2>
-            <table class="grid">
+            <table class="table table-vcenter mz-table">
                 <thead><tr><th>Belge</th><th>Tarih</th><th class="right">Toplam</th><th>Durum</th><th>Not</th></tr></thead>
                 <tbody>
                     @foreach (var d in desk.Attention)
@@ -163,7 +172,7 @@ else if (desk is not null)
                             <td><span class="doc-badge">@Labels.Badge(d.Type)</span> <a href="/belgelerim/@d.Id">@d.Title</a></td>
                             <td class="num">@Labels.Date(d.Date)</td>
                             <td class="num right">@Labels.Amount(d.Total)</td>
-                            <td><span class="status status-@d.Status.ToString().ToLowerInvariant()">@Labels.Of(d.Status)</span></td>
+                            <td><span class="mz-status status-@d.Status.ToString().ToLowerInvariant()">@Labels.Of(d.Status)</span></td>
                             <td>@d.Note</td>
                         </tr>
                     }

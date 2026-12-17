@@ -15,7 +15,7 @@
 
 @if (companies is { Count: 0 })
 {
-    <div class="empty"><p>Belge isteyebileceğiniz firma yok.</p></div>
+    <div class="mz-empty"><p>Belge isteyebileceğiniz firma yok.</p></div>
 }
 else if (companies is not null)
 {
@@ -23,7 +23,7 @@ else if (companies is not null)
         <AntiforgeryToken />
         @if (error is not null)
         {
-            <div class="alert" role="alert">@error</div>
+            <div class="alert alert-danger" role="alert">@error</div>
         }
         <div class="field">
             <label for="firma">Firma</label>
@@ -48,7 +48,7 @@ else if (companies is not null)
             <input id="son" type="date" name="SonGun" value="@SonGun?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
         </div>
         <div class="form-actions">
-            <button type="submit" class="btn-primary btn-inline">İste</button>
+            <button type="submit" class="btn btn-primary">İste</button>
         </div>
     </form>
 }

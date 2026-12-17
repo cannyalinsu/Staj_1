@@ -14,7 +14,7 @@
 
 @if (joined is not null)
 {
-    <div class="notice" role="status" data-test="katildi">
+    <div class="alert alert-info" role="status" data-test="katildi">
         @if (joined.Kind == InviteKind.Company)
         {
             <p><strong>@joined.Name</strong> firmasına katıldınız. Belgelerinizi artık bu firmaya gönderebilirsiniz.</p>
@@ -28,9 +28,9 @@
 }
 else
 {
-    @if (error is not null) { <div class="alert" role="alert">@error</div> }
+    @if (error is not null) { <div class="alert alert-danger" role="alert">@error</div> }
 
-    <section class="card narrow">
+    <section class="card card-body narrow">
         <EditForm Model="Input" FormName="katil" OnValidSubmit="JoinAsync" method="post" Enhance="false">
             <DataAnnotationsValidator />
             <div class="field">
@@ -39,7 +39,7 @@ else
                 <small class="hint">10 harf/rakam; boşluk ve tire önemsizdir. Kod tek kullanımlık, 7 gün geçerli.</small>
                 <ValidationMessage For="() => Input.Code" />
             </div>
-            <button type="submit" class="btn-primary btn-inline">Katıl</button>
+            <button type="submit" class="btn btn-primary">Katıl</button>
         </EditForm>
     </section>
 }

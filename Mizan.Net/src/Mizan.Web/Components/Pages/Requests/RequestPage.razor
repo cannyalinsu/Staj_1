@@ -16,16 +16,16 @@
     <div class="page-head">
         <div>
             <h1>@r.Title</h1>
-            <p class="muted">@view.CompanyName · <span class="status status-@RequestListPage.StatusCss(r)" data-test="istek-durumu">@RequestListPage.StatusLabel(r)</span></p>
+            <p class="muted">@view.CompanyName · <span class="mz-status status-@RequestListPage.StatusCss(r)" data-test="istek-durumu">@RequestListPage.StatusLabel(r)</span></p>
         </div>
     </div>
 
     @if (error is not null)
     {
-        <div class="alert" role="alert">@error</div>
+        <div class="alert alert-danger" role="alert">@error</div>
     }
 
-    <div class="card">
+    <div class="card card-body">
         <dl class="facts">
             <dt>Son gün</dt><dd class="num">@Labels.Date(r.Due)</dd>
             <dt>Not</dt><dd>@(r.Note ?? "—")</dd>
@@ -74,7 +74,7 @@
                           placeholder="Ör. Bu ay kira ödenmedi, fatura yok.">@Answer?.Reply</textarea>
             </div>
             <div class="form-actions">
-                <button type="submit" class="btn-primary btn-inline">Yanıtla</button>
+                <button type="submit" class="btn btn-primary">Yanıtla</button>
             </div>
         </form>
     }
@@ -87,13 +87,13 @@
                 <form method="post" @formname="yeniden" @onsubmit="ReopenAsync">
                     <AntiforgeryToken />
                     <input type="hidden" name="ReopenVersion" value="@view.Version" />
-                    <button type="submit" class="btn-secondary">Yetersiz, yeniden iste</button>
+                    <button type="submit" class="btn">Yetersiz, yeniden iste</button>
                 </form>
             }
             <form method="post" @formname="kapat" @onsubmit="CloseAsync">
                 <AntiforgeryToken />
                 <input type="hidden" name="CloseVersion" value="@view.Version" />
-                <button type="submit" class="btn-primary btn-inline">@(r.Status == RequestStatus.Answered ? "Tamamlandı, kapat" : "İsteği iptal et")</button>
+                <button type="submit" class="btn btn-primary">@(r.Status == RequestStatus.Answered ? "Tamamlandı, kapat" : "İsteği iptal et")</button>
             </form>
         </div>
     }

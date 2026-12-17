@@ -15,7 +15,7 @@
 {
     @if (error is not null)
     {
-        <div class="alert" role="alert">@error</div>
+        <div class="alert alert-danger" role="alert">@error</div>
     }
 }
 else
@@ -26,24 +26,24 @@ else
 
     @if (message is not null)
     {
-        <div class="notice" role="status">@message</div>
+        <div class="alert alert-info" role="status">@message</div>
     }
     @if (error is not null)
     {
-        <div class="alert" role="alert">@error</div>
+        <div class="alert alert-danger" role="alert">@error</div>
     }
     @if (status.Unreadable > 0)
     {
-        <div class="notice">Mobil uygulamadan gelen @status.Unreadable yan kayıt okunamadı; hesaba katılmadı.</div>
+        <div class="alert alert-info">Mobil uygulamadan gelen @status.Unreadable yan kayıt okunamadı; hesaba katılmadı.</div>
     }
 
-    <form method="get" class="toolbar">
+    <form method="get" class="mz-toolbar">
         <label for="yil">Yıl</label>
         <input id="yil" type="number" name="yil" min="2000" max="2099" value="@year" class="num year-input" />
-        <button type="submit" class="btn-secondary">Göster</button>
+        <button type="submit" class="btn">Göster</button>
     </form>
 
-    <section class="card" data-test="yil-sonu">
+    <section class="card card-body" data-test="yil-sonu">
         <h2>Yıl sonu kapanışı</h2>
         @if (status.BookType != BookType.Balance)
         {
@@ -55,13 +55,13 @@ else
                 @(year + 1) yılı açılış fişiyle başlar. Kapanmış yılın kilidi geri çekilmez.</p>
             @if (status.Stale.Count > 0)
             {
-                <div class="alert" role="alert" data-test="kapanis-bozuk">
+                <div class="alert alert-danger" role="alert" data-test="kapanis-bozuk">
                     Kapanıştan sonra kayıt değişmiş (ör. mobil demirbaş, personel ya da cari kaydı); şu hesapların bakiyesi sıfırlanmıyor:
                     @string.Join(", ", status.Stale.Select(r => $"{r.Account} ({Labels.Amount(r.Balance)})")).
                     Kapanışı geri alıp yeniden yapın.
                 </div>
             }
-            <table class="grid" data-test="kapanis-fisleri">
+            <table class="table table-vcenter mz-table" data-test="kapanis-fisleri">
                 <thead><tr><th>Tarih</th><th>Fiş</th><th>Tür</th><th class="right">Tutar</th></tr></thead>
                 <tbody>
                     @foreach (var e in status.Entries)
@@ -82,7 +82,7 @@ else
                     <p class="muted small">Geri alınca bu yılın kapanış fişleri ve @(year + 1) açılış fişi silinir; kilit @Labels.Date(YearEnd.ClosingDate(year))
                         ise 30.11.@year tarihine çekilir (Aralık açılır). Yalnız son kapatılan yıl geri alınır.</p>
                     <label class="check"><input type="checkbox" name="UndoConfirm" value="true" required /> Kapanışı geri almak istiyorum</label>
-                    <button type="submit" class="btn-danger">Kapanışı geri al</button>
+                    <button type="submit" class="btn btn-outline-danger">Kapanışı geri al</button>
                 </form>
             }
             else
@@ -97,15 +97,15 @@ else
                 590/591'in geçmiş yıllara (570/580) aktarılması ve kâr dağıtımı genel kurul kararıyla elle fişle yapılır.</p>
             @if (status.Blocker is not null)
             {
-                <div class="notice" role="status" data-test="engel">@status.Blocker</div>
+                <div class="alert alert-info" role="status" data-test="engel">@status.Blocker</div>
             }
-            <form method="get" class="toolbar">
+            <form method="get" class="mz-toolbar">
                 <input type="hidden" name="yil" value="@year" />
                 <label for="stok">Yıl sonu ticari mal stoku</label>
                 <input id="stok" name="stok" value="@Stok" inputmode="decimal" class="amount" placeholder="Sayım tutarı" />
                 <label for="vergi">Vergi karşılığı</label>
                 <input id="vergi" name="vergi" value="@Vergi" inputmode="decimal" class="amount" placeholder="0,00" />
-                <button type="submit" class="btn-secondary">Önizle</button>
+                <button type="submit" class="btn">Önizle</button>
             </form>
             <p class="muted small">153 ticari mallar kapanış öncesi bakiyesi: <span class="num">@Labels.Amount(status.Stock)</span>.
                 Stok girilirse fark satılan malın maliyetine (621) yazılır; boş bırakılırsa bu kayıt yapılmaz.
@@ -113,7 +113,7 @@ else
 
             @if (status.PlanError is not null)
             {
-                <div class="alert" role="alert">@status.PlanError</div>
+                <div class="alert alert-danger" role="alert">@status.PlanError</div>
             }
             @if (status.Plan is { } plan)
             {
@@ -125,9 +125,9 @@ else
                 <h3 class="section-title">Yazılacak fişler</h3>
                 @foreach (var e in plan.Entries)
                 {
-                    <details class="card" data-test="onizleme-fisi">
+                    <details class="card card-body" data-test="onizleme-fisi">
                         <summary>@Labels.Date(e.Date) · @e.Description · <span class="num">@Labels.Amount(e.Total)</span> · @e.Lines.Count satır</summary>
-                        <table class="grid">
+                        <table class="table table-vcenter mz-table">
                             <thead><tr><th>Hesap</th><th>Hesap adı</th><th class="right">Borç</th><th class="right">Alacak</th><th>Açıklama</th></tr></thead>
                             <tbody>
                                 @foreach (var l in e.Lines.Take(PreviewLines))
@@ -156,7 +156,7 @@ else
                         <input type="hidden" name="CloseTax" value="@Vergi" />
                         <label class="check"><input type="checkbox" name="CloseConfirm" value="true" required />
                             Fişler yazılsın ve dönem @Labels.Date(YearEnd.ClosingDate(year)) tarihine kadar kilitlensin</label>
-                        <button type="submit" class="btn-primary btn-inline">@year yılını kapat</button>
+                        <button type="submit" class="btn btn-primary">@year yılını kapat</button>
                     </form>
                 }
                 else if (!status.IsOwner)
@@ -169,7 +169,7 @@ else
 
     @if (status.BookType == BookType.Balance)
     {
-        <section class="card" data-test="kur-degerleme">
+        <section class="card card-body" data-test="kur-degerleme">
             <h2>Kur değerlemesi</h2>
             <p class="muted">Dövizli kasa, banka, alacak ve borç hesapları dönem sonunda Merkez Bankası döviz alış kuruyla değerlenir (VUK 280).
                 Hesabın o günkü defter bakiyesiyle farkı 646 kambiyo kârı ya da 656 kambiyo zararı olarak elle fişe yazılır; fişi sonra
@@ -180,7 +180,7 @@ else
                     <label for="kur-tarih">Değerleme tarihi</label>
                     <input id="kur-tarih" type="date" name="Fx.Date" value="@Fx!.Date" required />
                 </div>
-                <table class="grid lines">
+                <table class="table table-vcenter mz-table lines">
                     <thead><tr><th>Hesap</th><th>Döviz</th><th class="right">Döviz tutarı</th><th class="right">Kur</th></tr></thead>
                     <tbody>
                         @for (var i = 0; i < Fx.Rows.Count; i++)
@@ -200,7 +200,7 @@ else
                     </tbody>
                 </table>
                 <div class="form-actions">
-                    <button type="submit" class="btn-primary btn-inline">Değerleme fişini yaz</button>
+                    <button type="submit" class="btn btn-primary">Değerleme fişini yaz</button>
                 </div>
             </form>
         </section>

@@ -1,18 +1,12 @@
-@* Defter sayfalarının başlığı ve sekmeleri. *@
-<nav class="crumbs"><a href="/firmalar">Firmalar</a> / <a href="/firmalar/@CompanyId">@CompanyName</a> / @Title</nav>
-<div class="page-head">
-    <div>
-        <h1>@Title</h1>
-        <p class="muted">@CompanyName@(Subtitle is null ? "" : " · " + Subtitle)</p>
-    </div>
-</div>
-<nav class="tabs" aria-label="Defterler">
+@* Defter sayfalarının başlığı: firma sekmeleri (Defterler etkin) ve altında defter alt sekmeleri. *@
+<CompanyHead CompanyId="CompanyId" CompanyName="@CompanyName" Title="@Title" Subtitle="@Subtitle" Active="defter" />
+<nav class="subtabs" aria-label="Defterler">
     @foreach (var (path, label) in Tabs)
     {
-        <a class="tab @(path == Active ? "active" : null)" href="/firmalar/@CompanyId/@path" aria-current="@(path == Active ? "page" : null)">@label</a>
+        <a class="subtab @(path == Active ? "active" : null)" href="/firmalar/@CompanyId/@path" aria-current="@(path == Active ? "page" : null)">@label</a>
     }
 </nav>
-<p class="muted small">Taslaktır: onaylanan belgelerin önerilen kayıtları, elle fişler ve mobil uygulamadaki demirbaş, personel, cari kayıtlarından hesaplanır.
+<p class="hint draft-note">Taslaktır: onaylanan belgelerin önerilen kayıtları, elle fişler ve mobil uygulamadaki demirbaş, personel, cari kayıtlarından hesaplanır.
     Resmî defter ve beyan muhasebe programında, müşavir kontrolüyle hazırlanır.</p>
 
 @code {

@@ -18,7 +18,7 @@
 
 @if (errors.Count > 0)
 {
-    <div class="alert" role="alert">
+    <div class="alert alert-danger" role="alert">
         <ul>
             @foreach (var error in errors)
             {
@@ -68,7 +68,7 @@
     </label>
     <ValidationMessage For="() => Input.AcceptPrivacy" />
 
-    <button type="submit" class="btn-primary">Hesabı aç</button>
+    <button type="submit" class="btn btn-primary w-100">Hesabı aç</button>
 </EditForm>
 
 <p class="auth-switch">Hesabınız var mı? <a href="@AccountPaths.Login">Giriş yapın</a></p>

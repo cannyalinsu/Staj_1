@@ -12,7 +12,7 @@
 
 @if (teams.Count == 0)
 {
-    <div class="empty">
+    <div class="mz-empty">
         <p>Büro ekibini büro sahibi yönetir.</p>
         <p>Size atanan firmalar <a href="/firmalar">Firmalar</a> sayfasında.</p>
     </div>
@@ -20,8 +20,8 @@
 else
 {
     <p class="muted">Çalışan büroya davet koduyla katılır; firmaları görmesi için firma sayfasından tek tek atarsınız.</p>
-    @if (message is not null) { <div class="notice" role="status">@message</div> }
-    @if (error is not null) { <div class="alert" role="alert">@error</div> }
+    @if (message is not null) { <div class="alert alert-info" role="status">@message</div> }
+    @if (error is not null) { <div class="alert alert-danger" role="alert">@error</div> }
 
     @* Satırdaki düğmeler bu formlara form="" özniteliğiyle bağlanır: aynı adlı form sayfada bir kez olmalı. *@
     <form id="buro-cikar" method="post" @formname="cikar" @onsubmit="RemoveAsync"><AntiforgeryToken /></form>
@@ -29,7 +29,7 @@ else
 
     @foreach (var team in teams)
     {
-        <section class="card">
+        <section class="card card-body">
             <h2>@team.Name</h2>
 
             @if (team.Staff.Count == 0)
@@ -38,7 +38,7 @@ else
             }
             else
             {
-                <table class="grid">
+                <table class="table table-vcenter mz-table">
                     <thead><tr><th>Çalışan</th><th>E-posta</th><th class="right">Atanan firma</th><th></th></tr></thead>
                     <tbody>
                         @foreach (var s in team.Staff)
@@ -48,7 +48,7 @@ else
                                 <td>@s.Email</td>
                                 <td class="num right">@s.Companies</td>
                                 <td class="right">
-                                    <button type="submit" form="buro-cikar" name="Remove" value="@($"{team.Id}:{s.UserId}")" class="btn-link">Bürodan çıkar</button>
+                                    <button type="submit" form="buro-cikar" name="Remove" value="@($"{team.Id}:{s.UserId}")" class="btn btn-link">Bürodan çıkar</button>
                                 </td>
                             </tr>
                         }
@@ -68,7 +68,7 @@ else
             {
                 <p class="muted">Kod 7 gün geçerli ve tek kullanımlıktır. Kullanılmamış kod: <span class="num">@team.ActiveInvites</span>.</p>
             }
-            <button type="submit" form="buro-davet" name="InviteOffice" value="@team.Id" class="btn-secondary">Çalışan davet kodu oluştur</button>
+            <button type="submit" form="buro-davet" name="InviteOffice" value="@team.Id" class="btn">Çalışan davet kodu oluştur</button>
         </section>
     }
 }

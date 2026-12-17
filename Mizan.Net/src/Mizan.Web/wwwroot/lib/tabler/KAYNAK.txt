@@ -1,0 +1,3 @@
+Tabler @tabler/core 1.8.4 (https://tabler.io), MIT lisansı, Copyright (c) Paweł Kuna.
+npm paketi dist/css/tabler.min.css ve dist/js/tabler.min.js; bütünlük npm sha512 ile doğrulandı.
+Simgeler: @tabler/icons 3.59.0, MIT (Components/Common/Icon.razor).

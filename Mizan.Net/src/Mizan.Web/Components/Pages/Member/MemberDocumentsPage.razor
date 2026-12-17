@@ -14,23 +14,23 @@
         <p class="muted">@(company?.Name ?? "Yüklediğiniz ve elle girdiğiniz belgeler")</p>
     </div>
     <div class="actions">
-        <a class="btn-primary btn-inline" href="/belge-yukle">Belge yükle</a>
-        <a class="btn-secondary" href="/belgelerim/yeni">Elle gir</a>
+        <a class="btn btn-primary" href="/belge-yukle">Belge yükle</a>
+        <a class="btn" href="/belgelerim/yeni">Elle gir</a>
     </div>
 </div>
 
-@if (Gonderildi == 1) { <div class="notice" role="status">Belge müşavirinize gönderildi.</div> }
-@if (Silindi == 1) { <div class="notice" role="status">Taslak silindi.</div> }
+@if (Gonderildi == 1) { <div class="alert alert-info" role="status">Belge müşavirinize gönderildi.</div> }
+@if (Silindi == 1) { <div class="alert alert-info" role="status">Taslak silindi.</div> }
 
 @if (companies is { Count: 0 })
 {
-    <div class="empty"><p>Henüz bir firmaya bağlı değilsiniz. Müşavirinizden davet kodu isteyin.</p></div>
+    <div class="mz-empty"><p>Henüz bir firmaya bağlı değilsiniz. Müşavirinizden davet kodu isteyin.</p></div>
 }
 else if (rows is not null && company is not null)
 {
     @if (companies!.Count > 1)
     {
-        <form method="get" class="toolbar">
+        <form method="get" class="mz-toolbar">
             <label for="firma" class="sr-only">Firma</label>
             <select id="firma" name="firma" class="select-inline">
                 @foreach (var c in companies)
@@ -39,7 +39,7 @@ else if (rows is not null && company is not null)
                 }
             </select>
             <input type="hidden" name="durum" value="@filter" />
-            <button type="submit" class="btn-secondary">Göster</button>
+            <button type="submit" class="btn">Göster</button>
         </form>
     }
 
@@ -52,14 +52,14 @@ else if (rows is not null && company is not null)
 
     @if (rows.Count == 0)
     {
-        <div class="empty">
+        <div class="mz-empty">
             <p>@(filter == "tumu" ? "Henüz belge yok." : "Bu durumda belge yok.")</p>
             @if (filter == "tumu") { <p><a href="/belge-yukle">İlk belgenizi yükleyin</a> ya da <a href="/belgelerim/yeni">elle girin</a>.</p> }
         </div>
     }
     else
     {
-        <table class="grid">
+        <table class="table table-vcenter mz-table">
             <thead><tr><th>Belge</th><th>Tarih</th><th>Tür</th><th class="right">Toplam</th><th>Durum</th><th>Müşavirin notu</th></tr></thead>
             <tbody>
                 @foreach (var r in rows)
@@ -75,7 +75,7 @@ else if (rows is not null && company is not null)
                         <td class="num">@Labels.Date(d.Date)</td>
                         <td>@Labels.Of(d.Direction)</td>
                         <td class="num right">@Labels.Amount(d.Total)</td>
-                        <td><span class="status status-@d.Status.ToString().ToLowerInvariant()">@Labels.Of(d.Status)</span></td>
+                        <td><span class="mz-status status-@d.Status.ToString().ToLowerInvariant()">@Labels.Of(d.Status)</span></td>
                         <td>@d.Note</td>
                     </tr>
                 }

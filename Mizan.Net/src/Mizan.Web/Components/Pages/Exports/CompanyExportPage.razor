@@ -12,31 +12,24 @@
 {
     <PageTitle>Aktarım — @summary.CompanyName — Mizan</PageTitle>
 
-    <nav class="crumbs"><a href="/firmalar">Firmalar</a> / <a href="/firmalar/@Id">@summary.CompanyName</a> / Aktarım</nav>
-    <div class="page-head">
-        <div>
-            <h1>Muhasebe programına aktarım</h1>
-            <p class="muted">@summary.CompanyName · @MonthName(summary.Month)</p>
-        </div>
-        <div class="actions">
-            <a class="btn-secondary" href="/aktarim-ayarlari">Dosya biçimleri</a>
-        </div>
-    </div>
+    <CompanyHead CompanyId="Id" CompanyName="@summary.CompanyName" Title="Muhasebe programına aktarım" Subtitle="@MonthName(summary.Month)" Active="aktarim">
+        <a class="btn" href="/aktarim-ayarlari"><Icon Name="settings" />Dosya biçimleri</a>
+    </CompanyHead>
 
     @if (Isaretlendi is { } marked)
     {
-        <div class="notice" role="status">@(marked == 0 ? "İşaretlenecek onaylı belge yoktu." : $"{marked} belge aktarıldı olarak işaretlendi.")</div>
+        <div class="alert alert-info" role="status">@(marked == 0 ? "İşaretlenecek onaylı belge yoktu." : $"{marked} belge aktarıldı olarak işaretlendi.")</div>
     }
     @if (error is not null)
     {
-        <div class="alert" role="alert">@error</div>
+        <div class="alert alert-danger" role="alert">@error</div>
     }
 
-    <form method="get" class="toolbar export-period">
+    <form method="get" class="mz-toolbar export-period">
         <label for="ay">Dönem</label>
         <input id="ay" type="month" name="ay" value="@ExportEndpoints.Month(summary.Month)" required />
         <label class="choice"><input type="checkbox" name="dahil" value="1" checked="@includeExported" /> Daha önce aktarılanları da al</label>
-        <button type="submit" class="btn-secondary">Göster</button>
+        <button type="submit" class="btn">Göster</button>
     </form>
 
     <section class="tiles export-tiles">
@@ -47,27 +40,27 @@
 
     @if (summary.Waiting > 0)
     {
-        <div class="notice">Bu dönemde @summary.Waiting belge henüz onaylanmadı; onaylanmayan belge dosyalara girmez. <a href="/firmalar/@Id/kuyruk">Onay kuyruğu</a></div>
+        <div class="alert alert-info">Bu dönemde @summary.Waiting belge henüz onaylanmadı; onaylanmayan belge dosyalara girmez. <a href="/firmalar/@Id/kuyruk">Onay kuyruğu</a></div>
     }
     @if (summary.NoLines > 0)
     {
-        <div class="notice">KDV ayrımı olmayan @summary.NoLines belge yevmiyeye ve KDV listesine girmez; fatura listesinde tek satır olur.</div>
+        <div class="alert alert-info">KDV ayrımı olmayan @summary.NoLines belge yevmiyeye ve KDV listesine girmez; fatura listesinde tek satır olur.</div>
     }
 
     <div class="export-grid">
-        <section class="card">
+        <section class="card card-body">
             <h2>Tahmini yevmiye</h2>
             <p class="muted">Her belgenin önerilen kaydı fişlere bölünür (fiş aktarımı). Sütunlar yaygın bir programın veri aktarımı
                 ekranından tahmin edildi; programınızın şablonuna göre <a href="/aktarim-ayarlari">dosya biçimlerinden</a> değiştirin.</p>
             <Downloads Company="Id" Kind="ExportKind.Journal" Month="summary.Month" IncludeExported="includeExported" />
         </section>
-        <section class="card">
+        <section class="card card-body">
             <h2>Fatura listesi</h2>
             <p class="muted">Belge başına her KDV oranı bir satır: tarih, numara, karşı taraf, matrah, KDV. Muhasebe programının
                 fatura aktarımı için; sütunlar ayarlanabilir.</p>
             <Downloads Company="Id" Kind="ExportKind.Invoices" Month="summary.Month" IncludeExported="includeExported" />
         </section>
-        <section class="card">
+        <section class="card card-body">
             <h2>İndirilecek KDV listesi</h2>
             <p class="muted">KDV-1 beyannamesi eki: dönemin kayıtlı alışlarından KDV'si indirilenler (@summary.Purchases alış belgesi).
                 Daha önce aktarılanlar da girer.</p>
@@ -77,7 +70,7 @@
         </section>
     </div>
 
-    <section class="card danger-zone">
+    <section class="card card-body danger-zone">
         <h2>Aktarıldı olarak işaretle</h2>
         <p class="muted">Dosyaları programınıza aldıktan sonra işaretleyin: bu dönemin onaylı belgeleri "Aktarıldı" olur ve bir sonraki
             yevmiye ile fatura listesine yeniden girmez. Bu sayfa açıldıktan sonra onaylanan belgeler işaretlenmez.</p>
@@ -85,7 +78,7 @@
             <AntiforgeryToken />
             <input type="hidden" name="MarkMonth" value="@ExportEndpoints.Month(summary.Month)" />
             <input type="hidden" name="Through" value="@seenAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)" />
-            <button type="submit" class="btn-primary btn-inline" disabled="@(summary.Approved == 0)">@summary.Approved belgeyi aktarıldı yap</button>
+            <button type="submit" class="btn btn-primary" disabled="@(summary.Approved == 0)">@summary.Approved belgeyi aktarıldı yap</button>
         </form>
     </section>
 }

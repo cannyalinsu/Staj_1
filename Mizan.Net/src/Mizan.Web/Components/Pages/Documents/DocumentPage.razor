@@ -27,22 +27,22 @@
             <h1><span class="doc-badge">@Labels.Badge(d.Type)</span> @d.Title</h1>
             <p class="muted">@Labels.Of(d.Type) · @Labels.Of(d.Direction) · @Labels.Date(d.Date) · <strong>@Labels.Amount(d.Total)</strong></p>
         </div>
-        <span class="status status-@d.Status.ToString().ToLowerInvariant()">@Labels.Of(d.Status)</span>
+        <span class="mz-status status-@d.Status.ToString().ToLowerInvariant()">@Labels.Of(d.Status)</span>
     </div>
 
     @if (error is not null)
     {
-        <div class="alert" role="alert">@error</div>
+        <div class="alert alert-danger" role="alert">@error</div>
     }
     @if (d.Note is not null)
     {
-        <div class="@(d.Status == DocStatus.Rejected ? "alert" : "notice")">
+        <div class="alert @(d.Status == DocStatus.Rejected ? "alert-danger" : "alert-info")">
             <strong>@(d.Status == DocStatus.Rejected ? "Ret nedeni" : "Müşavirin sorusu"):</strong> @d.Note
         </div>
     }
 
     <div class="doc-layout">
-        <section class="card">
+        <section class="card card-body">
             <h2>Belge bilgileri</h2>
             <dl class="facts">
                 <dt>Tarih</dt><dd class="num">@Labels.Date(d.Date)<FieldMark Level="@Conf("date")" /></dd>
@@ -66,7 +66,7 @@
             }
             else
             {
-                <table class="grid compact">
+                <table class="table table-vcenter mz-table compact">
                     <thead><tr><th>Oran</th><th class="right">Matrah</th><th class="right">KDV</th><th class="right">Toplam</th></tr></thead>
                     <tbody>
                         @foreach (var line in d.Lines)
@@ -94,14 +94,14 @@
         <div class="doc-side">
             @if (view.Document.HasImage)
             {
-                <section class="card doc-image">
+                <section class="card card-body doc-image">
                     <h2>Görüntü</h2>
                     <a href="/belgeler/@view.Document.Id/gorsel" target="_blank" rel="noopener">
                         <img src="/belgeler/@view.Document.Id/gorsel?v=@view.Version" alt="Fiş ya da fatura görüntüsü" loading="lazy" />
                     </a>
                 </section>
             }
-            <section class="card">
+            <section class="card card-body">
                 <h2>Denetim</h2>
                 @if (view.Issues.Count == 0)
                 {
@@ -118,7 +118,7 @@
                 }
             </section>
 
-            <section class="card">
+            <section class="card card-body">
                 <h2>Önerilen yevmiye kaydı</h2>
                 @if (view.Entries.Count == 0)
                 {
@@ -126,7 +126,7 @@
                 }
                 else
                 {
-                    <table class="grid compact">
+                    <table class="table table-vcenter mz-table compact">
                         <thead><tr><th>Hesap</th><th class="right">Borç</th><th class="right">Alacak</th></tr></thead>
                         <tbody>
                             @foreach (var e in view.Entries)
@@ -151,12 +151,12 @@
 
             @if (view.CanReview)
             {
-                <section class="card decide">
+                <section class="card card-body decide">
                     <h2>Karar</h2>
                     <form method="post" @formname="onayla" @onsubmit="ApproveAsync">
                         <AntiforgeryToken />
                         <input type="hidden" name="ApproveVersion" value="@view.Version" />
-                        <button type="submit" class="btn-primary">Onayla</button>
+                        <button type="submit" class="btn btn-primary w-100">Onayla</button>
                     </form>
 
                     @if (d.Status == DocStatus.Sent)
@@ -166,7 +166,7 @@
                             <input type="hidden" name="AskVersion" value="@view.Version" />
                             <label for="ask">Mükellefe soru sor</label>
                             <textarea id="ask" name="AskNote" rows="2" maxlength="@Document.NoteMax" placeholder="Örn. Bu yakıt hangi araca ait?"></textarea>
-                            <button type="submit" class="btn-secondary">Soru gönder</button>
+                            <button type="submit" class="btn">Soru gönder</button>
                         </form>
                     }
 
@@ -175,7 +175,7 @@
                         <input type="hidden" name="RejectVersion" value="@view.Version" />
                         <label for="reject">Reddet</label>
                         <textarea id="reject" name="RejectNote" rows="2" maxlength="@Document.NoteMax" placeholder="Ret nedeni (mükellef görecek)"></textarea>
-                        <button type="submit" class="btn-danger">Reddet</button>
+                        <button type="submit" class="btn btn-outline-danger">Reddet</button>
                     </form>
                 </section>
             }

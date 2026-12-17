@@ -12,21 +12,21 @@
     </div>
     @if (canCreate)
     {
-        <a class="btn-primary btn-inline" href="/firmalar/yeni">Firma ekle</a>
+        <a class="btn btn-primary" href="/firmalar/yeni">Firma ekle</a>
     }
 </div>
 
 @if (Silindi is not null)
 {
-    <div class="notice" role="status">Firma silindi.</div>
+    <div class="alert alert-info" role="status">Firma silindi.</div>
 }
 
-<form method="get" class="toolbar" role="search">
+<form method="get" class="mz-toolbar" role="search">
     <input type="search" name="q" value="@Q" placeholder="Unvan ya da vergi numarası ara" aria-label="Firma ara" />
-    <button type="submit" class="btn-secondary">Ara</button>
+    <button type="submit" class="btn">Ara</button>
     @if (!string.IsNullOrWhiteSpace(Q))
     {
-        <a href="/firmalar" class="btn-link-plain">Temizle</a>
+        <a href="/firmalar" class="btn btn-link px-0">Temizle</a>
     }
 </form>
 
@@ -35,7 +35,7 @@
 }
 else if (rows.Count == 0)
 {
-    <div class="empty">
+    <div class="mz-empty">
         @if (string.IsNullOrWhiteSpace(Q))
         {
             <p>Henüz firma yok.</p>
@@ -52,7 +52,7 @@ else if (rows.Count == 0)
 }
 else
 {
-    <table class="grid">
+    <table class="table table-vcenter mz-table">
         <thead>
             <tr>
                 <th>Unvan</th>
