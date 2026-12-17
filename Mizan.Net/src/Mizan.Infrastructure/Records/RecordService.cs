@@ -9,6 +9,9 @@ namespace Mizan.Infrastructure.Records;
 
 public sealed record RecordView(Guid Id, string Data, DateTimeOffset UpdatedAt);
 
+/// <summary>Web formu açıkken kayıt telefondan değişti ya da silindi.</summary>
+public sealed class RecordChangedException() : Domain.DomainException("Kayıt bu arada değişti ya da silindi; sayfayı yenileyip yeniden deneyin.");
+
 /// <summary>
 /// Firma yan kayıtları. Her sorgu firmanın görülebilirliğinden geçer (<see cref="CompanyAccess.VisibleTo"/>);
 /// görülemeyen firma ve başka firmanın kaydı <see cref="CompanyNotFoundException"/> (404) verir.
@@ -29,9 +32,22 @@ public sealed class RecordService(MizanDbContext db, TimeProvider clock)
             .ToListAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>Tek kayıt; yoksa ya da başka firmanın/türünse null.</summary>
+    public async Task<RecordView?> GetAsync(Guid userId, Guid companyId, RecordKind kind, Guid id, CancellationToken ct)
+    {
+        await EnsureVisibleAsync(userId, companyId, ct).ConfigureAwait(false);
+        return await db.CompanyRecords.AsNoTracking()
+            .Where(r => r.Id == id && r.CompanyId == companyId && r.Kind == kind)
+            .Select(r => new RecordView(r.Id, r.Data, r.UpdatedAt))
+            .SingleOrDefaultAsync(ct).ConfigureAwait(false);
+    }
+
     /// <summary>Ekler ya da değiştirir. Kimlik başka firmada ya da türde varsa 404 (taşınamaz, varlığı sızmaz).</summary>
     /// <exception cref="RecordLockedException">Değişiklik kilitli dönemin defterini değiştiriyor.</exception>
-    public async Task SaveAsync(Guid userId, Guid companyId, RecordKind kind, Guid id, string data, CancellationToken ct)
+    /// <param name="expected">Web formunun açıldığı andaki <see cref="RecordView.UpdatedAt"/>; verilirse kayıt arada
+    /// değiştiyse (telefondan) ya da silindiyse yazılmaz. Mobil API vermez: son yazan kazanır.</param>
+    public async Task SaveAsync(Guid userId, Guid companyId, RecordKind kind, Guid id, string data, CancellationToken ct,
+        DateTimeOffset? expected = null)
     {
         await EnsureVisibleAsync(userId, companyId, ct).ConfigureAwait(false);
         await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
@@ -39,6 +55,7 @@ public sealed class RecordService(MizanDbContext db, TimeProvider clock)
         var through = await Books.PeriodGuard.HoldAsync(db, companyId, ct).ConfigureAwait(false);
         var record = await LockedRecordAsync(id, ct).ConfigureAwait(false);
         if (record is not null && (record.CompanyId != companyId || record.Kind != kind)) throw new CompanyNotFoundException();
+        if (expected is { } e && (record is null || record.UpdatedAt.UtcTicks != e.UtcTicks)) throw new RecordChangedException();
         await EnsureUnlockedAsync(through, companyId, kind, id, record?.Data, data, ct).ConfigureAwait(false);
         if (record is null)
         {
@@ -64,13 +81,15 @@ public sealed class RecordService(MizanDbContext db, TimeProvider clock)
 
     /// <summary>Siler; kayıt yoksa sessizce geçer (tekrar denenen silme).</summary>
     /// <exception cref="RecordLockedException">Kayıt kilitli dönemin defterinde.</exception>
-    public async Task DeleteAsync(Guid userId, Guid companyId, RecordKind kind, Guid id, CancellationToken ct)
+    public async Task DeleteAsync(Guid userId, Guid companyId, RecordKind kind, Guid id, CancellationToken ct,
+        DateTimeOffset? expected = null)
     {
         await EnsureVisibleAsync(userId, companyId, ct).ConfigureAwait(false);
         await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
         var through = await Books.PeriodGuard.HoldAsync(db, companyId, ct).ConfigureAwait(false);
         var record = await LockedRecordAsync(id, ct).ConfigureAwait(false);
         if (record is null || record.CompanyId != companyId || record.Kind != kind) return;
+        if (expected is { } e && record.UpdatedAt.UtcTicks != e.UtcTicks) throw new RecordChangedException();
         await EnsureUnlockedAsync(through, companyId, kind, id, record.Data, null, ct).ConfigureAwait(false);
         db.CompanyRecords.Remove(record);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);

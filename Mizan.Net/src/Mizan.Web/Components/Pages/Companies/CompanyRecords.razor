@@ -9,13 +9,18 @@
 @using Mizan.Domain.Books
 @using Mizan.Infrastructure.Records
 
-@* Mükellefin mobil uygulamada tuttuğu yan kayıtlar: demirbaş, personel, cari. Müşavir burada salt okur. *@
+@* Firmanın yan kayıtları: demirbaş, personel, cari. Mükellef telefondan, müşavir buradan (RecordEditPage) girer. *@
 @if (company is not null)
 {
     <PageTitle>@company.Name @Title(kind).ToLower(Tr) — Mizan</PageTitle>
 
     <CompanyHead CompanyId="Id" CompanyName="@company.Name" Title="Demirbaş, personel, cari" Active="kayitlar" Full="company.CanEdit"
-                 Subtitle="Mükellefin mobil uygulamada girdiği kayıtlar. Değişiklikler telefondan yapılır." />
+                 Subtitle="Mükellefin telefondan ya da sizin buradan girdiğiniz kayıtlar; iki taraf da aynı kaydı görür.">
+        @if (company.CanEdit)
+        {
+            <a class="btn btn-primary" href="/firmalar/@Id/kayitlar/@Slug(kind)/yeni" data-test="yeni-kayit"><Icon Name="plus" />Yeni @Title(kind).ToLower(Tr)</a>
+        }
+    </CompanyHead>
 
     <nav class="subtabs" aria-label="Kayıt türü">
         @foreach (var k in Kinds)
@@ -43,7 +48,7 @@
                     @foreach (var a in assets)
                     {
                         <tr>
-                            <td>@Or(a.Name)</td>
+                            <td>@Link(a.Id, a.Name)</td>
                             <td class="num">@Labels.Date(a.Date)</td>
                             <td class="num right">@Labels.Amount(a.Cost)</td>
                             <td class="num right">@a.Life yıl</td>
@@ -76,7 +81,7 @@
                     @foreach (var e in employees)
                     {
                         <tr class="@(Working(e) ? null : "dim")">
-                            <td>@Or(e.Name)</td>
+                            <td>@Link(e.Id, e.Name)</td>
                             <td class="num">@Or(e.Tckn)</td>
                             <td>@Or(e.Title)</td>
                             <td class="num right">@Labels.Amount(e.Gross)</td>
@@ -105,7 +110,7 @@
                     {
                         <tr>
                             <td class="num">@Labels.Date(m.Date)</td>
-                            <td>@Or(m.PartyName)@if (!string.IsNullOrWhiteSpace(m.PartyTaxId)) {<br /><span class="muted num">@m.PartyTaxId</span>}</td>
+                            <td>@Link(m.Id, m.PartyName)@if (!string.IsNullOrWhiteSpace(m.PartyTaxId)) {<br /><span class="muted num">@m.PartyTaxId</span>}</td>
                             <td>@Labels.Of(m.Kind)</td>
                             <td>@Labels.Of(m.Method)</td>
                             <td class="num right">@Labels.Amount(m.Amount)</td>
@@ -204,6 +209,11 @@
     private static string Slug(RecordKind k) => k switch { RecordKind.Employee => "personel", RecordKind.Move => "cari", _ => "demirbas" };
 
     private static string Title(RecordKind k) => k switch { RecordKind.Employee => "Personel", RecordKind.Move => "Cari", _ => "Demirbaş" };
+
+    /// <summary>Düzenleyebilen için kayıt sayfasına bağlantı.</summary>
+    private RenderFragment Link(Guid recordId, string? text) => company!.CanEdit
+        ? @<a href="/firmalar/@Id/kayitlar/@Slug(kind)/@recordId">@Or(text)</a>
+        : @<text>@Or(text)</text>;
 
     private static string Or(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
 }

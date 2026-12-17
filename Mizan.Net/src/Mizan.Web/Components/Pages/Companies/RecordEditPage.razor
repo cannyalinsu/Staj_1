@@ -1,0 +1,303 @@
+@page "/firmalar/{Id:guid}/kayitlar/{Tur}/yeni"
+@page "/firmalar/{Id:guid}/kayitlar/{Tur}/{KayitId:guid}"
+@attribute [Authorize(Policy = AppPolicies.Advisor)]
+@inherits AppPage
+@inject CompanyService Companies
+@inject RecordService Records
+@inject NavigationManager Nav
+@inject TimeProvider Clock
+@using Mizan.Domain.Books
+@using Mizan.Domain.Records
+@using Mizan.Infrastructure.Records
+@using Mizan.Web.Records
+
+@* Yan kaydı (demirbaş, personel, cari) müşavir web'den ekler, düzeltir, siler. Telefon sonraki eşitlemede alır. *@
+@if (company is not null && Input is not null)
+{
+    <PageTitle>@Heading — @company.Name — Mizan</PageTitle>
+
+    <CompanyHead CompanyId="Id" CompanyName="@company.Name" Title="@Heading" Active="kayitlar" Full="company.CanEdit">
+        <a class="btn" href="@ListUrl"><Icon Name="arrow-left" />@Plural</a>
+    </CompanyHead>
+
+    @if (errors.Count > 0)
+    {
+        <div class="alert alert-danger" role="alert"><ul>@foreach (var e in errors) { <li>@e</li> }</ul></div>
+    }
+
+    <form method="post" @formname="kayit" @onsubmit="SaveAsync" class="card card-body" data-test="kayit-formu">
+        <AntiforgeryToken />
+        <input type="hidden" name="Input.Stamp" value="@Input.Stamp" />
+        <div class="form-grid">
+            @switch (kind)
+            {
+                case RecordKind.Asset:
+                    <div class="field wide">
+                        <label for="name">Demirbaş adı</label>
+                        <input id="name" name="Input.Name" value="@Input.Name" maxlength="@RecordWriter.NameMax" required placeholder="Ör. Dizüstü bilgisayar" />
+                    </div>
+                    <div class="field">
+                        <label for="date">Alış tarihi</label>
+                        <input id="date" type="date" name="Input.Date" value="@Input.Date" required />
+                    </div>
+                    <div class="field">
+                        <label for="amount">Maliyet (KDV hariç)</label>
+                        <input id="amount" class="amount" name="Input.Amount" value="@Input.Amount" inputmode="decimal" required />
+                    </div>
+                    <div class="field">
+                        <label for="life">Faydalı ömür (yıl)</label>
+                        <input id="life" class="num" name="Input.Life" value="@Input.Life" inputmode="numeric" required />
+                    </div>
+                    <div class="field">
+                        <label for="method">Amortisman</label>
+                        <select id="method" name="Input.Method">
+                            <option value="straight" selected="@(Input.Method != "declining")">Normal</option>
+                            <option value="declining" selected="@(Input.Method == "declining")">Azalan bakiyeler</option>
+                        </select>
+                    </div>
+                    break;
+                case RecordKind.Employee:
+                    <div class="field wide">
+                        <label for="name">Ad soyad</label>
+                        <input id="name" name="Input.Name" value="@Input.Name" maxlength="@RecordWriter.NameMax" required />
+                    </div>
+                    <div class="field">
+                        <label for="tckn">T.C. kimlik no</label>
+                        <input id="tckn" class="num" name="Input.Tckn" value="@Input.Tckn" maxlength="11" inputmode="numeric" />
+                    </div>
+                    <div class="field">
+                        <label for="title">Görev</label>
+                        <input id="title" name="Input.Title" value="@Input.Title" maxlength="@RecordWriter.NameMax" />
+                    </div>
+                    <div class="field">
+                        <label for="amount">Aylık brüt ücret</label>
+                        <input id="amount" class="amount" name="Input.Amount" value="@Input.Amount" inputmode="decimal" required />
+                    </div>
+                    <div class="field">
+                        <label for="date">İşe giriş</label>
+                        <input id="date" type="date" name="Input.Date" value="@Input.Date" required />
+                    </div>
+                    <div class="field">
+                        <label for="end">İşten çıkış</label>
+                        <input id="end" type="date" name="Input.End" value="@Input.End" />
+                    </div>
+                    <div class="field">
+                        <label for="incentive">SGK teşviki</label>
+                        <select id="incentive" name="Input.Incentive">
+                            <option value="none" selected="@(Input.Incentive == "none")">Teşvik yok</option>
+                            <option value="standard" selected="@(Input.Incentive is not ("none" or "manufacturing"))">2 puan</option>
+                            <option value="manufacturing" selected="@(Input.Incentive == "manufacturing")">5 puan (imalat)</option>
+                        </select>
+                    </div>
+                    break;
+                default:
+                    <div class="field">
+                        <label for="kind">Hareket</label>
+                        <select id="kind" name="Input.Kind">
+                            <option value="collection" selected="@(Input.Kind != "payment")">Tahsilat</option>
+                            <option value="payment" selected="@(Input.Kind == "payment")">Ödeme</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="mm">Araç</label>
+                        <select id="mm" name="Input.MoveMethod">
+                            <option value="bank" selected="@(Input.MoveMethod is not ("cash" or "cheque" or "note"))">Banka</option>
+                            <option value="cash" selected="@(Input.MoveMethod == "cash")">Nakit</option>
+                            <option value="cheque" selected="@(Input.MoveMethod == "cheque")">Çek</option>
+                            <option value="note" selected="@(Input.MoveMethod == "note")">Senet</option>
+                        </select>
+                    </div>
+                    <div class="field wide">
+                        <label for="name">Karşı taraf</label>
+                        <input id="name" name="Input.Name" value="@Input.Name" maxlength="@RecordWriter.NameMax" required />
+                    </div>
+                    <div class="field">
+                        <label for="tax">VKN / TCKN</label>
+                        <input id="tax" class="num" name="Input.TaxId" value="@Input.TaxId" maxlength="11" inputmode="numeric" />
+                    </div>
+                    <div class="field">
+                        <label for="date">Tarih</label>
+                        <input id="date" type="date" name="Input.Date" value="@Input.Date" required />
+                    </div>
+                    <div class="field">
+                        <label for="amount">Tutar</label>
+                        <input id="amount" class="amount" name="Input.Amount" value="@Input.Amount" inputmode="decimal" required />
+                    </div>
+                    <div class="field">
+                        <label for="due">Vade</label>
+                        <input id="due" type="date" name="Input.Due" value="@Input.Due" />
+                    </div>
+                    <div class="field">
+                        <label for="ref">Belge no</label>
+                        <input id="ref" name="Input.Ref" value="@Input.Ref" maxlength="@RecordWriter.NameMax" />
+                    </div>
+                    <div class="field">
+                        <label for="status">Çek/senet durumu</label>
+                        <select id="status" name="Input.Status">
+                            <option value="open" selected="@(Input.Status is not ("settled" or "bounced"))">Portföyde</option>
+                            <option value="settled" selected="@(Input.Status == "settled")">Kapandı</option>
+                            <option value="bounced" selected="@(Input.Status == "bounced")">Karşılıksız</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="settled">Kapanış tarihi</label>
+                        <input id="settled" type="date" name="Input.SettledAt" value="@Input.SettledAt" />
+                    </div>
+                    <div class="field wide">
+                        <label for="note">Not</label>
+                        <input id="note" name="Input.Note" value="@Input.Note" maxlength="@RecordWriter.TextMax" />
+                    </div>
+                    break;
+            }
+        </div>
+        @if (kind == RecordKind.Move)
+        {
+            <p class="muted small">Durum ve kapanış tarihi yalnız çek ve senette saklanır.</p>
+        }
+        <p class="muted small">Değişiklik mükellefin telefonuna sonraki eşitlemede gider. Kilitli döneme düşen kayıt değiştirilemez.</p>
+        <div class="form-actions">
+            <a href="@ListUrl" class="btn btn-link px-0">Vazgeç</a>
+            <button type="submit" class="btn btn-primary">Kaydet</button>
+        </div>
+    </form>
+
+    @if (KayitId is not null)
+    {
+        <form method="post" @formname="kayit-sil" @onsubmit="DeleteAsync" class="card card-body danger-zone">
+            <AntiforgeryToken />
+            <input type="hidden" name="DeleteStamp" value="@Input.Stamp" />
+            <label class="form-check"><input type="checkbox" class="form-check-input" name="DeleteConfirm" value="true" required /> Bu kaydı silmek istiyorum</label>
+            <button type="submit" class="btn btn-outline-danger">Kaydı sil</button>
+        </form>
+    }
+}
+
+@code {
+    private CompanyDetail? company;
+    private RecordKind kind;
+    private string? existing;
+    private readonly List<string> errors = [];
+
+    [Parameter] public Guid Id { get; set; }
+    [Parameter] public string Tur { get; set; } = "";
+    [Parameter] public Guid? KayitId { get; set; }
+
+    [SupplyParameterFromForm(FormName = "kayit")] private RecordForm? Input { get; set; }
+    [SupplyParameterFromForm(FormName = "kayit-sil")] private long? DeleteStamp { get; set; }
+    [SupplyParameterFromForm(FormName = "kayit-sil")] private bool DeleteConfirm { get; set; }
+
+    private string ListUrl => $"/firmalar/{Id}/kayitlar/{Tur}";
+    private string Plural => kind switch { RecordKind.Employee => "Personel", RecordKind.Move => "Cari", _ => "Demirbaş" };
+    private string Heading => (KayitId is null ? "Yeni " : "") + kind switch
+    {
+        RecordKind.Employee => KayitId is null ? "personel" : "Personel kaydı",
+        RecordKind.Move => KayitId is null ? "cari hareket" : "Cari hareket",
+        _ => KayitId is null ? "demirbaş" : "Demirbaş",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        RecordKind? picked = Tur switch
+        {
+            "demirbas" => RecordKind.Asset,
+            "personel" => RecordKind.Employee,
+            "cari" => RecordKind.Move,
+            _ => null,
+        };
+        var userId = await UserIdAsync();
+        var found = picked is null ? null : await Companies.GetAsync(userId, Id, Aborted);
+        if (found is null || !found.CanEdit)
+        {
+            Nav.NotFound();
+            return;
+        }
+        kind = picked!.Value;
+        if (KayitId is { } recordId)
+        {
+            var view = await Records.GetAsync(userId, Id, kind, recordId, Aborted);
+            RecordForm? form = view is null ? null : kind switch
+            {
+                RecordKind.Asset => RecordContent.Asset(view.Id, view.Data) is { } a ? RecordForm.From(a, view.UpdatedAt.UtcTicks) : null,
+                RecordKind.Employee => RecordContent.Employee(view.Id, view.Data) is { } e ? RecordForm.From(e, view.UpdatedAt.UtcTicks) : null,
+                _ => RecordContent.Move(view.Id, view.Data) is { } m ? RecordForm.From(m, view.UpdatedAt.UtcTicks) : null,
+            };
+            if (form is null)
+            {
+                // Yok ya da okunamıyor (daha yeni mobil sürüm): web'den üstüne yazılmaz.
+                Nav.NotFound();
+                return;
+            }
+            existing = view!.Data;
+            Input ??= form;
+        }
+        else
+        {
+            Input ??= RecordForm.New(DateOnly.FromDateTime(Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime));
+        }
+        company = found;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Input is null || company is null) return;
+        var id = KayitId ?? Guid.NewGuid();
+        try
+        {
+            string? data = kind switch
+            {
+                RecordKind.Asset => Input.ToAsset(id, errors) is { } a ? RecordWriter.Asset(a, Id, existing) : null,
+                RecordKind.Employee => Input.ToEmployee(id, errors) is { } e ? RecordWriter.Employee(e, Id, existing) : null,
+                _ => Input.ToMove(id, errors) is { } m ? RecordWriter.Move(m, Id, existing) : null,
+            };
+            if (data is null) return;
+            DateTimeOffset? expected = KayitId is null ? null : new DateTimeOffset(Input.Stamp ?? 0, TimeSpan.Zero);
+            await Records.SaveAsync(await UserIdAsync(), Id, kind, id, data, Aborted, expected);
+        }
+        catch (CompanyNotFoundException)
+        {
+            Nav.NotFound();
+            return;
+        }
+        catch (DomainException ex)
+        {
+            errors.Add(ex.Message);
+            return;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            errors.Add(new RecordChangedException().Message);
+            return;
+        }
+        Nav.NavigateTo(ListUrl);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (KayitId is not { } recordId || DeleteStamp is not { } stamp || company is null) return;
+        if (!DeleteConfirm)
+        {
+            errors.Add("Silmek için onay kutusunu işaretleyin.");
+            return;
+        }
+        try
+        {
+            await Records.DeleteAsync(await UserIdAsync(), Id, kind, recordId, Aborted, new DateTimeOffset(stamp, TimeSpan.Zero));
+        }
+        catch (CompanyNotFoundException)
+        {
+            Nav.NotFound();
+            return;
+        }
+        catch (DomainException ex)
+        {
+            errors.Add(ex.Message);
+            return;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            errors.Add(new RecordChangedException().Message);
+            return;
+        }
+        Nav.NavigateTo(ListUrl);
+    }
+}

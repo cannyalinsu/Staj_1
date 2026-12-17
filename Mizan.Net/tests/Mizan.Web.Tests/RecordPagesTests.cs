@@ -117,4 +117,96 @@ public class RecordPagesTests(WebAppFixture fx)
         using var anonymous = await GetAsync(Client(fx.App), o.Url);
         Assert.Equal(HttpStatusCode.Redirect, anonymous.StatusCode);
     }
+
+    private async Task<RecordView?> RecordAsync(Owner o, RecordKind kind, Guid id)
+    {
+        await using var scope = fx.App.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<RecordService>().GetAsync(o.UserId, o.CompanyId, kind, id, Ct);
+    }
+
+    [Fact]
+    public async Task MusavirWebdenEklerDuzeltirSilerTelefonunAlaniKorunur()
+    {
+        using var o = await OwnerWithCompanyAsync();
+        using (var r = await SubmitFormAsync(o.Client, o.Url + "/cari/yeni",
+        [
+            new("_handler", "kayit"), new("Input.Kind", "payment"), new("Input.MoveMethod", "cheque"), new("Input.Name", "Tedarik AŞ"),
+            new("Input.TaxId", ""), new("Input.Date", "2026-02-01"), new("Input.Amount", "1.500,25"), new("Input.Due", "2026-03-01"),
+            new("Input.Ref", "Ç-7"), new("Input.Status", "open"), new("Input.SettledAt", ""), new("Input.Note", ""),
+        ]))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+            Assert.EndsWith("/kayitlar/cari", r.Headers.Location!.OriginalString, StringComparison.Ordinal);
+        }
+        await using (var scope = fx.App.Services.CreateAsyncScope())
+        {
+            var list = await scope.ServiceProvider.GetRequiredService<RecordService>().ListAsync(o.UserId, o.CompanyId, RecordKind.Move, Ct);
+            var added = RecordContent.Move(Assert.Single(list).Id, list[0].Data)!;
+            Assert.Equal((MoveKind.Payment, MoveMethod.Cheque, "Tedarik AŞ", 1500.25m, new DateOnly(2026, 3, 1)),
+                (added.Kind, added.Method, added.PartyName, added.Amount, added.Due!.Value));
+        }
+
+        // Telefonun bilmediğimiz alanı ve belgesi web düzeltmesinden sonra da kalır.
+        var id = Guid.NewGuid();
+        await using (var scope = fx.App.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<RecordService>().SaveAsync(o.UserId, o.CompanyId, RecordKind.Asset, id,
+                $$"""{"name":"Forklift","cost":250000.0,"date":{{Feb1}},"life":5,"method":"straight","docId":"d1","yeniAlan":7}""", Ct);
+        var edit = $"{o.Url}/demirbas/{id}";
+        using (var r = await SubmitFormAsync(o.Client, edit,
+        [
+            new("_handler", "kayit"), new("Input.Name", "Forklift 2"), new("Input.Date", "2026-02-01"), new("Input.Amount", "260.000"),
+            new("Input.Life", "8"), new("Input.Method", "declining"),
+        ]))
+            Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+        var saved = (await RecordAsync(o, RecordKind.Asset, id))!;
+        Assert.Equal(new AssetEntry(id, "Forklift 2", 260000m, new DateOnly(2026, 2, 1), 8, DepreciationMethod.Declining),
+            RecordContent.Asset(id, saved.Data));
+        using (var doc = System.Text.Json.JsonDocument.Parse(saved.Data))
+        {
+            Assert.Equal("d1", doc.RootElement.GetProperty("docId").GetString());
+            Assert.Equal(7, doc.RootElement.GetProperty("yeniAlan").GetInt32());
+        }
+
+        using (var r = await SubmitFormAsync(o.Client, edit, [new("_handler", "kayit-sil"), new("DeleteConfirm", "true")]))
+            Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+        Assert.Null(await RecordAsync(o, RecordKind.Asset, id));
+    }
+
+    [Fact]
+    public async Task GecersizGirdiVeAradaTelefondanDegisenKayitYazilmaz()
+    {
+        using var o = await OwnerWithCompanyAsync();
+        using (var r = await SubmitFormAsync(o.Client, o.Url + "/personel/yeni",
+        [
+            new("_handler", "kayit"), new("Input.Name", "Ali"), new("Input.Tckn", "12345678901"), new("Input.Amount", "30.000"),
+            new("Input.Date", "2026-02-01"), new("Input.Incentive", "none"),
+        ]))
+        {
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            Assert.Contains("kimlik numarası geçersiz", WebUtility.HtmlDecode(await r.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+        }
+
+        var id = Guid.NewGuid();
+        await using (var scope = fx.App.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<RecordService>().SaveAsync(o.UserId, o.CompanyId, RecordKind.Employee, id,
+                $$"""{"name":"Ayşe","gross":40000.0,"start":{{Feb1}}}""", Ct);
+        var edit = $"{o.Url}/personel/{id}";
+        // Form açıkken telefon kaydı değiştirdi: eski damgalı gönderim reddedilir.
+        using (var r = await SubmitFormAsync(o.Client, edit,
+        [
+            new("_handler", "kayit"), new("Input.Stamp", "1"), new("Input.Name", "Ayşe K."), new("Input.Amount", "40.000"),
+            new("Input.Date", "2026-02-01"), new("Input.Incentive", "none"),
+        ]))
+        {
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            Assert.Contains("bu arada değişti", WebUtility.HtmlDecode(await r.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+        }
+        Assert.Equal("Ayşe", RecordContent.Employee(id, (await RecordAsync(o, RecordKind.Employee, id))!.Data)!.Name);
+
+        using var stranger = await fx.NewOwnerAsync();
+        using var other = await GetAsync(stranger, edit);
+        Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
+        using var otherNew = await GetAsync(stranger, o.Url + "/personel/yeni");
+        Assert.Equal(HttpStatusCode.NotFound, otherNew.StatusCode);
+    }
 }
